@@ -13,8 +13,21 @@ const seedCurriculum = async () => {
 
   await mongoose.connect(process.env.MONGO_URI);
 
+  const coursesWithCurriculum = courses.map((item) => {
+    const placements = requirements.filter((requirement) => requirement.courseCode === item.code);
+    const majors = [...new Set(placements.map((requirement) => requirement.major).filter((major) => major !== 'ALL'))];
+    return {
+      ...item,
+      faculty: 'MET',
+      major: majors.length ? majors.join(' / ') : 'MET',
+      ...(placements.length ? { recommendedSemester: Math.min(...placements.map((requirement) => requirement.semester)) } : {}),
+      offeringSeasons: item.offeringSeasons || [],
+      category: placements.some((requirement) => requirement.kind === 'elective') ? 'elective' : item.category
+    };
+  });
+
   await Course.bulkWrite(
-    courses.map((item) => ({
+    coursesWithCurriculum.map((item) => ({
       updateOne: { filter: { code: item.code }, update: { $set: item }, upsert: true }
     }))
   );
@@ -25,7 +38,7 @@ const seedCurriculum = async () => {
     }))
   );
 
-  console.log(`Seeded ${courses.length} catalogue courses and ${requirements.length} curriculum requirements.`);
+  console.log(`Seeded ${coursesWithCurriculum.length} catalogue courses and ${requirements.length} curriculum requirements.`);
   await mongoose.disconnect();
 };
 
