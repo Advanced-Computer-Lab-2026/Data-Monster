@@ -1,18 +1,41 @@
 const User = require('../models/User');
+const { createAccessToken } = require('../utils/authToken');
 
 exports.login = async (req, res) => {
-  const { email, password } = req.body;
+  const { password } = req.body;
+  const email = req.body.email?.trim().toLowerCase();
 
   try {
+    if (!email || !password) return res.status(400).json({ message: 'Email and password are required' });
+
     const user = await User.findOne({ email });
     if (!user) return res.status(404).json({ message: 'User not found' });
     if (!user.isActive) return res.status(403).json({ message: 'Account is inactive' });
     if (user.password !== password) return res.status(401).json({ message: 'Invalid credentials' });
 
-    // Minimalist session: sending user data back
+    const isStudent = ['normalStudent', 'advisingStudent'].includes(user.role);
+    const validDomain = isStudent
+      ? user.email.endsWith('@student.guc.edu.eg')
+      : user.email.endsWith('@guc.edu.eg');
+
+    if (!validDomain) return res.status(403).json({ message: 'Account email does not match its role' });
+
     res.status(200).json({ 
       message: 'Login successful', 
-      user: { email: user.email } 
+      user: {
+        id: user._id,
+        fullName: user.fullName,
+        email: user.email,
+        role: user.role,
+        ...(isStudent ? {
+          studentId: user.studentId,
+          studentType: user.studentType,
+          major: user.major,
+          currentSemester: user.currentSemester,
+          workflowStatus: user.workflowStatus
+        } : {})
+      },
+      token: createAccessToken(user)
     });
   } catch (err) {
     res.status(500).json({ message: 'Server error' });
