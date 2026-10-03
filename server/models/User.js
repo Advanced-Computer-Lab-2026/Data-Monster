@@ -1,6 +1,11 @@
 const mongoose = require('mongoose');
 
 const UserSchema = new mongoose.Schema({
+  fullName: {
+    type: String,
+    required: true,
+    trim: true
+  },
   email: { 
     type: String, 
     required: true, 
@@ -15,6 +20,56 @@ const UserSchema = new mongoose.Schema({
   isActive: { 
     type: Boolean, 
     default: true 
+  },
+  role: {
+    type: String,
+    enum: ['normalStudent', 'advisingStudent', 'advisor', 'coordinator', 'administrator'],
+    required: true
+  },
+  studentId: {
+    type: String,
+    unique: true,
+    sparse: true,
+    trim: true
+  },
+  studentType: {
+    type: String,
+    enum: ['normal', 'advising']
+  },
+  faculty: {
+    type: String,
+    enum: ['MET']
+  },
+  major: {
+    type: String,
+    enum: ['CS', 'DMET']
+  },
+  currentSemester: {
+    type: Number,
+    min: 1,
+    max: 10
+  },
+  studyGroup: {
+    type: String,
+    trim: true
+  },
+  gpa: {
+    type: Number,
+    min: 0,
+    max: 4
+  },
+  academicStanding: {
+    type: String,
+    enum: ['Good Academic Standing', 'Probation']
+  },
+  assignedAdvisorEmail: {
+    type: String,
+    trim: true,
+    lowercase: true
+  },
+  workflowStatus: {
+    type: String,
+    trim: true
   },
   otp: { 
     type: String 

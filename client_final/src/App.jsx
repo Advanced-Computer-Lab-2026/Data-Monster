@@ -7,6 +7,9 @@ import api from './services/api.js';
 
 const Dashboard = () => {
   const user = JSON.parse(localStorage.getItem('user'));
+  const roleLabel = user?.role
+    ? user.role.replace(/([A-Z])/g, ' $1').replace(/^./, (letter) => letter.toUpperCase())
+    : 'User';
 
   const handleLogout = async () => {
     try {
@@ -35,14 +38,14 @@ const Dashboard = () => {
       </div>
       <div className="main-content">
         <div className="glass-card">
-          <h1 style={{ color: 'var(--text-bright)', marginBottom: '10px', fontSize: '32px' }}>Welcome back, {user.email.split('@')[0]}!</h1>
+          <h1 style={{ color: 'var(--text-bright)', marginBottom: '10px', fontSize: '32px' }}>Welcome back, {user.fullName || user.email.split('@')[0]}!</h1>
           <p style={{ color: 'var(--text-muted)', fontSize: '16px', marginBottom: '30px' }}>
             Your academic schedule and advising records are now synchronized.
           </p>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '20px' }}>
             <div style={{ background: 'rgba(255,255,255,0.03)', padding: '20px', borderRadius: '16px', border: '1px solid var(--glass-border)' }}>
-              <div style={{ color: 'var(--text-muted)', fontSize: '12px', fontWeight: '600', textTransform: 'uppercase' }}>Status</div>
-              <div style={{ color: 'var(--success-glow)', fontSize: '18px', fontWeight: '700' }}>Active Account</div>
+              <div style={{ color: 'var(--text-muted)', fontSize: '12px', fontWeight: '600', textTransform: 'uppercase' }}>Role</div>
+              <div style={{ color: 'var(--success-glow)', fontSize: '18px', fontWeight: '700' }}>{roleLabel}</div>
             </div>
             <div style={{ background: 'rgba(255,255,255,0.03)', padding: '20px', borderRadius: '16px', border: '1px solid var(--glass-border)' }}>
               <div style={{ color: 'var(--text-muted)', fontSize: '12px', fontWeight: '600', textTransform: 'uppercase' }}>Portal Version</div>
