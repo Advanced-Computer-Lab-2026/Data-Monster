@@ -182,3 +182,61 @@
     border-right-color: var(--border);
   }
 }
+.dashboard-nav { display: flex; flex-direction: column; gap: 10px; }
+.dashboard-nav button,
+.dashboard-nav .nav-muted {
+  width: 100%;
+  padding: 12px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-muted);
+  text-align: left;
+  font: inherit;
+}
+
+.dashboard-nav button { cursor: pointer; }
+.dashboard-nav button:hover { background: rgba(255,255,255,.1); color: white; }
+.role-label { color: var(--text-bright); font-size: 18px; font-weight: 700; margin-top: 6px; }
+.admin-workspace { width: 100%; max-width: 1500px; color: var(--text-bright); }
+.admin-heading { display: flex; justify-content: space-between; align-items: end; margin-bottom: 24px; }
+.admin-heading h2 { margin: 5px 0; font-size: 30px; }
+.admin-heading p, .admin-card > p { color: var(--text-muted); margin: 6px 0 18px; }
+.admin-eyebrow { color: var(--text-muted); font-size: 11px; font-weight: 700; letter-spacing: .12em; }
+.admin-tabs { display: flex; gap: 8px; border-bottom: 1px solid var(--glass-border); margin-bottom: 20px; }
+.admin-tabs button { border: 0; border-bottom: 2px solid transparent; padding: 12px 16px; background: transparent; color: var(--text-muted); cursor: pointer; font: inherit; }
+.admin-tabs button.active { border-color: var(--success-glow); color: var(--text-bright); }
+.admin-message { border: 1px solid var(--glass-border); border-radius: 10px; padding: 12px 16px; margin-bottom: 16px; color: var(--text-bright); }
+.admin-columns { display: grid; grid-template-columns: minmax(340px, .85fr) minmax(420px, 1.15fr); align-items: start; gap: 18px; }
+.admin-card { min-width: 0; border: 1px solid var(--glass-border); border-radius: 16px; padding: 22px; background: rgba(255,255,255,.035); }
+.admin-card h3 { margin: 0 0 6px; font-size: 19px; }
+.admin-card-title { display: flex; justify-content: space-between; align-items: start; }
+.admin-form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.admin-field { display: flex; flex-direction: column; gap: 6px; color: var(--text-muted); font-size: 12px; }
+.admin-field input, .admin-field select { width: 100%; min-height: 40px; box-sizing: border-box; border: 1px solid var(--glass-border); border-radius: 8px; background: rgba(0,0,0,.2); color: var(--text-bright); padding: 9px 10px; font: inherit; }
+.admin-field input:focus, .admin-field select:focus { outline: 2px solid var(--success-glow); }
+.admin-field input[type=date] { color-scheme: dark; }
+.admin-season { display: flex; gap: 18px; margin: 16px 0; padding: 0; border: 0; color: var(--text-muted); font-size: 13px; }
+.admin-season legend { margin-bottom: 9px; font-size: 12px; }
+.admin-season label { display: flex; align-items: center; gap: 6px; }
+.admin-primary { border: 0; border-radius: 9px; background: var(--success-glow); color: #09211a; padding: 11px 16px; font-weight: 700; cursor: pointer; }
+.admin-primary:disabled { opacity: .6; cursor: wait; }
+.admin-course-list, .admin-term-list { max-height: 420px; overflow: auto; }
+.admin-course-row { display: flex; justify-content: space-between; align-items: center; width: 100%; padding: 12px 8px; border: 0; border-bottom: 1px solid var(--glass-border); background: transparent; color: var(--text-bright); text-align: left; cursor: pointer; }
+.admin-course-row:hover, .admin-course-row.selected { background: rgba(255,255,255,.07); }
+.admin-course-row span:first-child { display: grid; gap: 4px; }
+.admin-course-row small { color: var(--text-muted); }
+.admin-tag { border-radius: 20px; background: rgba(255,255,255,.08); padding: 4px 9px; color: var(--text-muted); font-size: 11px; text-transform: capitalize; }
+.admin-course-detail { border-top: 1px solid var(--glass-border); margin-top: 18px; padding-top: 18px; }
+.admin-close { border: 0; background: transparent; color: var(--text-muted); font-size: 23px; cursor: pointer; }
+.admin-course-detail > p { color: var(--text-muted); }
+.admin-course-detail dl, .admin-term-row dl { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.admin-course-detail dl div, .admin-term-row dl div { min-width: 0; }
+.admin-course-detail dt, .admin-term-row dt { color: var(--text-muted); font-size: 11px; }
+.admin-course-detail dd, .admin-term-row dd { margin: 4px 0 0; overflow-wrap: anywhere; }
+.admin-term-row { padding: 14px 0; border-bottom: 1px solid var(--glass-border); }
+.admin-term-row > div:first-child { display: flex; justify-content: space-between; gap: 12px; }
+.admin-term-row > div:first-child span { color: var(--text-muted); }
+.admin-term-row dl { margin-bottom: 0; }
+@media (max-width: 1000px) { .admin-columns { grid-template-columns: 1fr; } }
+@media (max-width: 600px) { .admin-form-grid, .admin-course-detail dl, .admin-term-row dl { grid-template-columns: 1fr; } .admin-term-row > div:first-child { display: grid; } }

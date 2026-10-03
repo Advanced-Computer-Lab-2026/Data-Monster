@@ -15,8 +15,11 @@ The current implementation includes:
 - Coordinator/administrator student listing.
 - Requirement 7 search by student ID, full name, or GUC email.
 - Requirement 8 filters by student type, advisor, major, semester, academic standing, workflow status, blocking step, and account status.
+- Administrator academic setup for creating terms, adding courses, and viewing the MET/DMET course catalogue.
 
 The dashboard currently contains the initial authenticated shell. Scheduling, course-offering management, advisor workflows, notifications, payments, graduation planning, and other later requirements are not implemented yet.
+
+Administrators can open **Academic setup** from the dashboard to create academic terms and courses, review catalogue details, and inspect saved term dates. Course records include type, faculty, major, recommended semester, offering seasons, and prerequisites. The curriculum workbook supplies course information and semester placement; offering seasons are selected by the administrator because the curriculum sheet does not specify them.
 
 ## Technology
 

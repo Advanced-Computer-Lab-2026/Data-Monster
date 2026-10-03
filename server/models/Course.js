@@ -5,6 +5,10 @@ const CourseSchema = new mongoose.Schema(
     code: { type: String, required: true, unique: true, trim: true, uppercase: true },
     name: { type: String, required: true, trim: true },
     category: { type: String, enum: ['core', 'elective', 'huma'], default: 'core' },
+    faculty: { type: String, required: true, trim: true, uppercase: true, default: 'MET' },
+    major: { type: String, required: true, trim: true, uppercase: true, default: 'MET' },
+    recommendedSemester: { type: Number, min: 1, max: 10 },
+    offeringSeasons: [{ type: String, enum: ['Winter', 'Spring', 'Summer'] }],
     contactHours: {
       lecture: { type: Number, default: 0, min: 0 },
       tutorial: { type: Number, default: 0, min: 0 },
