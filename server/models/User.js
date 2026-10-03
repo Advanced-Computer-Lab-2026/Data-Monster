@@ -71,12 +71,16 @@ const UserSchema = new mongoose.Schema({
     type: String,
     trim: true
   },
+  blockingStep: {
+    type: String,
+    trim: true
+  },
   otp: { 
     type: String 
   },
   otpExpires: { 
     type: Date 
   }
-});
+}, { timestamps: true });
 
 module.exports = mongoose.model('User', UserSchema);

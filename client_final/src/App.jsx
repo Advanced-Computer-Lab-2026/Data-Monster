@@ -15,6 +15,7 @@ const Dashboard = () => {
     try {
       await api.post('/logout');
       localStorage.removeItem('user');
+      localStorage.removeItem('authToken');
       window.location.href = '/';
     } catch (err) {
       alert('Logout failed');

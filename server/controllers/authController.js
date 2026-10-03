@@ -1,4 +1,5 @@
 const User = require('../models/User');
+const { createAccessToken } = require('../utils/authToken');
 
 exports.login = async (req, res) => {
   const { password } = req.body;
@@ -33,7 +34,8 @@ exports.login = async (req, res) => {
           currentSemester: user.currentSemester,
           workflowStatus: user.workflowStatus
         } : {})
-      }
+      },
+      token: createAccessToken(user)
     });
   } catch (err) {
     res.status(500).json({ message: 'Server error' });

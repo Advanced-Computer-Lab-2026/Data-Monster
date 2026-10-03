@@ -1,5 +1,16 @@
 const password = 'password123';
 
+const blockingStepByWorkflowStatus = {
+  'Not Started': 'Submit scheduling preferences',
+  Draft: 'Complete course selection',
+  'Ready for Student Review': 'Student review pending',
+  'Change Request Pending': 'Advisor or Coordinator response pending',
+  'Pending Approval': 'Coordinator approval pending',
+  'Awaiting Payment Choice': 'Choose payment method',
+  'Ready to Process': 'Process completed schedule',
+  'Swap Request Open': 'Awaiting an eligible swap completion'
+};
+
 const staff = (fullName, email, role) => ({ fullName, email, password, role, isActive: true });
 
 const student = (fullName, email, studentId, studentType, major, currentSemester, studyGroup, gpa, academicStanding, workflowStatus, assignedAdvisorEmail, isActive = true) => ({
@@ -17,6 +28,7 @@ const student = (fullName, email, studentId, studentType, major, currentSemester
   gpa,
   academicStanding,
   workflowStatus,
+  ...(blockingStepByWorkflowStatus[workflowStatus] ? { blockingStep: blockingStepByWorkflowStatus[workflowStatus] } : {}),
   ...(assignedAdvisorEmail ? { assignedAdvisorEmail } : {})
 });
 
