@@ -1,0 +1,86 @@
+import React, { useCallback, useEffect, useState } from 'react';
+import { adminApi } from '../services/api.js';
+
+const blankSlot = () => ({ type: 'lecture', groupNumber: '', day: 'Sunday', startTime: '', endTime: '', room: '', maximumCapacity: '' });
+const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+
+export default function CourseOfferings() {
+  const [terms, setTerms] = useState([]);
+  const [courses, setCourses] = useState([]);
+  const [offerings, setOfferings] = useState([]);
+  const [termId, setTermId] = useState('');
+  const [selected, setSelected] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState('');
+  const [form, setForm] = useState({ courseId: '', instructors: '', eligibleMajors: '', eligibleSemesters: '', published: false, slots: [blankSlot()] });
+
+  const load = useCallback(async () => {
+    try {
+      const [termResult, courseResult] = await Promise.all([adminApi.get('/terms'), adminApi.get('/courses')]);
+      setTerms(termResult.data.terms);
+      setCourses(courseResult.data.courses);
+      setTermId((current) => current || termResult.data.terms[0]?._id || '');
+    } catch (error) { setMessage(error.response?.data?.message || 'Unable to load terms and courses.'); }
+  }, []);
+
+  const loadOfferings = useCallback(async () => {
+    if (!termId) { setOfferings([]); return; }
+    try {
+      const response = await adminApi.get('/offerings', { params: { termId } });
+      setOfferings(response.data.offerings);
+    } catch (error) { setMessage(error.response?.data?.message || 'Unable to load course offerings.'); }
+  }, [termId]);
+
+  useEffect(() => { load(); }, [load]);
+  useEffect(() => { loadOfferings(); }, [loadOfferings]);
+
+  const updateSlot = (index, key, value) => setForm((current) => ({ ...current, slots: current.slots.map((slot, slotIndex) => slotIndex === index ? { ...slot, [key]: value } : slot) }));
+  const submit = async (event) => {
+    event.preventDefault(); setBusy(true); setMessage('');
+    try {
+      await adminApi.post('/offerings', {
+        ...form, termId,
+        instructors: form.instructors.split(/[;,]/).map((item) => item.trim()).filter(Boolean),
+        eligibleMajors: form.eligibleMajors.split(/[;,]/).map((item) => item.trim()).filter(Boolean),
+        eligibleSemesters: form.eligibleSemesters.split(/[;,]/).map((item) => Number(item.trim())).filter(Boolean),
+        slots: form.slots.map((slot) => ({ ...slot, maximumCapacity: Number(slot.maximumCapacity) }))
+      });
+      setMessage('Course offering created.');
+      setForm({ courseId: '', instructors: '', eligibleMajors: '', eligibleSemesters: '', published: false, slots: [blankSlot()] });
+      await loadOfferings();
+    } catch (error) { setMessage(error.response?.data?.message || 'Unable to create this offering.'); }
+    finally { setBusy(false); }
+  };
+
+  return <div className="admin-offerings">
+    {message && <div className="admin-message" role="status">{message}</div>}
+    <div className="admin-term-picker"><label className="admin-field">Academic term<select value={termId} onChange={(event) => { setTermId(event.target.value); setSelected(null); }}>{terms.map((term) => <option key={term._id} value={term._id}>{term.name} · {term.academicYear} · {term.season}</option>)}</select></label><span>{offerings.length} course offerings</span></div>
+    {!terms.length && <div className="admin-card"><p>Create an academic term first to manage course offerings.</p></div>}
+    {terms.length > 0 && <div className="admin-columns">
+      <form className="admin-card admin-form" onSubmit={submit}>
+        <h3>Create a course offering</h3><p>Assign a catalogue course, instructors, eligible students and its teaching groups.</p>
+        <label className="admin-field">Catalogue course<select required value={form.courseId} onChange={(event) => setForm({ ...form, courseId: event.target.value })}><option value="">Select a course</option>{courses.map((course) => <option key={course._id} value={course._id}>{course.code} · {course.name}</option>)}</select></label>
+        <div className="admin-form-grid">
+          <label className="admin-field">Instructor(s)<input value={form.instructors} onChange={(event) => setForm({ ...form, instructors: event.target.value })} placeholder="Names or GUC emails; separate with commas" /></label>
+          <label className="admin-field">Eligible majors<input value={form.eligibleMajors} onChange={(event) => setForm({ ...form, eligibleMajors: event.target.value })} placeholder="CS, DMET" /></label>
+          <label className="admin-field">Eligible semesters<input value={form.eligibleSemesters} onChange={(event) => setForm({ ...form, eligibleSemesters: event.target.value })} placeholder="1, 2, 3" /></label>
+          <label className="admin-field">Publication status<select value={String(form.published)} onChange={(event) => setForm({ ...form, published: event.target.value === 'true' })}><option value="false">Draft</option><option value="true">Published</option></select></label>
+        </div>
+        <div className="admin-slot-heading"><h4>Lecture, tutorial and lab groups</h4><button type="button" className="admin-secondary" onClick={() => setForm((current) => ({ ...current, slots: [...current.slots, blankSlot()] }))}>Add group</button></div>
+        {form.slots.map((slot, index) => <fieldset className="admin-slot" key={index}><legend>Group {index + 1}</legend>{form.slots.length > 1 && <button type="button" className="admin-remove" onClick={() => setForm((current) => ({ ...current, slots: current.slots.filter((_, slotIndex) => slotIndex !== index) }))}>Remove</button>}<div className="admin-form-grid">
+          <label className="admin-field">Component<select value={slot.type} onChange={(event) => updateSlot(index, 'type', event.target.value)}><option value="lecture">Lecture</option><option value="tutorial">Tutorial</option><option value="lab">Lab</option></select></label>
+          <label className="admin-field">Group number<input required value={slot.groupNumber} onChange={(event) => updateSlot(index, 'groupNumber', event.target.value)} placeholder="1" /></label>
+          <label className="admin-field">Day<select value={slot.day} onChange={(event) => updateSlot(index, 'day', event.target.value)}>{days.map((day) => <option key={day}>{day}</option>)}</select></label>
+          <label className="admin-field">Room<input required value={slot.room} onChange={(event) => updateSlot(index, 'room', event.target.value)} /></label>
+          <label className="admin-field">Start time<input required type="time" value={slot.startTime} onChange={(event) => updateSlot(index, 'startTime', event.target.value)} /></label>
+          <label className="admin-field">End time<input required type="time" value={slot.endTime} onChange={(event) => updateSlot(index, 'endTime', event.target.value)} /></label>
+          <label className="admin-field">Maximum capacity<input required type="number" min="1" value={slot.maximumCapacity} onChange={(event) => updateSlot(index, 'maximumCapacity', event.target.value)} /></label>
+        </div></fieldset>)}
+        <button className="admin-primary" disabled={busy || !courses.length}>Create offering</button>
+      </form>
+      <div className="admin-card"><h3>Offerings for this term</h3><p>Select a course to view all of its details and groups.</p><div className="admin-course-list">{offerings.map((offering) => <button key={offering._id} className={`admin-course-row ${selected?._id === offering._id ? 'selected' : ''}`} onClick={() => setSelected(offering)}><span><strong>{offering.course?.code} · {offering.course?.name}</strong><small>{offering.slots?.length || 0} groups</small></span><span className={`admin-tag ${offering.published ? 'published' : ''}`}>{offering.published ? 'Published' : 'Draft'}</span></button>)}{!offerings.length && <p>No offerings for this term yet.</p>}</div>
+        {selected && <div className="admin-course-detail"><div className="admin-card-title"><div><span className="admin-eyebrow">OFFERING DETAILS</span><h3>{selected.course?.code} · {selected.course?.name}</h3></div><button className="admin-close" onClick={() => setSelected(null)} aria-label="Close offering details">×</button></div><dl><div><dt>Academic term</dt><dd>{selected.term?.name} · {selected.term?.academicYear} · {selected.term?.season}</dd></div><div><dt>Course type / credit hours</dt><dd>{selected.course?.category} · {selected.course?.creditHours}</dd></div><div><dt>Faculty / major</dt><dd>{selected.course?.faculty} / {selected.course?.major}</dd></div><div><dt>Instructors</dt><dd>{selected.instructors?.join(', ') || 'Not assigned'}</dd></div><div><dt>Eligible majors</dt><dd>{selected.eligibleMajors?.join(', ') || 'All majors'}</dd></div><div><dt>Eligible semesters</dt><dd>{selected.eligibleSemesters?.join(', ') || 'All semesters'}</dd></div><div><dt>Publication status</dt><dd>{selected.published ? 'Published' : 'Draft'}</dd></div></dl><h4>Teaching groups</h4><div className="admin-slot-list">{selected.slots?.map((slot) => <article key={slot._id}><strong>{slot.type} group {slot.groupNumber}</strong><span>{slot.day}, {slot.startTime}–{slot.endTime} · {slot.room}</span><span>Capacity {slot.assignedStudentCount}/{slot.maximumCapacity} assigned · {Math.max(0, slot.maximumCapacity - slot.assignedStudentCount)} remaining</span></article>)}</div></div>}
+      </div>
+    </div>}
+  </div>;
+}

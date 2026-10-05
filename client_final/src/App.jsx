@@ -4,6 +4,8 @@ import Login from './pages/Login.jsx';
 import ForgotPassword from './pages/ForgotPassword.jsx';
 import ResetPassword from './pages/ResetPassword.jsx';
 import api, { adminApi } from './services/api.js';
+import CourseOfferings from './pages/CourseOfferings.jsx';
+import CourseCsvImport from './pages/CourseCsvImport.jsx';
 
 const seasons = ['Winter', 'Spring', 'Summer'];
 const dateFields = [
@@ -71,10 +73,12 @@ function AdminWorkspace() {
     <div className="admin-tabs" role="tablist">
       <button className={tab === 'courses' ? 'active' : ''} onClick={() => { setTab('courses'); setMessage(''); }}>Course catalogue</button>
       <button className={tab === 'terms' ? 'active' : ''} onClick={() => { setTab('terms'); setMessage(''); }}>Academic terms</button>
+      <button className={tab === 'offerings' ? 'active' : ''} onClick={() => { setTab('offerings'); setMessage(''); }}>Course offerings</button>
+      <button className={tab === 'import' ? 'active' : ''} onClick={() => { setTab('import'); setMessage(''); }}>Import courses</button>
     </div>
     {message && <div className="admin-message" role="status">{message}</div>}
 
-    {tab === 'courses' ? <div className="admin-columns">
+    {tab === 'offerings' ? <CourseOfferings /> : tab === 'import' ? <CourseCsvImport /> : tab === 'courses' ? <div className="admin-columns">
       <form className="admin-card admin-form" onSubmit={createCourse}>
         <h3>Add a course</h3><p>Core, elective and humanities courses share this catalogue.</p>
         <div className="admin-form-grid">
