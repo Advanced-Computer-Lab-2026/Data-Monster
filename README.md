@@ -16,10 +16,53 @@ The current implementation includes:
 - Requirement 7 search by student ID, full name, or GUC email.
 - Requirement 8 filters by student type, advisor, major, semester, academic standing, workflow status, blocking step, and account status.
 - Administrator academic setup for creating terms, adding courses, and viewing the MET/DMET course catalogue.
+- Administrator course offerings by academic term, including instructors, eligible student groups, publication status, lecture/tutorial/lab groups, and calculated remaining capacity.
+- CSV course-catalogue import with row-level validation and create-or-update behavior by course code.
 
-The dashboard currently contains the initial authenticated shell. Scheduling, course-offering management, advisor workflows, notifications, payments, graduation planning, and other later requirements are not implemented yet.
+The dashboard includes the authenticated shell and administrator academic setup described below. Full student scheduling, advisor workflows, notifications, payments, graduation planning, and other later requirements are not implemented yet.
 
-Administrators can open **Academic setup** from the dashboard to create academic terms and courses, review catalogue details, and inspect saved term dates. Course records include type, faculty, major, recommended semester, offering seasons, and prerequisites. The curriculum workbook supplies course information and semester placement; offering seasons are selected by the administrator because the curriculum sheet does not specify them.
+Administrators can open **Academic setup** from the dashboard to create academic terms and courses, review catalogue details, and inspect saved term dates. The **Course offerings** section creates and lists term offerings. Each offering stores instructors, eligible majors and semesters, publication status, and lecture/tutorial/lab groups. Remaining capacity is calculated from maximum capacity minus assigned students. An offering is limited to a season selected on its catalogue course.
+
+The **Import courses** section accepts a CSV with `code`, `name`, `creditHours`, `category`, `faculty`, `major`, `recommendedSemester`, and `offeringSeasons` columns. `prerequisiteCodes` is optional. Separate multiple offering seasons and prerequisite codes with semicolons. Valid rows create new courses or update existing courses with the same code. If any row is invalid, the file is rejected without importing rows and row-level errors are shown.
+
+## Omar Sherif Requirements: 22, 23, and 128
+
+### Requirement 22 — Create course offerings and teaching slots
+
+Administrators can create one offering for a catalogue course in an academic term. An offering records the term, instructor names or GUC emails, eligible majors and semesters, and draft or published status. Add one or more lecture, tutorial, or lab groups; each group records its number, day, start and end times, room, and maximum capacity. Assigned-student count starts at zero, and remaining capacity is calculated as maximum capacity minus assigned-student count. The selected course must list the term's season in its catalogue offering seasons.
+
+**Manual test method:** Sign in as an administrator, open **Academic setup → Course offerings**, select a term, and create an offering for a course whose offering seasons include that term's season. Add a lecture group and a lab or tutorial group with different days/times and capacities. Confirm the offering appears in the selected term's list, then select it and check the course, term, instructors, eligible groups, publication status, slot details, assigned count, and remaining capacity. Try submitting a group whose end time is before or equal to its start time, a zero capacity, or a course/term season mismatch; the offering should be rejected with an error. Try creating the same course offering in the same term again; it should be rejected as a duplicate.
+
+### Requirement 23 — View offerings and their details by term
+
+Administrators can choose an academic term, view its course offerings, and select an offering to inspect its course and term details, instructors, eligible groups, publication status, and all lecture/tutorial/lab slots, including assigned and remaining capacity.
+
+**Manual test method:** Create offerings for two different terms. In **Academic setup → Course offerings**, choose the first term and confirm only its offerings appear. Select an offering and check all displayed metadata and slot details. Switch to the second term and confirm its list changes to that term's offerings. The corresponding protected API is `GET /api/admin/offerings?termId=<term-id>`.
+
+### Requirement 128 — Import multiple catalogue courses from CSV
+
+Administrators can upload a CSV containing `code`, `name`, `creditHours`, `category`, `faculty`, `major`, `recommendedSemester`, and `offeringSeasons`. `prerequisiteCodes` is optional. The importer validates the file's required columns and each row before writing anything, reports row-level errors, creates new course codes, and updates existing codes without creating duplicates. If any row is invalid, no rows in that file are imported.
+
+**Manual test method:** Open **Academic setup → Import courses** and download the CSV template. Upload a valid file with one new code and one code already in the catalogue; confirm the success message reports the created and updated records, then verify both in **Course catalogue** and verify the existing code still appears once. Next, upload a file with a valid new course followed by a row with an invalid course type or semester. Confirm the affected row and error are shown and the interface reports that no courses were imported; check **Course catalogue** to confirm the valid row from that rejected file was not added. Correct the row and upload again to confirm the file succeeds. The corresponding protected API is `POST /api/admin/courses/import` with the CSV file contents as `text/csv`.
+
+### Postman requests
+
+The examples below use the local API port, `5000`, which matches the frontend configuration. Replace the port if `PORT` is set to a different value in `server/.env`. All `/admin` requests require an administrator bearer token. Get one using **POST** `http://localhost:5000/api/auth/login` with JSON body `{"email":"admin@guc.edu.eg","password":"password123"}`, then select **Authorization → Bearer Token** in Postman and paste the returned `token`.
+
+Create the prerequisite term and course, or use existing IDs from these list requests:
+
+- **POST** `http://localhost:5000/api/admin/terms` — Req 16; create a term whose season matches the course's offering season.
+- **GET** `http://localhost:5000/api/admin/terms` — retrieve term IDs.
+- **POST** `http://localhost:5000/api/admin/courses` — Req 18; create a catalogue course with `offeringSeasons`, for example `["Winter"]`.
+- **GET** `http://localhost:5000/api/admin/courses` — Req 19; retrieve course IDs and confirm imported courses.
+
+Then test the assigned requirements:
+
+- **POST** `http://localhost:5000/api/admin/offerings` — Req 22; send JSON with `termId`, `courseId`, `instructors`, `eligibleMajors`, `eligibleSemesters`, `published`, and a `slots` array. Each slot needs `type` (`lecture`, `tutorial`, or `lab`), `groupNumber`, `day`, `startTime` and `endTime` in `HH:mm`, `room`, and `maximumCapacity`.
+- **GET** `http://localhost:5000/api/admin/offerings?termId=TERM_ID` — Req 23; replace `TERM_ID` with the term's `_id` from the term response/list.
+- **POST** `http://localhost:5000/api/admin/courses/import` — Req 128; choose **Body → raw → Text**, set `Content-Type: text/csv`, and send the CSV header and rows. The required columns are `code,name,creditHours,category,faculty,major,recommendedSemester,offeringSeasons`; `prerequisiteCodes` is optional. Use semicolons to separate multiple seasons or prerequisites.
+
+To verify Req 128's all-or-nothing behavior, send a CSV with a valid row followed by an invalid row. Expect **400 Bad Request** with row-level errors, then use **GET** `http://localhost:5000/api/admin/courses` to confirm the valid row from that rejected upload was not added.
 
 ## Technology
 
@@ -59,11 +102,11 @@ Install Node.js, MongoDB or access to MongoDB Atlas, and Postman.
 
 ## Configuration
 
-Create `server/.env` locally. Do not commit the real file or expose the MongoDB connection string.
+Copy `server/.env.example` to `server/.env` locally and replace the MongoDB URI with your own. Never commit `server/.env` or share its contents.
 
 ```env
-PORT=5001
-MONGO_URI=mongodb+srv://warsha:warsha@cluster0.kmazucj.mongodb.net/UniversityScheduleDB?retryWrites=true&w=majority
+PORT=5000
+MONGO_URI=mongodb://127.0.0.1:27017/UniversityScheduleDB
 ```
 
 ```powershell
@@ -136,10 +179,10 @@ The seed contains 10 advising students, 4 normal students, 5 advisors, 1 coordin
 Base URL with the default port:
 
 ```text
-http://localhost:5001/api
+http://localhost:5000/api
 ```
 
-Use port 5001 instead if the server was started on that port.
+Use the port configured by `PORT` if it differs from 5000.
 
 ### Login
 
@@ -244,9 +287,9 @@ Expected authorization behavior:
 
 ## Postman Test Sequence
 
-1. Send `POST http://localhost:5001/api/auth/login` using the coordinator account.
+1. Send `POST http://localhost:5000/api/auth/login` using the coordinator account.
 2. Copy the `token` from the response.
-3. Create `GET http://localhost:5001/api/students`.
+3. Create `GET http://localhost:5000/api/students`.
 4. In the Authorization tab, select `Bearer Token` and paste the token.
 5. Send the request and confirm that the response contains `count` and `students`.
 6. Add query parameters such as `search=Mariam`, `major=DMET`, or `currentSemester=6`.
