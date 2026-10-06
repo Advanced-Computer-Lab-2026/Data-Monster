@@ -12,6 +12,13 @@ adminApi.interceptors.request.use((config) => {
   if (token) config.headers.Authorization = `Bearer ${token}`;
   return config;
 });
+export const studentsApi = axios.create({
+  baseURL: 'http://localhost:5000/api/students'
+});
+
+export const coordinatorApi = axios.create({
+  baseURL: 'http://localhost:5000/api/coordinator'
+});
 
 coordinatorApi.interceptors.request.use((config) => {
   const token = localStorage.getItem('authToken');
@@ -26,3 +33,14 @@ api.interceptors.request.use((config) => {
 });
 
 export default api;
+[studentsApi, coordinatorApi].forEach((client) => {
+  client.interceptors.request.use((config) => {
+    const token = localStorage.getItem('authToken');
+
+    if (token) {
+      config.headers.Authorization = `Bearer ${token}`;
+    }
+
+    return config;
+  });
+});
