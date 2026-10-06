@@ -64,7 +64,45 @@ exports.listTerms = async (_req, res) => {
   }
 };
 
+exports.updateTerm = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { name, academicYear, season, termStart, termEnd, teachingStart, teachingEnd, advisingDeadline, wholeScheduleSwapDeadline } = req.body;
+
+    const updates = {};
+    if (name !== undefined) updates.name = name.trim();
+    if (academicYear !== undefined) updates.academicYear = academicYear.trim();
+    if (season !== undefined) {
+      if (!seasons.includes(season)) return res.status(400).json({ message: 'Season must be Winter, Spring or Summer' });
+      updates.season = season;
+    }
+
+    const dateFields = ['termStart', 'termEnd', 'teachingStart', 'teachingEnd', 'advisingDeadline', 'wholeScheduleSwapDeadline'];
+    dateFields.forEach(field => {
+      if (req.body[field] !== undefined) {
+        const date = new Date(req.body[field]);
+        if (Number.isNaN(date.getTime())) return res.status(400).json({ message: `${field} must be a valid date` });
+        updates[field] = date;
+      }
+    });
+
+    if (Object.keys(updates).length === 0) {
+      return res.status(400).json({ message: 'No valid update fields provided' });
+    }
+
+    const term = await AcademicTerm.findByIdAndUpdate(id, updates, { new: true, runValidators: true });
+    if (!term) return res.status(404).json({ message: 'Academic term not found' });
+
+    res.json({ term });
+  } catch (error) {
+    if (error.code === 11000) return res.status(409).json({ message: 'An academic term with this name already exists' });
+    if (error.name === 'ValidationError') return res.status(400).json({ message: error.message });
+    res.status(500).json({ message: 'Unable to update the academic term' });
+  }
+};
+
 exports.createTerm = async (req, res) => {
+
   try {
     const { name, academicYear, season, termStart, termEnd, teachingStart, teachingEnd, advisingDeadline, wholeScheduleSwapDeadline } = req.body;
     const required = { name, academicYear, season, termStart, termEnd, teachingStart, teachingEnd, advisingDeadline, wholeScheduleSwapDeadline };

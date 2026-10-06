@@ -29,6 +29,37 @@ The **Import courses** section accepts a CSV with `code`, `name`, `creditHours`,
 ## Omar Sherif Requirements: 22, 23, and 128
 
 ### Requirement 22 — Create course offerings and teaching slots
+... (keeping existing content) ...
+
+## Mark George Requirements: 17 and 54
+
+### Requirement 17 — Update academic terms and registration dates
+Administrators can update the metadata and key dates (term start, term end, advising deadline, etc.) for existing academic terms.
+
+**Manual test method:** Sign in as an administrator, open **Academic setup → Academic terms**, and update the dates for a term. Confirm the changes persist after a page refresh.
+
+**Postman check:**
+1. Log in as administrator to get a token.
+2. **GET** `http://localhost:5001/api/admin/terms` to retrieve a term `_id`.
+3. **PATCH** `http://localhost:5001/api/admin/terms/:id` with JSON body: `{"termStart":"YYYY-MM-DD", "termEnd":"YYYY-MM-DD"}`.
+4. Verify `200 OK` and updated data.
+
+### Requirement 54 — Student academic history view
+Students, advisors, and coordinators can view a student's academic history, organized into Completed, Current, and Remaining courses. The "Remaining" list is calculated by comparing the student's transcript against the `CurriculumRequirement` for their major.
+
+**Manual test method:**
+1. Sign in as a coordinator or administrator.
+2. Open **Student directory**, select a student, and click **View Academic History**.
+3. Verify the three tables (Completed, Current, Remaining) are populated correctly.
+4. Sign in as a coordinator, open **Advisor management → Assign advisors**, and click **Academic History** for a student to verify the side-panel view.
+
+**Postman check:**
+1. Log in as a coordinator to get a token.
+2. **GET** `http://localhost:5001/api/students/:studentId/history` (where `:studentId` can be the MongoDB `_id`, GUC ID, or email).
+3. Verify the response contains `completed`, `current`, and `remaining` arrays.
+
+
+### Requirement 22 — Create course offerings and teaching slots
 
 Administrators can create one offering for a catalogue course in an academic term. An offering records the term, instructor names or GUC emails, eligible majors and semesters, and draft or published status. Add one or more lecture, tutorial, or lab groups; each group records its number, day, start and end times, room, and maximum capacity. Assigned-student count starts at zero, and remaining capacity is calculated as maximum capacity minus assigned-student count. The selected course must list the term's season in its catalogue offering seasons.
 
@@ -65,22 +96,22 @@ Administrators can upload a CSV containing `code`, `name`, `creditHours`, `categ
 
 ### Postman requests
 
-The examples below use the local API port, `5000`, which matches the frontend configuration. Replace the port if `PORT` is set to a different value in `server/.env`. All `/admin` requests require an administrator bearer token. Get one using **POST** `http://localhost:5000/api/auth/login` with JSON body `{"email":"admin@guc.edu.eg","password":"password123"}`, then select **Authorization → Bearer Token** in Postman and paste the returned `token`.
+The examples below use the local API port, `5000`, which matches the frontend configuration. Replace the port if `PORT` is set to a different value in `server/.env`. All `/admin` requests require an administrator bearer token. Get one using **POST** `http://localhost:5001/api/auth/login` with JSON body `{"email":"admin@guc.edu.eg","password":"password123"}`, then select **Authorization → Bearer Token** in Postman and paste the returned `token`.
 
 Create the prerequisite term and course, or use existing IDs from these list requests:
 
-- **POST** `http://localhost:5000/api/admin/terms` — Req 16; create a term whose season matches the course's offering season.
-- **GET** `http://localhost:5000/api/admin/terms` — retrieve term IDs.
-- **POST** `http://localhost:5000/api/admin/courses` — Req 18; create a catalogue course with `offeringSeasons`, for example `["Winter"]`.
-- **GET** `http://localhost:5000/api/admin/courses` — Req 19; retrieve course IDs and confirm imported courses.
+- **POST** `http://localhost:5001/api/admin/terms` — Req 16; create a term whose season matches the course's offering season.
+- **GET** `http://localhost:5001/api/admin/terms` — retrieve term IDs.
+- **POST** `http://localhost:5001/api/admin/courses` — Req 18; create a catalogue course with `offeringSeasons`, for example `["Winter"]`.
+- **GET** `http://localhost:5001/api/admin/courses` — Req 19; retrieve course IDs and confirm imported courses.
 
 Then test the assigned requirements:
 
-- **POST** `http://localhost:5000/api/admin/offerings` — Req 22; send JSON with `termId`, `courseId`, `instructors`, `eligibleMajors`, `eligibleSemesters`, `published`, and a `slots` array. Each slot needs `type` (`lecture`, `tutorial`, or `lab`), `groupNumber`, `day`, `startTime` and `endTime` in `HH:mm`, `room`, and `maximumCapacity`.
-- **GET** `http://localhost:5000/api/admin/offerings?termId=TERM_ID` — Req 23; replace `TERM_ID` with the term's `_id` from the term response/list.
-- **POST** `http://localhost:5000/api/admin/courses/import` — Req 128; choose **Body → raw → Text**, set `Content-Type: text/csv`, and send the CSV header and rows. The required columns are `code,name,creditHours,category,faculty,major,recommendedSemester,offeringSeasons`; `prerequisiteCodes` is optional. Use semicolons to separate multiple seasons or prerequisites.
+- **POST** `http://localhost:5001/api/admin/offerings` — Req 22; send JSON with `termId`, `courseId`, `instructors`, `eligibleMajors`, `eligibleSemesters`, `published`, and a `slots` array. Each slot needs `type` (`lecture`, `tutorial`, or `lab`), `groupNumber`, `day`, `startTime` and `endTime` in `HH:mm`, `room`, and `maximumCapacity`.
+- **GET** `http://localhost:5001/api/admin/offerings?termId=TERM_ID` — Req 23; replace `TERM_ID` with the term's `_id` from the term response/list.
+- **POST** `http://localhost:5001/api/admin/courses/import` — Req 128; choose **Body → raw → Text**, set `Content-Type: text/csv`, and send the CSV header and rows. The required columns are `code,name,creditHours,category,faculty,major,recommendedSemester,offeringSeasons`; `prerequisiteCodes` is optional. Use semicolons to separate multiple seasons or prerequisites.
 
-To verify Req 128's all-or-nothing behavior, send a CSV with a valid row followed by an invalid row. Expect **400 Bad Request** with row-level errors, then use **GET** `http://localhost:5000/api/admin/courses` to confirm the valid row from that rejected upload was not added.
+To verify Req 128's all-or-nothing behavior, send a CSV with a valid row followed by an invalid row. Expect **400 Bad Request** with row-level errors, then use **GET** `http://localhost:5001/api/admin/courses` to confirm the valid row from that rejected upload was not added.
 
 ## Technology
 
@@ -131,7 +162,7 @@ MONGO_URI=mongodb+srv://warsha:warsha@cluster0.kmazucj.mongodb.net/UniversitySch
 node index.js
 ```
 
-When `PORT` is unset, the backend defaults to `5000`, matching the frontend and the Postman examples below. If `server/.env` or the current terminal sets another `PORT`, use that port in Postman; the frontend's API base URL is currently fixed to `http://localhost:5000/api`.
+When `PORT` is unset, the backend defaults to `5000`, matching the frontend and the Postman examples below. If `server/.env` or the current terminal sets another `PORT`, use that port in Postman; the frontend's API base URL is currently fixed to `http://localhost:5001/api`.
 
 ## Installation and Running
 
@@ -199,7 +230,7 @@ The seed contains 10 advising students, 4 normal students, 5 advisors, 1 coordin
 Base URL with the default port:
 
 ```text
-http://localhost:5000/api
+http://localhost:5001/api
 ```
 
 Use the port configured by `PORT` if it differs from 5000.
@@ -325,9 +356,9 @@ Only active advisor accounts in the roster can be assigned, and only advising st
 
 ## Postman Test Sequence
 
-1. Send `POST http://localhost:5000/api/auth/login` using the coordinator account.
+1. Send `POST http://localhost:5001/api/auth/login` using the coordinator account.
 2. Copy the `token` from the response.
-3. Create `GET http://localhost:5000/api/students`.
+3. Create `GET http://localhost:5001/api/students`.
 4. In the Authorization tab, select `Bearer Token` and paste the token.
 5. Send the request and confirm that the response contains `count` and `students`.
 6. Add query parameters such as `search=Mariam`, `major=DMET`, or `currentSemester=6`.

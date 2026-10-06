@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { studentsApi } from '../services/api.js';
+  import AcademicHistory from './AcademicHistory.jsx';
 
 const emptyFilters = {
   search: '',
@@ -52,8 +53,8 @@ export default function StudentDirectory() {
     return () => window.clearTimeout(timer);
   }, [loadStudents]);
 
-  useEffect(() => {
-    if (!selectedId) return undefined;
+    useEffect(() => {
+      if (!selectedId || selectedId === 'history') return undefined;
 
     let cancelled = false;
 
@@ -324,111 +325,62 @@ export default function StudentDirectory() {
         </section>
 
         <section className="admin-card directory-detail" aria-live="polite">
-          {!selectedId && (
-            <div className="directory-empty-state">
-              <span className="admin-eyebrow">STUDENT DETAILS</span>
-              <h3>Select a search result</h3>
-              <p>The student profile will open here.</p>
-            </div>
-          )}
+          {selectedId === 'history' && studentDetails && (
+              <AcademicHistory
+                studentId={studentDetails.id}
+                onBack={() => setSelectedId('')}
+              />
+            )}
 
-          {detailsLoading && (
-            <p className="directory-empty">
-              Loading student details…
-            </p>
-          )}
-
-          {studentDetails && (
-            <>
-              <div className="admin-card-title">
-                <div>
-                  <span className="admin-eyebrow">STUDENT DETAILS</span>
-                  <h3>{studentDetails.fullName}</h3>
-                  <p>
-                    {studentDetails.studentId} · {studentDetails.email}
-                  </p>
-                </div>
+            {selectedId && selectedId !== 'history' && (
+              <div className="directory-empty-state">
+                <span className="admin-eyebrow">STUDENT DETAILS</span>
+                <h3>Select a search result</h3>
+                <p>The student profile will open here.</p>
               </div>
+            )}
 
-              <dl className="directory-detail-grid">
-                <div>
-                  <dt>Student type</dt>
-                  <dd>
-                    {studentDetails.studentType === 'advising'
-                      ? 'Advising student'
-                      : 'Normal student'}
-                  </dd>
-                </div>
+            {detailsLoading && (
+              <p className="directory-empty">
+                Loading student details…
+              </p>
+            )}
 
-                <div>
-                  <dt>Account status</dt>
-                  <dd>{studentDetails.accountStatus}</dd>
+            {selectedId && selectedId !== 'history' && studentDetails && (
+              <>
+                <div className="admin-card-title">
+                  <div>
+                    <span className="admin-eyebrow">STUDENT DETAILS</span>
+                    <h3>{studentDetails.fullName}</h3>
+                    <p>
+                      {studentDetails.studentId} · {studentDetails.email}
+                    </p>
+                  </div>
                 </div>
+                <dl className="directory-detail-grid">
+                  <div><dt>Student type</dt><dd>{studentDetails.studentType === 'advising' ? 'Advising student' :
+  'Normal student'}</dd></div>
+                  <div><dt>Account status</dt><dd>{studentDetails.accountStatus}</dd></div>
+                  <div><dt>Faculty / major</dt><dd>{studentDetails.faculty} / {studentDetails.major || 'Not recorded'}</dd></div>
+                  <div><dt>Current semester</dt><dd>{studentDetails.currentSemester || 'Not recorded'}</dd></div>
+                  <div><dt>Study group</dt><dd>{studentDetails.studyGroup || 'Not recorded'}</dd></div>
+                  <div><dt>GPA</dt><dd>{Number.isFinite(studentDetails.gpa) ? studentDetails.gpa.toFixed(2) : 'Not recorded'}</dd></div>
+                  <div><dt>Academic standing</dt><dd>{studentDetails.academicStanding || 'Not recorded'}</dd></div>
+                  <div><dt>Assigned advisor</dt><dd>{studentDetails.assignedAdvisor ?
+  `${studentDetails.assignedAdvisor.fullName} · ${studentDetails.assignedAdvisor.email}` : 'Not assigned'}</dd></div>
+                  <div><dt>Workflow status</dt><dd>{studentDetails.workflowStatus || 'Not recorded'}</dd></div>
+                  <div><dt>Blocking step</dt><dd>{studentDetails.blockingStep || 'None'}</dd></div>
+                  <div><dt>Last updated</dt><dd>{formatDate(studentDetails.lastUpdateTime)}</dd></div>
+                </dl>
+                <div className="directory-actions" style={{ marginTop: '20px' }}>
+                  <button className="admin-primary" onClick={() => setSelectedId('history')}>
+                    View Academic History
+                  </button>
+                </div>
+              </>
+            )}
 
-                <div>
-                  <dt>Faculty / major</dt>
-                  <dd>
-                    {studentDetails.faculty} /{' '}
-                    {studentDetails.major || 'Not recorded'}
-                  </dd>
-                </div>
-
-                <div>
-                  <dt>Current semester</dt>
-                  <dd>
-                    {studentDetails.currentSemester || 'Not recorded'}
-                  </dd>
-                </div>
-
-                <div>
-                  <dt>Study group</dt>
-                  <dd>{studentDetails.studyGroup || 'Not recorded'}</dd>
-                </div>
-
-                <div>
-                  <dt>GPA</dt>
-                  <dd>
-                    {Number.isFinite(studentDetails.gpa)
-                      ? studentDetails.gpa.toFixed(2)
-                      : 'Not recorded'}
-                  </dd>
-                </div>
-
-                <div>
-                  <dt>Academic standing</dt>
-                  <dd>
-                    {studentDetails.academicStanding || 'Not recorded'}
-                  </dd>
-                </div>
-
-                <div>
-                  <dt>Assigned advisor</dt>
-                  <dd>
-                    {studentDetails.assignedAdvisor
-                      ? `${studentDetails.assignedAdvisor.fullName} · ${studentDetails.assignedAdvisor.email}`
-                      : 'Not assigned'}
-                  </dd>
-                </div>
-
-                <div>
-                  <dt>Workflow status</dt>
-                  <dd>
-                    {studentDetails.workflowStatus || 'Not recorded'}
-                  </dd>
-                </div>
-
-                <div>
-                  <dt>Blocking step</dt>
-                  <dd>{studentDetails.blockingStep || 'None'}</dd>
-                </div>
-
-                <div>
-                  <dt>Last updated</dt>
-                  <dd>{formatDate(studentDetails.lastUpdateTime)}</dd>
-                </div>
-              </dl>
-            </>
-          )}
+          
         </section>
       </div>
     </section>

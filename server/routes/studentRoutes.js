@@ -1,7 +1,8 @@
 const express = require('express');
 const {
   listStudents,
-  getStudentDetails
+  getStudentDetails,
+  getAcademicHistory
 } = require('../controllers/studentController');
 const {
   protect,
@@ -22,6 +23,13 @@ router.get(
   protect,
   allowRoles('coordinator', 'administrator'),
   getStudentDetails
+);
+
+router.get(
+  '/:studentId/history',
+  protect,
+  allowRoles('coordinator', 'administrator', 'advisingStudent', 'normalStudent'),
+  getAcademicHistory
 );
 
 module.exports = router;
