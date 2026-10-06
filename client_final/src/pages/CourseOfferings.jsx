@@ -12,6 +12,10 @@ export default function CourseOfferings() {
   const [selected, setSelected] = useState(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
+  const [editSlotId, setEditSlotId] = useState('');
+  const [slotDraft, setSlotDraft] = useState(null);
+  const [editOffering, setEditOffering] = useState(false);
+  const [offeringDraft, setOfferingDraft] = useState(null);
   const [form, setForm] = useState({ courseId: '', instructors: '', eligibleMajors: '', eligibleSemesters: '', published: false, slots: [blankSlot()] });
 
   const load = useCallback(async () => {
@@ -52,6 +56,47 @@ export default function CourseOfferings() {
     finally { setBusy(false); }
   };
 
+  const refresh = async (offeringId = selected?._id) => {
+    const response = await adminApi.get('/offerings', { params: { termId } });
+    setOfferings(response.data.offerings);
+    setSelected(response.data.offerings.find((item) => item._id === offeringId) || null);
+  };
+  const saveOffering = async () => {
+    setBusy(true); setMessage('');
+    try {
+      await adminApi.patch(`/offerings/${selected._id}`, {
+        ...offeringDraft,
+        instructors: offeringDraft.instructors.split(/[;,]/).map((value) => value.trim()).filter(Boolean),
+        eligibleMajors: offeringDraft.eligibleMajors.split(/[;,]/).map((value) => value.trim()).filter(Boolean),
+        eligibleSemesters: offeringDraft.eligibleSemesters.split(/[;,]/).map((value) => Number(value.trim())).filter(Boolean)
+      });
+      setMessage('Course offering updated.'); setEditOffering(false); await refresh();
+    } catch (error) { setMessage(error.response?.data?.message || 'Unable to update this offering.'); }
+    finally { setBusy(false); }
+  };
+  const saveSlot = async () => {
+    setBusy(true); setMessage('');
+    try {
+      await adminApi.put(`/offerings/${selected._id}/slots/${editSlotId}`, { ...slotDraft, maximumCapacity: Number(slotDraft.maximumCapacity) });
+      setMessage('Teaching group updated.'); setEditSlotId(''); setSlotDraft(null); await refresh();
+    } catch (error) { setMessage(error.response?.data?.message || 'Unable to update this teaching group.'); }
+    finally { setBusy(false); }
+  };
+  const deleteSlot = async (slot) => {
+    if (!window.confirm(`Delete ${slot.type} group ${slot.groupNumber}?`)) return;
+    setBusy(true); setMessage('');
+    try { await adminApi.delete(`/offerings/${selected._id}/slots/${slot._id}`); setMessage('Teaching group deleted.'); await refresh(); }
+    catch (error) { setMessage(error.response?.data?.message || 'Unable to delete this teaching group.'); }
+    finally { setBusy(false); }
+  };
+  const deleteOffering = async () => {
+    if (!window.confirm(`Delete the ${selected.course?.code} offering from this term?`)) return;
+    setBusy(true); setMessage('');
+    try { await adminApi.delete(`/offerings/${selected._id}`); setMessage('Course offering deleted.'); setSelected(null); await loadOfferings(); }
+    catch (error) { setMessage(error.response?.data?.message || 'Unable to delete this offering.'); }
+    finally { setBusy(false); }
+  };
+
   return <div className="admin-offerings">
     {message && <div className="admin-message" role="status">{message}</div>}
     <div className="admin-term-picker"><label className="admin-field">Academic term<select value={termId} onChange={(event) => { setTermId(event.target.value); setSelected(null); }}>{terms.map((term) => <option key={term._id} value={term._id}>{term.name} · {term.academicYear} · {term.season}</option>)}</select></label><span>{offerings.length} course offerings</span></div>
@@ -79,7 +124,10 @@ export default function CourseOfferings() {
         <button className="admin-primary" disabled={busy || !courses.length}>Create offering</button>
       </form>
       <div className="admin-card"><h3>Offerings for this term</h3><p>Select a course to view all of its details and groups.</p><div className="admin-course-list">{offerings.map((offering) => <button key={offering._id} className={`admin-course-row ${selected?._id === offering._id ? 'selected' : ''}`} onClick={() => setSelected(offering)}><span><strong>{offering.course?.code} · {offering.course?.name}</strong><small>{offering.slots?.length || 0} groups</small></span><span className={`admin-tag ${offering.published ? 'published' : ''}`}>{offering.published ? 'Published' : 'Draft'}</span></button>)}{!offerings.length && <p>No offerings for this term yet.</p>}</div>
-        {selected && <div className="admin-course-detail"><div className="admin-card-title"><div><span className="admin-eyebrow">OFFERING DETAILS</span><h3>{selected.course?.code} · {selected.course?.name}</h3></div><button className="admin-close" onClick={() => setSelected(null)} aria-label="Close offering details">×</button></div><dl><div><dt>Academic term</dt><dd>{selected.term?.name} · {selected.term?.academicYear} · {selected.term?.season}</dd></div><div><dt>Course type / credit hours</dt><dd>{selected.course?.category} · {selected.course?.creditHours}</dd></div><div><dt>Faculty / major</dt><dd>{selected.course?.faculty} / {selected.course?.major}</dd></div><div><dt>Instructors</dt><dd>{selected.instructors?.join(', ') || 'Not assigned'}</dd></div><div><dt>Eligible majors</dt><dd>{selected.eligibleMajors?.join(', ') || 'All majors'}</dd></div><div><dt>Eligible semesters</dt><dd>{selected.eligibleSemesters?.join(', ') || 'All semesters'}</dd></div><div><dt>Publication status</dt><dd>{selected.published ? 'Published' : 'Draft'}</dd></div></dl><h4>Teaching groups</h4><div className="admin-slot-list">{selected.slots?.map((slot) => <article key={slot._id}><strong>{slot.type} group {slot.groupNumber}</strong><span>{slot.day}, {slot.startTime}–{slot.endTime} · {slot.room}</span><span>Capacity {slot.assignedStudentCount}/{slot.maximumCapacity} assigned · {Math.max(0, slot.maximumCapacity - slot.assignedStudentCount)} remaining</span></article>)}</div></div>}
+        {selected && <div className="admin-course-detail"><div className="admin-card-title"><div><span className="admin-eyebrow">OFFERING DETAILS</span><h3>{selected.course?.code} · {selected.course?.name}</h3></div><button className="admin-close" onClick={() => setSelected(null)} aria-label="Close offering details">×</button></div><dl><div><dt>Academic term</dt><dd>{selected.term?.name} · {selected.term?.academicYear} · {selected.term?.season}</dd></div><div><dt>Course type / credit hours</dt><dd>{selected.course?.category} · {selected.course?.creditHours}</dd></div><div><dt>Faculty / major</dt><dd>{selected.course?.faculty} / {selected.course?.major}</dd></div></dl>
+          <div className="admin-actions"><button className="admin-secondary" disabled={busy} onClick={() => { setOfferingDraft({ instructors: selected.instructors?.join(', ') || '', eligibleMajors: selected.eligibleMajors?.join(', ') || '', eligibleSemesters: selected.eligibleSemesters?.join(', ') || '', published: selected.published }); setEditOffering((value) => !value); }}>Edit offering</button><button className="admin-secondary" disabled={busy} onClick={deleteOffering}>Delete offering</button></div>
+          {editOffering && offeringDraft && <div className="admin-form-grid admin-edit-form"><label className="admin-field">Instructor(s)<input value={offeringDraft.instructors} onChange={(e) => setOfferingDraft({ ...offeringDraft, instructors: e.target.value })} /></label><label className="admin-field">Eligible majors<input value={offeringDraft.eligibleMajors} onChange={(e) => setOfferingDraft({ ...offeringDraft, eligibleMajors: e.target.value })} /></label><label className="admin-field">Eligible semesters<input value={offeringDraft.eligibleSemesters} onChange={(e) => setOfferingDraft({ ...offeringDraft, eligibleSemesters: e.target.value })} /></label><label className="admin-field">Publication status<select value={String(offeringDraft.published)} onChange={(e) => setOfferingDraft({ ...offeringDraft, published: e.target.value === 'true' })}><option value="false">Draft / unpublished</option><option value="true">Published</option></select></label><button className="admin-primary" disabled={busy} onClick={saveOffering}>Save offering</button></div>}
+          <h4>Teaching groups</h4><div className="admin-slot-list">{selected.slots?.map((slot) => <article key={slot._id}><strong>{slot.type} group {slot.groupNumber}</strong><span>{slot.day}, {slot.startTime}–{slot.endTime} · {slot.room}</span><span>Capacity {slot.assignedStudentCount}/{slot.maximumCapacity} assigned · {Math.max(0, slot.maximumCapacity - slot.assignedStudentCount)} remaining</span><div className="admin-actions"><button className="admin-secondary" disabled={busy} onClick={() => { setEditSlotId(slot._id); setSlotDraft({ type: slot.type, groupNumber: slot.groupNumber, day: slot.day, startTime: slot.startTime, endTime: slot.endTime, room: slot.room, maximumCapacity: slot.maximumCapacity }); }}>Edit group</button><button className="admin-secondary" disabled={busy} onClick={() => deleteSlot(slot)}>Delete group</button></div>{editSlotId === slot._id && slotDraft && <div className="admin-form-grid admin-edit-form">{[['type','Component'],['groupNumber','Group number'],['day','Day'],['room','Room'],['startTime','Start time'],['endTime','End time'],['maximumCapacity','Maximum capacity']].map(([key,label]) => <label className="admin-field" key={key}>{label}{key === 'type' || key === 'day' ? <select value={slotDraft[key]} onChange={(e) => setSlotDraft({ ...slotDraft, [key]: e.target.value })}>{(key === 'type' ? ['lecture','tutorial','lab'] : days).map((value) => <option key={value} value={value}>{value}</option>)}</select> : <input type={key === 'startTime' || key === 'endTime' ? 'time' : key === 'maximumCapacity' ? 'number' : 'text'} min={key === 'maximumCapacity' ? 1 : undefined} value={slotDraft[key]} onChange={(e) => setSlotDraft({ ...slotDraft, [key]: e.target.value })} />}</label>)}<button className="admin-primary" disabled={busy} onClick={saveSlot}>Save group</button></div>}</article>)}</div></div>}
       </div>
     </div>}
   </div>;

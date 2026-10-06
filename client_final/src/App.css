@@ -254,6 +254,8 @@
 .admin-slot-list { display: grid; gap: 8px; margin-top: 10px; }
 .admin-slot-list article { display: grid; gap: 4px; padding: 11px; border: 1px solid var(--glass-border); border-radius: 9px; }
 .admin-slot-list article span { color: var(--text-muted); font-size: 13px; }
+.admin-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
+.admin-edit-form { margin: 12px 0 18px; padding: 12px; border: 1px solid var(--glass-border); border-radius: 10px; }
 .admin-template { margin-bottom: 18px; }
 .admin-import-columns .admin-card > p { line-height: 1.5; }
 .admin-file-name { overflow-wrap: anywhere; }

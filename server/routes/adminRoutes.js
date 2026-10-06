@@ -1,7 +1,7 @@
 const express = require('express');
 const { protect, allowRoles } = require('../middleware/authMiddleware');
 const { listCourses, createCourse, listTerms, createTerm } = require('../controllers/adminController');
-const { listOfferings, createOffering } = require('../controllers/offeringController');
+const { listOfferings, createOffering, updateOffering, deleteOffering, updateSlot, deleteSlot } = require('../controllers/offeringController');
 const { importCourses } = require('../controllers/courseImportController');
 
 const router = express.Router();
@@ -13,5 +13,9 @@ router.get('/terms', listTerms);
 router.post('/terms', createTerm);
 router.get('/offerings', listOfferings);
 router.post('/offerings', createOffering);
+router.patch('/offerings/:offeringId', updateOffering);
+router.delete('/offerings/:offeringId', deleteOffering);
+router.put('/offerings/:offeringId/slots/:slotId', updateSlot);
+router.delete('/offerings/:offeringId/slots/:slotId', deleteSlot);
 
 module.exports = router;

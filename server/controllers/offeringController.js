@@ -2,6 +2,29 @@ const Course = require('../models/Course');
 const AcademicTerm = require('../models/AcademicTerm');
 const CourseOffering = require('../models/CourseOffering');
 
+const overlaps = (left, right) => left.day === right.day
+  && left.startTime < right.endTime
+  && right.startTime < left.endTime;
+
+async function findTimetableConflict(termId, offeringId, candidateSlots, instructors) {
+  const existing = await CourseOffering.find({ term: termId, ...(offeringId ? { _id: { $ne: offeringId } } : {}) })
+    .select('instructors slots').lean();
+  for (const candidate of candidateSlots) {
+    for (const offering of existing) {
+      const sharedInstructor = (instructors || []).some((name) => offering.instructors
+        .some((other) => other.trim().toLowerCase() === name.trim().toLowerCase()));
+      for (const slot of offering.slots) {
+        const sameRoom = String(candidate.room || '').trim().toLowerCase() === String(slot.room || '').trim().toLowerCase();
+        if (sameRoom && !String(candidate.room || '').trim()) continue;
+        if (overlaps(candidate, slot) && (sameRoom || sharedInstructor)) {
+          return `This change conflicts with ${sameRoom ? 'another group using the same room' : 'an instructor assigned to another group'}`;
+        }
+      }
+    }
+  }
+  return null;
+}
+
 const asyncHandler = (handler) => (req, res) => handler(req, res).catch((error) => {
   if (error.code === 11000) return res.status(409).json({ message: 'This course already has an offering in the selected term' });
   if (error.name === 'ValidationError' || error.name === 'CastError') return res.status(400).json({ message: error.message });
@@ -43,10 +66,14 @@ exports.createOffering = asyncHandler(async (req, res) => {
     return res.status(400).json({ message: `${course.code} is not listed as offered in the ${term.season} season` });
   }
 
+  const instructorsClean = Array.isArray(instructors) ? instructors.map((value) => String(value).trim()).filter(Boolean) : [];
+  const conflict = await findTimetableConflict(term._id, null, slots, instructorsClean);
+  if (conflict) return res.status(409).json({ message: conflict });
+
   const offering = await CourseOffering.create({
     course: course._id,
     term: term._id,
-    instructors: Array.isArray(instructors) ? instructors.map((value) => String(value).trim()).filter(Boolean) : [],
+    instructors: instructorsClean,
     eligibleMajors: Array.isArray(eligibleMajors) ? eligibleMajors.map((value) => String(value).trim().toUpperCase()).filter(Boolean) : [],
     eligibleSemesters: Array.isArray(eligibleSemesters) ? eligibleSemesters.map(Number) : [],
     published,
@@ -54,4 +81,86 @@ exports.createOffering = asyncHandler(async (req, res) => {
   });
   await offering.populate([{ path: 'course', select: 'code name creditHours category faculty major' }, { path: 'term', select: 'name academicYear season' }]);
   res.status(201).json({ offering });
+});
+
+exports.updateOffering = asyncHandler(async (req, res) => {
+  const offering = await CourseOffering.findById(req.params.offeringId);
+  if (!offering) return res.status(404).json({ message: 'Course offering was not found' });
+  const allowed = ['instructors', 'eligibleMajors', 'eligibleSemesters', 'published'];
+  if (Object.keys(req.body).some((key) => !allowed.includes(key)) || !Object.keys(req.body).length) {
+    return res.status(400).json({ message: 'Update instructors, eligible groups, or publication status' });
+  }
+  if (req.body.published !== undefined) {
+    if (typeof req.body.published !== 'boolean') return res.status(400).json({ message: 'Publication status must be true or false' });
+    if (!req.body.published && offering.published && offering.slots.some((slot) => slot.assignedStudentCount > 0)) {
+      return res.status(409).json({ message: 'This offering cannot be unpublished while students are assigned to its groups' });
+    }
+    offering.published = req.body.published;
+  }
+  if (req.body.instructors !== undefined) {
+    if (!Array.isArray(req.body.instructors)) return res.status(400).json({ message: 'Instructors must be a list' });
+    const instructors = req.body.instructors.map((value) => String(value).trim()).filter(Boolean);
+    const conflict = await findTimetableConflict(offering.term, offering._id, offering.slots, instructors);
+    if (conflict) return res.status(409).json({ message: conflict });
+    offering.instructors = instructors;
+  }
+  if (req.body.eligibleMajors !== undefined) {
+    if (!Array.isArray(req.body.eligibleMajors)) return res.status(400).json({ message: 'Eligible majors must be a list' });
+    offering.eligibleMajors = req.body.eligibleMajors.map((value) => String(value).trim().toUpperCase()).filter(Boolean);
+  }
+  if (req.body.eligibleSemesters !== undefined) {
+    if (!Array.isArray(req.body.eligibleSemesters) || req.body.eligibleSemesters.some((value) => !Number.isInteger(Number(value)) || Number(value) < 1 || Number(value) > 10)) {
+      return res.status(400).json({ message: 'Eligible semesters must be whole numbers from 1 to 10' });
+    }
+    offering.eligibleSemesters = req.body.eligibleSemesters.map(Number);
+  }
+  await offering.save();
+  res.json({ offering });
+});
+
+exports.deleteOffering = asyncHandler(async (req, res) => {
+  const offering = await CourseOffering.findById(req.params.offeringId);
+  if (!offering) return res.status(404).json({ message: 'Course offering was not found' });
+  if (offering.slots.some((slot) => slot.assignedStudentCount > 0)) {
+    return res.status(409).json({ message: 'Move or remove student assignments before deleting this offering' });
+  }
+  await offering.deleteOne();
+  res.json({ message: 'Course offering deleted' });
+});
+
+exports.updateSlot = asyncHandler(async (req, res) => {
+  const offering = await CourseOffering.findById(req.params.offeringId);
+  if (!offering) return res.status(404).json({ message: 'Course offering was not found' });
+  const slot = offering.slots.id(req.params.slotId);
+  if (!slot) return res.status(404).json({ message: 'Teaching group was not found' });
+  const allowed = ['type', 'groupNumber', 'day', 'startTime', 'endTime', 'room', 'maximumCapacity'];
+  if (Object.keys(req.body).some((key) => !allowed.includes(key)) || !Object.keys(req.body).length) {
+    return res.status(400).json({ message: 'Provide valid teaching group details to update' });
+  }
+  const candidate = { ...slot.toObject(), ...req.body };
+  if (Number(candidate.maximumCapacity) < slot.assignedStudentCount) {
+    return res.status(400).json({ message: 'Maximum capacity cannot be lower than assigned students' });
+  }
+  const conflict = await findTimetableConflict(offering.term, offering._id, [candidate], offering.instructors);
+  if (conflict) return res.status(409).json({ message: conflict });
+  for (const other of offering.slots.filter((item) => item._id.toString() !== slot._id.toString())) {
+    if (overlaps(candidate, other) && (String(candidate.room).trim().toLowerCase() === String(other.room).trim().toLowerCase() || offering.instructors.length)) {
+      return res.status(409).json({ message: 'This change conflicts with another group in the same offering' });
+    }
+  }
+  Object.assign(slot, req.body);
+  await offering.save();
+  res.json({ offering });
+});
+
+exports.deleteSlot = asyncHandler(async (req, res) => {
+  const offering = await CourseOffering.findById(req.params.offeringId);
+  if (!offering) return res.status(404).json({ message: 'Course offering was not found' });
+  const slot = offering.slots.id(req.params.slotId);
+  if (!slot) return res.status(404).json({ message: 'Teaching group was not found' });
+  if (slot.assignedStudentCount > 0) return res.status(409).json({ message: 'Move or remove student assignments before deleting this group' });
+  if (offering.slots.length === 1) return res.status(409).json({ message: 'An offering must retain at least one teaching group; delete the whole offering instead' });
+  slot.deleteOne();
+  await offering.save();
+  res.json({ offering });
 });
