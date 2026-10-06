@@ -67,6 +67,10 @@ const UserSchema = new mongoose.Schema({
     trim: true,
     lowercase: true
   },
+  isInAdvisingSystem: {
+  type: Boolean,
+  default: false
+},
   workflowStatus: {
     type: String,
     trim: true

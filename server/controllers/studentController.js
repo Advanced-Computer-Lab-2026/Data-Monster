@@ -1,4 +1,5 @@
 const User = require('../models/User');
+const mongoose = require('mongoose');
 
 const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
@@ -102,5 +103,72 @@ exports.listStudents = async (req, res) => {
     res.status(200).json({ count: results.length, students: results });
   } catch {
     res.status(500).json({ message: 'Unable to retrieve students' });
+  }
+};
+exports.getStudentDetails = async (req, res) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.studentId)) {
+      return res.status(400).json({
+        message: 'A valid student record ID is required'
+      });
+    }
+
+    const student = await User.findOne({
+      _id: req.params.studentId,
+      role: { $in: ['normalStudent', 'advisingStudent'] }
+    })
+      .select(
+        'fullName email studentId studentType faculty major currentSemester studyGroup gpa academicStanding assignedAdvisorEmail workflowStatus blockingStep updatedAt createdAt isActive'
+      )
+      .lean();
+
+    if (!student) {
+      return res.status(404).json({ message: 'Student not found' });
+    }
+
+    const advisor = student.assignedAdvisorEmail
+      ? await User.findOne({
+          email: student.assignedAdvisorEmail,
+          role: 'advisor'
+        })
+          .select('fullName email')
+          .lean()
+      : null;
+
+    res.status(200).json({
+      student: {
+        id: student._id,
+        fullName: student.fullName,
+        email: student.email,
+        studentId: student.studentId,
+        studentType: student.studentType,
+        faculty: student.faculty || 'MET',
+        major: student.major,
+        currentSemester: student.currentSemester,
+        studyGroup: student.studyGroup,
+        gpa: student.gpa,
+        academicStanding: student.academicStanding,
+        assignedAdvisor: advisor
+          ? {
+              fullName: advisor.fullName,
+              email: advisor.email
+            }
+          : null,
+        workflowStatus: student.workflowStatus,
+        blockingStep: student.blockingStep || null,
+        lastUpdateTime: student.updatedAt,
+        accountStatus: student.isActive ? 'Active' : 'Inactive'
+      }
+    });
+  } catch (error) {
+    if (error.name === 'CastError') {
+      return res.status(400).json({
+        message: 'A valid student record ID is required'
+      });
+    }
+
+    res.status(500).json({
+      message: 'Unable to retrieve student details'
+    });
   }
 };

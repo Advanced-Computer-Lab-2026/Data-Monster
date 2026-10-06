@@ -6,6 +6,9 @@ import ResetPassword from './pages/ResetPassword.jsx';
 import api, { adminApi } from './services/api.js';
 import CourseOfferings from './pages/CourseOfferings.jsx';
 import CourseCsvImport from './pages/CourseCsvImport.jsx';
+import './App.css';
+import StudentDirectory from './pages/StudentDirectory.jsx';
+import AdvisorManagement from './pages/AdvisorManagement.jsx';
 
 const seasons = ['Winter', 'Spring', 'Summer'];
 const dateFields = [
@@ -117,18 +120,119 @@ function AdminWorkspace() {
 
 const Dashboard = () => {
   const user = JSON.parse(localStorage.getItem('user'));
-  const roleLabel = user?.role ? user.role.replace(/([A-Z])/g, ' $1').replace(/^./, (letter) => letter.toUpperCase()) : 'User';
-  const [showAdmin, setShowAdmin] = useState(user?.role === 'administrator');
+  const roleLabel = user?.role
+    ? user.role.replace(/([A-Z])/g, ' $1').replace(/^./, (letter) => letter.toUpperCase())
+    : 'User';
+
+  const [page, setPage] = useState('overview');
+
   const handleLogout = async () => {
     try {
       await api.post('/logout');
       localStorage.removeItem('user');
       localStorage.removeItem('authToken');
       window.location.href = '/';
-    } catch { alert('Logout failed'); }
+    } catch {
+      alert('Logout failed');
+    }
   };
-  if (!user) return <div style={{ textAlign: 'center', marginTop: '50px', color: 'white' }}>Please login first.</div>;
-  return <div className="dashboard-layout"><div className="sidebar"><div className="sidebar-logo">GUC PORTAL</div><nav className="dashboard-nav"><button onClick={() => setShowAdmin(false)}>Dashboard</button>{user.role === 'administrator' && <button onClick={() => setShowAdmin(true)}>Academic setup</button>}<div className="nav-muted">Schedules</div><div className="nav-muted">Settings</div></nav><div style={{ marginTop: 'auto' }}><button onClick={handleLogout} className="btn-logout">Sign Out</button></div></div><div className="main-content">{showAdmin && user.role === 'administrator' ? <AdminWorkspace /> : <div className="glass-card"><h1 style={{ color: 'var(--text-bright)', marginBottom: '10px', fontSize: '32px' }}>Welcome back, {user.fullName || user.email.split('@')[0]}!</h1><p style={{ color: 'var(--text-muted)', fontSize: '16px', marginBottom: '30px' }}>Your academic schedule and advising records are now synchronized.</p><div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '20px' }}><div style={{ background: 'rgba(255,255,255,0.03)', padding: '20px', borderRadius: '16px', border: '1px solid var(--glass-border)' }}><div style={{ color: 'var(--text-muted)', fontSize: '12px', fontWeight: '600', textTransform: 'uppercase' }}>Role</div><div style={{ color: 'var(--success-glow)', fontSize: '18px', fontWeight: '700' }}>{roleLabel}</div></div><div style={{ background: 'rgba(255,255,255,0.03)', padding: '20px', borderRadius: '16px', border: '1px solid var(--glass-border)' }}><div style={{ color: 'var(--text-muted)', fontSize: '12px', fontWeight: '600', textTransform: 'uppercase' }}>Portal Version</div><div style={{ color: 'var(--text-bright)', fontSize: '18px', fontWeight: '700' }}>v1.0.0-Stable</div></div></div></div>}</div></div>;
+
+  if (!user) {
+    return (
+      <div style={{ textAlign: 'center', marginTop: '50px', color: 'white' }}>
+        Please login first.
+      </div>
+    );
+  }
+
+  const canManageStudents = ['coordinator', 'administrator'].includes(
+    user.role
+  );
+
+  const navButton = (key, label) => (
+    <button
+      type="button"
+      className={page === key ? 'active' : ''}
+      onClick={() => setPage(key)}
+    >
+      {label}
+    </button>
+  );
+
+  let workspace;
+
+  if (page === 'academic-setup' && user.role === 'administrator') {
+    workspace = <AdminWorkspace />;
+  } else if (page === 'students' && canManageStudents) {
+    workspace = <StudentDirectory />;
+  } else if (page === 'advisors' && user.role === 'coordinator') {
+    workspace = <AdvisorManagement />;
+  } else {
+    workspace = (
+      <div className="glass-card dashboard-overview">
+        <span className="admin-eyebrow">GUC STUDENT PORTAL</span>
+        <h1>
+          Welcome back, {user.fullName || user.email.split('@')[0]}.
+        </h1>
+        <p>Your available tools are organized in the navigation.</p>
+
+        <div className="overview-cards">
+          <div>
+            <span>Role</span>
+            <strong>{roleLabel}</strong>
+          </div>
+          <div>
+            <span>Portal version</span>
+            <strong>v1.0.0-Stable</strong>
+          </div>
+        </div>
+
+        {canManageStudents && (
+          <p className="overview-hint">
+            Open Student directory to search for a student and inspect their
+            profile.
+          </p>
+        )}
+
+        {user.role === 'coordinator' && (
+          <p className="overview-hint">
+            Advisor management verifies an advisor account before adding it
+            to the advising system.
+          </p>
+        )}
+      </div>
+    );
+  }
+
+  return (
+    <div className="dashboard-layout">
+      <div className="sidebar">
+        <div className="sidebar-logo">GUC PORTAL</div>
+
+        <nav className="dashboard-nav" aria-label="Main navigation">
+          {navButton('overview', 'Dashboard')}
+
+          {user.role === 'administrator' &&
+            navButton('academic-setup', 'Academic setup')}
+
+          {canManageStudents &&
+            navButton('students', 'Student directory')}
+
+          {user.role === 'coordinator' &&
+            navButton('advisors', 'Advisor management')}
+        </nav>
+
+        <div className="sidebar-account">
+          <span>{user.fullName || user.email}</span>
+          <button onClick={handleLogout} className="btn-logout">
+            Sign out
+          </button>
+        </div>
+      </div>
+
+      <main className="main-content">{workspace}</main>
+    </div>
+  );
 };
 
 function App() {

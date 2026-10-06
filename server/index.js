@@ -5,6 +5,7 @@ const connectDB = require('./config/db');
 const authRoutes = require('./routes/authRoutes');
 const studentRoutes = require('./routes/studentRoutes');
 const adminRoutes = require('./routes/adminRoutes');
+const coordinatorRoutes = require('./routes/coordinatorRoutes');
 
 dotenv.config();
 connectDB();
@@ -12,7 +13,7 @@ connectDB();
 const app = express();
 app.use(express.json());
 app.use(cors());
-
+app.use('/api/coordinator', coordinatorRoutes);
 app.use('/api/auth', authRoutes);
 app.use('/api/students', studentRoutes);
 app.use('/api/admin', adminRoutes);
