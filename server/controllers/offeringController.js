@@ -6,6 +6,19 @@ const overlaps = (left, right) => left.day === right.day
   && left.startTime < right.endTime
   && right.startTime < left.endTime;
 
+function findInternalTimetableConflict(slots, instructors) {
+  for (let index = 0; index < slots.length; index += 1) {
+    for (const other of slots.slice(index + 1)) {
+      if (!overlaps(slots[index], other)) continue;
+      const sameRoom = String(slots[index].room || '').trim().toLowerCase() === String(other.room || '').trim().toLowerCase();
+      if (sameRoom || (instructors || []).length > 0) {
+        return 'This change conflicts with another group in the same offering';
+      }
+    }
+  }
+  return null;
+}
+
 async function findTimetableConflict(termId, offeringId, candidateSlots, instructors) {
   const existing = await CourseOffering.find({ term: termId, ...(offeringId ? { _id: { $ne: offeringId } } : {}) })
     .select('instructors slots').lean();
@@ -67,6 +80,8 @@ exports.createOffering = asyncHandler(async (req, res) => {
   }
 
   const instructorsClean = Array.isArray(instructors) ? instructors.map((value) => String(value).trim()).filter(Boolean) : [];
+  const internalConflict = findInternalTimetableConflict(slots, instructorsClean);
+  if (internalConflict) return res.status(409).json({ message: internalConflict });
   const conflict = await findTimetableConflict(term._id, null, slots, instructorsClean);
   if (conflict) return res.status(409).json({ message: conflict });
 
@@ -100,6 +115,8 @@ exports.updateOffering = asyncHandler(async (req, res) => {
   if (req.body.instructors !== undefined) {
     if (!Array.isArray(req.body.instructors)) return res.status(400).json({ message: 'Instructors must be a list' });
     const instructors = req.body.instructors.map((value) => String(value).trim()).filter(Boolean);
+    const internalConflict = findInternalTimetableConflict(offering.slots, instructors);
+    if (internalConflict) return res.status(409).json({ message: internalConflict });
     const conflict = await findTimetableConflict(offering.term, offering._id, offering.slots, instructors);
     if (conflict) return res.status(409).json({ message: conflict });
     offering.instructors = instructors;
@@ -143,11 +160,11 @@ exports.updateSlot = asyncHandler(async (req, res) => {
   }
   const conflict = await findTimetableConflict(offering.term, offering._id, [candidate], offering.instructors);
   if (conflict) return res.status(409).json({ message: conflict });
-  for (const other of offering.slots.filter((item) => item._id.toString() !== slot._id.toString())) {
-    if (overlaps(candidate, other) && (String(candidate.room).trim().toLowerCase() === String(other.room).trim().toLowerCase() || offering.instructors.length)) {
-      return res.status(409).json({ message: 'This change conflicts with another group in the same offering' });
-    }
-  }
+  const internalConflict = findInternalTimetableConflict(
+    offering.slots.map((item) => item._id.toString() === slot._id.toString() ? candidate : item.toObject()),
+    offering.instructors
+  );
+  if (internalConflict) return res.status(409).json({ message: internalConflict });
   Object.assign(slot, req.body);
   await offering.save();
   res.json({ offering });

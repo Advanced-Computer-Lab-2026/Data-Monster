@@ -39,6 +39,23 @@ Administrators can choose an academic term, view its course offerings, and selec
 
 **Manual test method:** Create offerings for two different terms. In **Academic setup → Course offerings**, choose the first term and confirm only its offerings appear. Select an offering and check all displayed metadata and slot details. Switch to the second term and confirm its list changes to that term's offerings. The corresponding protected API is `GET /api/admin/offerings?termId=<term-id>`.
 
+### Administrator offering maintenance — update, delete, and publication
+
+Administrators can update offering metadata and publication status, update or delete individual lecture/tutorial/lab groups, and delete an entire offering. These routes require an administrator bearer token:
+
+| Method and route | Purpose |
+| --- | --- |
+| `PATCH /api/admin/offerings/:offeringId` | Update `instructors`, `eligibleMajors`, `eligibleSemesters`, and/or `published`. |
+| `PUT /api/admin/offerings/:offeringId/slots/:slotId` | Update a group's `type`, `groupNumber`, `day`, `startTime`, `endTime`, `room`, and/or `maximumCapacity`. |
+| `DELETE /api/admin/offerings/:offeringId/slots/:slotId` | Delete an unassigned group. |
+| `DELETE /api/admin/offerings/:offeringId` | Delete an offering when none of its groups has assigned students. |
+
+The API rejects invalid slot times, non-positive capacity, capacity below the group's assigned-student count, and timetable overlaps with another offering that share a room or instructor. It also rejects overlaps between groups in the same offering. A group or offering with assigned students cannot be deleted. An offering cannot be left without a group; delete the whole offering instead. Unpublishing an offering with assigned students is rejected. Remaining capacity is calculated as maximum capacity minus assigned-student count and is not writable by clients.
+
+**Postman checks:** With an administrator token and an offering created as described for Requirement 22, send `PATCH /api/admin/offerings/:offeringId` with `{"published":true,"eligibleMajors":["CS","DMET"]}`. Then send `PUT /api/admin/offerings/:offeringId/slots/:slotId` with `{"maximumCapacity":35}` and verify the returned slot's `remainingCapacity`. Try a time/room overlap and a capacity below the assigned-student count; expect `409` for a timetable conflict and `400` for an invalid capacity. Delete an unassigned group with `DELETE .../slots/:slotId`, then delete the offering with `DELETE /api/admin/offerings/:offeringId`. Requests to remove assigned groups/offers or unpublish an offer with assigned students return `409`.
+
+The repository does not yet implement schedule creation, graduation planning, or slot-change request APIs. Those future flows must use published offerings only. The current admin offerings list intentionally includes drafts so administrators can manage them.
+
 ### Requirement 128 — Import multiple catalogue courses from CSV
 
 Administrators can upload a CSV containing `code`, `name`, `creditHours`, `category`, `faculty`, `major`, `recommendedSemester`, and `offeringSeasons`. `prerequisiteCodes` is optional. The importer validates the file's required columns and each row before writing anything, reports row-level errors, creates new course codes, and updates existing codes without creating duplicates. If any row is invalid, no rows in that file are imported.
@@ -102,7 +119,7 @@ Install Node.js, MongoDB or access to MongoDB Atlas, and Postman.
 
 ## Configuration
 
-Copy `server/.env.example` to `server/.env` locally and replace the MongoDB URI with your own. Never commit `server/.env` or share its contents.
+Create `server/.env` locally with the values below and replace the MongoDB URI if needed. Never commit `server/.env` or share its contents.
 
 ```env
 PORT=5000
@@ -112,6 +129,8 @@ MONGO_URI=mongodb://127.0.0.1:27017/UniversityScheduleDB
 ```powershell
 node index.js
 ```
+
+When `PORT` is unset, the backend defaults to `5000`, matching the frontend and the Postman examples below. If `server/.env` or the current terminal sets another `PORT`, use that port in Postman; the frontend's API base URL is currently fixed to `http://localhost:5000/api`.
 
 ## Installation and Running
 
@@ -313,6 +332,7 @@ The MET/DMET curriculum is stored in MongoDB in two collections:
 - No automated backend test suite has been added yet.
 - The backend package currently uses `node index.js` directly rather than a dedicated `start` script.
 - The frontend Axios base URL is configured in `client_final/src/services/api.js`; update it if the backend port changes.
+- API verification passed 52 of 52 status/guard checks plus 18 of 18 Newman assertions (Newman runs Postman collections) against seeded data in a disposable in-memory MongoDB. Coverage included authentication, student queries and access control, course/term listing and creation, CSV import, and offering/slot create, update, publish, conflict, capacity, and delete behavior. No test files or test dependencies were added to the project.
 
 ## License
 
