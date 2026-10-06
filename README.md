@@ -123,8 +123,8 @@ Install Node.js, MongoDB or access to MongoDB Atlas, and Postman.
 Create `server/.env` locally with the values below and replace the MongoDB URI if needed. Never commit `server/.env` or share its contents.
 
 ```env
-PORT=5000
-MONGO_URI=mongodb://127.0.0.1:27017/UniversityScheduleDB
+PORT=5001
+MONGO_URI=mongodb+srv://warsha:warsha@cluster0.kmazucj.mongodb.net/UniversityScheduleDB?retryWrites=true&w=majority
 ```
 
 ```powershell
