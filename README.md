@@ -15,11 +15,12 @@ The current implementation includes:
 - Coordinator/administrator student listing.
 - Requirement 7 search by student ID, full name, or GUC email.
 - Requirement 8 filters by student type, advisor, major, semester, academic standing, workflow status, blocking step, and account status.
+- Coordinator advisor-roster lookup, add/remove, advising-student assignment/reassignment, and assignment history APIs.
 - Administrator academic setup for creating terms, adding courses, and viewing the MET/DMET course catalogue.
 - Administrator course offerings by academic term, including instructors, eligible student groups, publication status, lecture/tutorial/lab groups, and calculated remaining capacity.
 - CSV course-catalogue import with row-level validation and create-or-update behavior by course code.
 
-The dashboard includes the authenticated shell and administrator academic setup described below. Full student scheduling, advisor workflows, notifications, payments, graduation planning, and other later requirements are not implemented yet.
+The dashboard includes the authenticated shell and administrator academic setup described below. Coordinator APIs support advisor-roster management and advising-student assignment history. Full student scheduling, advisor schedule workflows, notifications, payments, graduation planning, and other later requirements are not implemented yet.
 
 Administrators can open **Academic setup** from the dashboard to create academic terms and courses, review catalogue details, and inspect saved term dates. The **Course offerings** section creates and lists term offerings. Each offering stores instructors, eligible majors and semesters, publication status, and lecture/tutorial/lab groups. Remaining capacity is calculated from maximum capacity minus assigned students. An offering is limited to a season selected on its catalogue course.
 
@@ -304,6 +305,24 @@ Expected authorization behavior:
 - Missing or invalid token: `401 Unauthorized`
 - Invalid filter value: `400 Bad Request`
 
+## Coordinator advisor roster and assignment API
+
+These routes are protected and available to coordinators only. Log in with `nour.elmasry@guc.edu.eg` and use its Bearer token.
+
+| Method and route | Purpose |
+| --- | --- |
+| `GET /api/coordinator/advisors` | List advisor accounts, roster status, and assigned advising-student counts. |
+| `GET /api/coordinator/advisors/lookup?email=<guc-email>` | Validate an advisor account and return its roster status and student count. |
+| `POST /api/coordinator/advisors` | Add an existing advisor account to the advising roster; JSON body: `{"email":"advisor@guc.edu.eg"}`. |
+| `DELETE /api/coordinator/advisors/:email` | Remove an advisor from the roster and clear their current student links. URL-encode the email's `@` as `%40`. |
+| `GET /api/coordinator/advising-students` | List advising students and their current advisor. |
+| `PUT /api/coordinator/students/:studentId/advisor` | Assign or reassign an advisor; JSON body: `{"advisorEmail":"advisor@guc.edu.eg","reason":"Optional note"}`. |
+| `GET /api/coordinator/students/:studentId/advisor-history` | Read the student's append-only advisor assignment history. |
+
+Only active advisor accounts in the roster can be assigned, and only advising students can receive an advisor. Removing an advisor clears those students' current advisor links but retains their user accounts and assignment history for coordinator reassignment. Adding an advisor again does not automatically restore prior assignments. The add/remove responses include `emailStatus`. Without SMTP settings, email is logged in the server terminal; with SMTP settings, the mailer attempts delivery.
+
+**Postman check:** Log in as the coordinator, fetch the advisor roster and advising-student list, look up an advisor, then assign or reassign a seeded advising student using `PUT`. Fetch that student's history and confirm the change was recorded. To verify removal behavior, delete an advisor with assigned students, confirm the students have no current advisor and their history remains, then re-add the advisor. These operations should be run only against a test database.
+
 ## Postman Test Sequence
 
 1. Send `POST http://localhost:5000/api/auth/login` using the coordinator account.
@@ -332,7 +351,7 @@ The MET/DMET curriculum is stored in MongoDB in two collections:
 - No automated backend test suite has been added yet.
 - The backend package currently uses `node index.js` directly rather than a dedicated `start` script.
 - The frontend Axios base URL is configured in `client_final/src/services/api.js`; update it if the backend port changes.
-- API verification passed 52 of 52 status/guard checks plus 18 of 18 Newman assertions (Newman runs Postman collections) against seeded data in a disposable in-memory MongoDB. Coverage included authentication, student queries and access control, course/term listing and creation, CSV import, and offering/slot create, update, publish, conflict, capacity, and delete behavior. No test files or test dependencies were added to the project.
+- API verification after merging `main` passed 76 of 76 status/guard checks plus 18 of 18 Newman assertions (Newman runs Postman collections) against seeded data in a disposable in-memory MongoDB. Coverage included authentication, student queries and access control, coordinator advisor-roster and assignment history, course/term listing and creation, CSV import, and offering/slot create, update, publish, conflict, capacity, and delete behavior. Advisor email delivery was not tested; test requests were directed to a local-only SMTP endpoint. No test files or test dependencies were added to the project.
 
 ## License
 
