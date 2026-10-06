@@ -4,10 +4,13 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1",
-    "seed:curriculum": "node seedCurriculum.js",
-    "seed:users": "node seed.js"
-  },
+  "start": "node index.js",
+  "dev": "node index.js",
+  "test": "echo \"Error: no test specified\" && exit 1",
+  "seed:curriculum": "node seedCurriculum.js",
+  "seed:users": "node seed.js"
+},
+
   "keywords": [],
   "author": "",
   "license": "ISC",
@@ -18,6 +21,7 @@
     "dotenv": "^18.0.5",
     "express": "^5.2.1",
     "mongoose": "^9.10.3",
+    "nodemailer": "^10.0.15",
     "react-router-dom": "^7.18.4"
   },
   "devDependencies": {
