@@ -4,6 +4,7 @@ import Login from './pages/Login.jsx';
 import ForgotPassword from './pages/ForgotPassword.jsx';
 import ResetPassword from './pages/ResetPassword.jsx';
 import api, { adminApi } from './services/api.js';
+import AcademicTerms from './pages/AcademicTerms.jsx';
 import CourseOfferings from './pages/CourseOfferings.jsx';
 import CourseCsvImport from './pages/CourseCsvImport.jsx';
 import './App.css';
@@ -81,7 +82,7 @@ function AdminWorkspace() {
     </div>
     {message && <div className="admin-message" role="status">{message}</div>}
 
-    {tab === 'offerings' ? <CourseOfferings /> : tab === 'import' ? <CourseCsvImport /> : tab === 'courses' ? <div className="admin-columns">
+    {tab === 'offerings' ? <CourseOfferings /> : tab === 'import' ? <CourseCsvImport /> : tab === 'terms' ? <AcademicTerms /> : tab === 'courses' ? <div className="admin-columns">
       <form className="admin-card admin-form" onSubmit={createCourse}>
         <h3>Add a course</h3><p>Core, elective and humanities courses share this catalogue.</p>
         <div className="admin-form-grid">
@@ -120,9 +121,6 @@ function AdminWorkspace() {
 
 const Dashboard = () => {
   const user = JSON.parse(localStorage.getItem('user'));
-  const roleLabel = user?.role
-    ? user.role.replace(/([A-Z])/g, ' $1').replace(/^./, (letter) => letter.toUpperCase())
-    : 'User';
 
   const [page, setPage] = useState('overview');
 
@@ -236,8 +234,7 @@ const Dashboard = () => {
       <main className="main-content">{workspace}</main>
     </div>
   );
-  if (!user) return <div style={{ textAlign: 'center', marginTop: '50px', color: 'white' }}>Please login first.</div>;
-  return <div className="dashboard-layout"><div className="sidebar"><div className="sidebar-logo">GUC PORTAL</div><nav className="dashboard-nav"><button onClick={() => { setShowAdmin(false); setShowAdvisors(false); }}>Dashboard</button>{user.role === 'administrator' && <button onClick={() => setShowAdmin(true)}>Academic setup</button>}{user.role === 'coordinator' && <button onClick={() => setShowAdvisors(true)}>Advisors</button>}<div className="nav-muted">Schedules</div><div className="nav-muted">Settings</div></nav><div style={{ marginTop: 'auto' }}><button onClick={handleLogout} className="btn-logout">Sign Out</button></div></div><div className="main-content">{showAdmin && user.role === 'administrator' ? <AdminWorkspace /> : showAdvisors && user.role === 'coordinator' ? <AdvisorManagement /> : <div className="glass-card"><h1 style={{ color: 'var(--text-bright)', marginBottom: '10px', fontSize: '32px' }}>Welcome back, {user.fullName || user.email.split('@')[0]}!</h1><p style={{ color: 'var(--text-muted)', fontSize: '16px', marginBottom: '30px' }}>Your academic schedule and advising records are now synchronized.</p><div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '20px' }}><div style={{ background: 'rgba(255,255,255,0.03)', padding: '20px', borderRadius: '16px', border: '1px solid var(--glass-border)' }}><div style={{ color: 'var(--text-muted)', fontSize: '12px', fontWeight: '600', textTransform: 'uppercase' }}>Role</div><div style={{ color: 'var(--success-glow)', fontSize: '18px', fontWeight: '700' }}>{roleLabel}</div></div><div style={{ background: 'rgba(255,255,255,0.03)', padding: '20px', borderRadius: '16px', border: '1px solid var(--glass-border)' }}><div style={{ color: 'var(--text-muted)', fontSize: '12px', fontWeight: '600', textTransform: 'uppercase' }}>Portal Version</div><div style={{ color: 'var(--text-bright)', fontSize: '18px', fontWeight: '700' }}>v1.0.0-Stable</div></div></div></div>}</div></div>;
+
 };
 
 function App() {

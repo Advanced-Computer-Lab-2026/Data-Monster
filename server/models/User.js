@@ -86,8 +86,17 @@ const UserSchema = new mongoose.Schema({
     type: String,
     trim: true
   },
-  otp: { 
-    type: String 
+  transcript: [
+    {
+      courseCode: { type: String, required: true, uppercase: true },
+      grade: { type: String },
+      semesterTaken: { type: Number },
+      status: { type: String, enum: ['completed', 'current'], default: 'completed' },
+      completionDate: { type: Date }
+    }
+  ],
+  otp: {
+    type: String
   },
   otpExpires: { 
     type: Date 
