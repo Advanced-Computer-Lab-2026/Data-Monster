@@ -71,6 +71,13 @@ const UserSchema = new mongoose.Schema({
   type: Boolean,
   default: false
 },
+  inAdvisingSystem: {
+    type: Boolean,
+    default: true
+  },
+  advisingSystemChangedAt: {
+    type: Date
+  },
   workflowStatus: {
     type: String,
     trim: true

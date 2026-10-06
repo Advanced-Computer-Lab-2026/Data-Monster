@@ -15,11 +15,12 @@ The current implementation includes:
 - Coordinator/administrator student listing.
 - Requirement 7 search by student ID, full name, or GUC email.
 - Requirement 8 filters by student type, advisor, major, semester, academic standing, workflow status, blocking step, and account status.
+- Coordinator advisor-roster lookup, add/remove, advising-student assignment/reassignment, and assignment history APIs.
 - Administrator academic setup for creating terms, adding courses, and viewing the MET/DMET course catalogue.
 - Administrator course offerings by academic term, including instructors, eligible student groups, publication status, lecture/tutorial/lab groups, and calculated remaining capacity.
 - CSV course-catalogue import with row-level validation and create-or-update behavior by course code.
 
-The dashboard includes the authenticated shell and administrator academic setup described below. Full student scheduling, advisor workflows, notifications, payments, graduation planning, and other later requirements are not implemented yet.
+The dashboard includes the authenticated shell and administrator academic setup described below. Coordinator APIs support advisor-roster management and advising-student assignment history. Full student scheduling, advisor schedule workflows, notifications, payments, graduation planning, and other later requirements are not implemented yet.
 
 Administrators can open **Academic setup** from the dashboard to create academic terms and courses, review catalogue details, and inspect saved term dates. The **Course offerings** section creates and lists term offerings. Each offering stores instructors, eligible majors and semesters, publication status, and lecture/tutorial/lab groups. Remaining capacity is calculated from maximum capacity minus assigned students. An offering is limited to a season selected on its catalogue course.
 
@@ -38,6 +39,23 @@ Administrators can create one offering for a catalogue course in an academic ter
 Administrators can choose an academic term, view its course offerings, and select an offering to inspect its course and term details, instructors, eligible groups, publication status, and all lecture/tutorial/lab slots, including assigned and remaining capacity.
 
 **Manual test method:** Create offerings for two different terms. In **Academic setup → Course offerings**, choose the first term and confirm only its offerings appear. Select an offering and check all displayed metadata and slot details. Switch to the second term and confirm its list changes to that term's offerings. The corresponding protected API is `GET /api/admin/offerings?termId=<term-id>`.
+
+### Administrator offering maintenance — update, delete, and publication
+
+Administrators can update offering metadata and publication status, update or delete individual lecture/tutorial/lab groups, and delete an entire offering. These routes require an administrator bearer token:
+
+| Method and route | Purpose |
+| --- | --- |
+| `PATCH /api/admin/offerings/:offeringId` | Update `instructors`, `eligibleMajors`, `eligibleSemesters`, and/or `published`. |
+| `PUT /api/admin/offerings/:offeringId/slots/:slotId` | Update a group's `type`, `groupNumber`, `day`, `startTime`, `endTime`, `room`, and/or `maximumCapacity`. |
+| `DELETE /api/admin/offerings/:offeringId/slots/:slotId` | Delete an unassigned group. |
+| `DELETE /api/admin/offerings/:offeringId` | Delete an offering when none of its groups has assigned students. |
+
+The API rejects invalid slot times, non-positive capacity, capacity below the group's assigned-student count, and timetable overlaps with another offering that share a room or instructor. It also rejects overlaps between groups in the same offering. A group or offering with assigned students cannot be deleted. An offering cannot be left without a group; delete the whole offering instead. Unpublishing an offering with assigned students is rejected. Remaining capacity is calculated as maximum capacity minus assigned-student count and is not writable by clients.
+
+**Postman checks:** With an administrator token and an offering created as described for Requirement 22, send `PATCH /api/admin/offerings/:offeringId` with `{"published":true,"eligibleMajors":["CS","DMET"]}`. Then send `PUT /api/admin/offerings/:offeringId/slots/:slotId` with `{"maximumCapacity":35}` and verify the returned slot's `remainingCapacity`. Try a time/room overlap and a capacity below the assigned-student count; expect `409` for a timetable conflict and `400` for an invalid capacity. Delete an unassigned group with `DELETE .../slots/:slotId`, then delete the offering with `DELETE /api/admin/offerings/:offeringId`. Requests to remove assigned groups/offers or unpublish an offer with assigned students return `409`.
+
+The repository does not yet implement schedule creation, graduation planning, or slot-change request APIs. Those future flows must use published offerings only. The current admin offerings list intentionally includes drafts so administrators can manage them.
 
 ### Requirement 128 — Import multiple catalogue courses from CSV
 
@@ -102,7 +120,7 @@ Install Node.js, MongoDB or access to MongoDB Atlas, and Postman.
 
 ## Configuration
 
-Copy `server/.env.example` to `server/.env` locally and replace the MongoDB URI with your own. Never commit `server/.env` or share its contents.
+Create `server/.env` locally with the values below and replace the MongoDB URI if needed. Never commit `server/.env` or share its contents.
 
 ```env
 PORT=5000
@@ -112,6 +130,8 @@ MONGO_URI=mongodb://127.0.0.1:27017/UniversityScheduleDB
 ```powershell
 node index.js
 ```
+
+When `PORT` is unset, the backend defaults to `5000`, matching the frontend and the Postman examples below. If `server/.env` or the current terminal sets another `PORT`, use that port in Postman; the frontend's API base URL is currently fixed to `http://localhost:5000/api`.
 
 ## Installation and Running
 
@@ -285,6 +305,24 @@ Expected authorization behavior:
 - Missing or invalid token: `401 Unauthorized`
 - Invalid filter value: `400 Bad Request`
 
+## Coordinator advisor roster and assignment API
+
+These routes are protected and available to coordinators only. Log in with `nour.elmasry@guc.edu.eg` and use its Bearer token.
+
+| Method and route | Purpose |
+| --- | --- |
+| `GET /api/coordinator/advisors` | List advisor accounts, roster status, and assigned advising-student counts. |
+| `GET /api/coordinator/advisors/lookup?email=<guc-email>` | Validate an advisor account and return its roster status and student count. |
+| `POST /api/coordinator/advisors` | Add an existing advisor account to the advising roster; JSON body: `{"email":"advisor@guc.edu.eg"}`. |
+| `DELETE /api/coordinator/advisors/:email` | Remove an advisor from the roster and clear their current student links. URL-encode the email's `@` as `%40`. |
+| `GET /api/coordinator/advising-students` | List advising students and their current advisor. |
+| `PUT /api/coordinator/students/:studentId/advisor` | Assign or reassign an advisor; JSON body: `{"advisorEmail":"advisor@guc.edu.eg","reason":"Optional note"}`. |
+| `GET /api/coordinator/students/:studentId/advisor-history` | Read the student's append-only advisor assignment history. |
+
+Only active advisor accounts in the roster can be assigned, and only advising students can receive an advisor. Removing an advisor clears those students' current advisor links but retains their user accounts and assignment history for coordinator reassignment. Adding an advisor again does not automatically restore prior assignments. The add/remove responses include `emailStatus`. Without SMTP settings, email is logged in the server terminal; with SMTP settings, the mailer attempts delivery.
+
+**Postman check:** Log in as the coordinator, fetch the advisor roster and advising-student list, look up an advisor, then assign or reassign a seeded advising student using `PUT`. Fetch that student's history and confirm the change was recorded. To verify removal behavior, delete an advisor with assigned students, confirm the students have no current advisor and their history remains, then re-add the advisor. These operations should be run only against a test database.
+
 ## Postman Test Sequence
 
 1. Send `POST http://localhost:5000/api/auth/login` using the coordinator account.
@@ -313,6 +351,7 @@ The MET/DMET curriculum is stored in MongoDB in two collections:
 - No automated backend test suite has been added yet.
 - The backend package currently uses `node index.js` directly rather than a dedicated `start` script.
 - The frontend Axios base URL is configured in `client_final/src/services/api.js`; update it if the backend port changes.
+- API verification after merging `main` passed 76 of 76 status/guard checks plus 18 of 18 Newman assertions (Newman runs Postman collections) against seeded data in a disposable in-memory MongoDB. Coverage included authentication, student queries and access control, coordinator advisor-roster and assignment history, course/term listing and creation, CSV import, and offering/slot create, update, publish, conflict, capacity, and delete behavior. Advisor email delivery was not tested; test requests were directed to a local-only SMTP endpoint. No test files or test dependencies were added to the project.
 
 ## License
 
