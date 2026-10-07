@@ -10,6 +10,7 @@ import CourseCsvImport from './pages/CourseCsvImport.jsx';
 import './App.css';
 import StudentDirectory from './pages/StudentDirectory.jsx';
 import AdvisorManagement from './pages/AdvisorManagement.jsx';
+import { ProfilePage, NotificationsPage, WalletPage } from './pages/SelfService.jsx';
 import Schedules from './pages/Schedules.jsx';
 
 const seasons = ['Winter', 'Spring', 'Summer'];
@@ -122,12 +123,12 @@ function AdminWorkspace() {
 
 const Dashboard = () => {
   const user = JSON.parse(localStorage.getItem('user'));
+  const roleLabel = user?.role
+    ? user.role.replace(/([A-Z])/g, ' $1').replace(/^./, (letter) => letter.toUpperCase())
+    : 'User';
 
   const [page, setPage] = useState('overview');
 
-  const roleLabel = user?.role ? user.role.replace(/([A-Z])/g, ' $1').replace(/^./, (letter) => letter.toUpperCase()) : 'User';
-  const [showAdmin, setShowAdmin] = useState(user?.role === 'administrator');
-  const [showAdvisors, setShowAdvisors] = useState(user?.role === 'coordinator');
   const handleLogout = async () => {
     try {
       await api.post('/logout');
@@ -171,6 +172,12 @@ const Dashboard = () => {
     workspace = <StudentDirectory />;
   } else if (page === 'advisors' && user.role === 'coordinator') {
     workspace = <AdvisorManagement />;
+  } else if (page === 'profile') {
+    workspace = <ProfilePage />;
+  } else if (page === 'notifications') {
+    workspace = <NotificationsPage />;
+  } else if (page === 'wallet' && user.role === 'advisingStudent') {
+    workspace = <WalletPage />;
   } else {
     workspace = (
       <div className="glass-card dashboard-overview">
@@ -226,6 +233,9 @@ const Dashboard = () => {
 
           {user.role === 'coordinator' &&
             navButton('advisors', 'Advisor management')}
+          {navButton('profile', 'My profile')}
+          {navButton('notifications', 'Notifications')}
+          {user.role === 'advisingStudent' && navButton('wallet', 'Wallet')}
         </nav>
 
         <div className="sidebar-account">
@@ -239,7 +249,6 @@ const Dashboard = () => {
       <main className="main-content">{workspace}</main>
     </div>
   );
-
 };
 
 function App() {
