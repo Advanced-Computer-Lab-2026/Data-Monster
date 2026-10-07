@@ -15,18 +15,50 @@ The current implementation includes:
 - Coordinator/administrator student listing.
 - Requirement 7 search by student ID, full name, or GUC email.
 - Requirement 8 filters by student type, advisor, major, semester, academic standing, workflow status, blocking step, and account status.
+- Requirement 10 administrator account activation/deactivation without deleting user or academic history.
 - Coordinator advisor-roster lookup, add/remove, advising-student assignment/reassignment, and assignment history APIs.
 - Administrator academic setup for creating terms, adding courses, and viewing the MET/DMET course catalogue.
 - Administrator course offerings by academic term, including instructors, eligible student groups, publication status, lecture/tutorial/lab groups, and calculated remaining capacity.
 - CSV course-catalogue import with row-level validation and create-or-update behavior by course code.
 
-The dashboard includes the authenticated shell and administrator academic setup described below. Coordinator APIs support advisor-roster management and advising-student assignment history. Full student scheduling, advisor schedule workflows, notifications, payments, graduation planning, and other later requirements are not implemented yet.
+The dashboard includes the authenticated shell, administrator academic setup, and weekly schedule tools described below. Coordinator and advisor APIs support advisor-roster management, advising-student assignment history, standard schedule templates, and student schedule drafts. Notifications, payments, graduation planning, and other later requirements are not implemented yet.
 
 Administrators can open **Academic setup** from the dashboard to create academic terms and courses, review catalogue details, and inspect saved term dates. The **Course offerings** section creates and lists term offerings. Each offering stores instructors, eligible majors and semesters, publication status, and lecture/tutorial/lab groups. Remaining capacity is calculated from maximum capacity minus assigned students. An offering is limited to a season selected on its catalogue course.
 
 The **Import courses** section accepts a CSV with `code`, `name`, `creditHours`, `category`, `faculty`, `major`, `recommendedSemester`, and `offeringSeasons` columns. `prerequisiteCodes` is optional. Separate multiple offering seasons and prerequisite codes with semicolons. Valid rows create new courses or update existing courses with the same code. If any row is invalid, the file is rejected without importing rows and row-level errors are shown.
 
 ## Omar Sherif Requirements: 22, 23, and 128
+
+### Requirement 22 — Create course offerings and teaching slots
+... (keeping existing content) ...
+
+## Mark George Requirements: 17 and 54
+
+### Requirement 17 — Update academic terms and registration dates
+Administrators can update the metadata and key dates (term start, term end, advising deadline, etc.) for existing academic terms.
+
+**Manual test method:** Sign in as an administrator, open **Academic setup → Academic terms**, and update the dates for a term. Confirm the changes persist after a page refresh.
+
+**Postman check:**
+1. Log in as administrator to get a token.
+2. **GET** `http://localhost:5001/api/admin/terms` to retrieve a term `_id`.
+3. **PATCH** `http://localhost:5001/api/admin/terms/:id` with JSON body: `{"termStart":"YYYY-MM-DD", "termEnd":"YYYY-MM-DD"}`.
+4. Verify `200 OK` and updated data.
+
+### Requirement 54 — Student academic history view
+Students, advisors, and coordinators can view a student's academic history, organized into Completed, Current, and Remaining courses. The "Remaining" list is calculated by comparing the student's transcript against the `CurriculumRequirement` for their major.
+
+**Manual test method:**
+1. Sign in as a coordinator or administrator.
+2. Open **Student directory**, select a student, and click **View Academic History**.
+3. Verify the three tables (Completed, Current, Remaining) are populated correctly.
+4. Sign in as a coordinator, open **Advisor management → Assign advisors**, and click **Academic History** for a student to verify the side-panel view.
+
+**Postman check:**
+1. Log in as a coordinator to get a token.
+2. **GET** `http://localhost:5001/api/students/:studentId/history` (where `:studentId` can be the MongoDB `_id`, GUC ID, or email).
+3. Verify the response contains `completed`, `current`, and `remaining` arrays.
+
 
 ### Requirement 22 — Create course offerings and teaching slots
 
@@ -55,7 +87,7 @@ The API rejects invalid slot times, non-positive capacity, capacity below the gr
 
 **Postman checks:** With an administrator token and an offering created as described for Requirement 22, send `PATCH /api/admin/offerings/:offeringId` with `{"published":true,"eligibleMajors":["CS","DMET"]}`. Then send `PUT /api/admin/offerings/:offeringId/slots/:slotId` with `{"maximumCapacity":35}` and verify the returned slot's `remainingCapacity`. Try a time/room overlap and a capacity below the assigned-student count; expect `409` for a timetable conflict and `400` for an invalid capacity. Delete an unassigned group with `DELETE .../slots/:slotId`, then delete the offering with `DELETE /api/admin/offerings/:offeringId`. Requests to remove assigned groups/offers or unpublish an offer with assigned students return `409`.
 
-The repository does not yet implement schedule creation, graduation planning, or slot-change request APIs. Those future flows must use published offerings only. The current admin offerings list intentionally includes drafts so administrators can manage them.
+Graduation planning and slot-change request APIs are not implemented yet. Student schedule drafts and templates can use published offerings only. The current admin offerings list intentionally includes drafts so administrators can manage them.
 
 ### Requirement 128 — Import multiple catalogue courses from CSV
 
@@ -63,24 +95,40 @@ Administrators can upload a CSV containing `code`, `name`, `creditHours`, `categ
 
 **Manual test method:** Open **Academic setup → Import courses** and download the CSV template. Upload a valid file with one new code and one code already in the catalogue; confirm the success message reports the created and updated records, then verify both in **Course catalogue** and verify the existing code still appears once. Next, upload a file with a valid new course followed by a row with an invalid course type or semester. Confirm the affected row and error are shown and the interface reports that no courses were imported; check **Course catalogue** to confirm the valid row from that rejected file was not added. Correct the row and upload again to confirm the file succeeds. The corresponding protected API is `POST /api/admin/courses/import` with the CSV file contents as `text/csv`.
 
+### Requirements 30, 32, and 33 — Standard schedule assignment and student course details
+
+Coordinators can assign or reassign a normal student to a selected standard schedule group matching the student's major, current semester, and selected term. Assignment creates a processed schedule from the group's template, saves the student's study group, and updates teaching-group capacity counts. Students can view registered courses with each course's credit hours and a total; selecting a course shows its assigned lecture, tutorial, and lab groups with day, time, and room.
+
+**Backend API test using the seeded student:** For frontend and Postman testing, a mock CS semester 5 standard template is present for the existing `Winter 2027` term (`termId` `6ac122b7d74b0a6c480ccda1`), group `5th Semester - Group 1`. It uses six existing catalogue courses and 13 non-overlapping mock teaching slots. The seeded user and curriculum were not changed. The student is **Test Student**, student number `61-2001`, login `student@student.guc.edu.eg` / `password123`. The coordinator login is `nour.elmasry@guc.edu.eg` / `password123`.
+
+In Postman set `baseUrl` to `http://localhost:5001/api`, then log in using **POST** `{{baseUrl}}/auth/login` and save the returned `user.token` as `coordinatorToken` or `studentToken` as applicable. Use `termId` `6ac122b7d74b0a6c480ccda1` and `studentId` `61-2001`.
+
+1. **Req 30 — assign/reassign the template:** As coordinator, send **GET** `{{baseUrl}}/schedules/templates?major=CS&semester=5&studyGroup=5th%20Semester%20-%20Group%201&termId={{termId}}`. Expect one template with 13 entries. Then send **PUT** `{{baseUrl}}/schedules/students/{{studentId}}/standard-template` with JSON `{"termId":"{{termId}}","studyGroup":"5th Semester - Group 1"}`. Expect a success message and `processed` status. Send the same request again to test reassignment; teaching-slot assigned counts should remain one for this student, not increase to two.
+2. **Req 32 and 33 — student schedule and course details:** Send **GET** `{{baseUrl}}/students/{{studentId}}/schedule?termId={{termId}}` as coordinator, then again with the student's token. Expect 13 schedule entries covering six courses, each entry with `creditHours` and a `slot` containing type, group, day, time, and room. The total should be **14 credit hours**. The API counts a course once toward the total even when it has multiple teaching groups.
+3. **Role check:** Send **GET** `{{baseUrl}}/schedules/options` with the student token. Expect `403`, since schedule administration is coordinator-only.
+
+The mock published offerings were created from existing catalogue records only so the required template can be exercised. They are named with `MOCK-` rooms and use the seeded term; no user or curriculum records were created, deleted, or changed.
+
+**API fields:** Coordinators assign using `PUT /api/schedules/students/:studentId/standard-template` with `{"termId":"<term-id>","studyGroup":"<template-group>"}`. Student schedule details are returned by `GET /api/students/:studentId/schedule` with per-entry course credit hours and teaching-slot details, plus `totalCreditHours`.
+
 ### Postman requests
 
-The examples below use the local API port, `5000`, which matches the frontend configuration. Replace the port if `PORT` is set to a different value in `server/.env`. All `/admin` requests require an administrator bearer token. Get one using **POST** `http://localhost:5000/api/auth/login` with JSON body `{"email":"admin@guc.edu.eg","password":"password123"}`, then select **Authorization → Bearer Token** in Postman and paste the returned `token`.
+The examples below use the local API port, `5001`, which matches the frontend configuration. Replace the port if `PORT` is set to a different value in `server/.env`. All `/admin` requests require an administrator bearer token. Get one using **POST** `http://localhost:5001/api/auth/login` with JSON body `{"email":"admin@guc.edu.eg","password":"password123"}`, then select **Authorization → Bearer Token** in Postman and paste the returned `token`.
 
 Create the prerequisite term and course, or use existing IDs from these list requests:
 
-- **POST** `http://localhost:5000/api/admin/terms` — Req 16; create a term whose season matches the course's offering season.
-- **GET** `http://localhost:5000/api/admin/terms` — retrieve term IDs.
-- **POST** `http://localhost:5000/api/admin/courses` — Req 18; create a catalogue course with `offeringSeasons`, for example `["Winter"]`.
-- **GET** `http://localhost:5000/api/admin/courses` — Req 19; retrieve course IDs and confirm imported courses.
+- **POST** `http://localhost:5001/api/admin/terms` — Req 16; create a term whose season matches the course's offering season.
+- **GET** `http://localhost:5001/api/admin/terms` — retrieve term IDs.
+- **POST** `http://localhost:5001/api/admin/courses` — Req 18; create a catalogue course with `offeringSeasons`, for example `["Winter"]`.
+- **GET** `http://localhost:5001/api/admin/courses` — Req 19; retrieve course IDs and confirm imported courses.
 
 Then test the assigned requirements:
 
-- **POST** `http://localhost:5000/api/admin/offerings` — Req 22; send JSON with `termId`, `courseId`, `instructors`, `eligibleMajors`, `eligibleSemesters`, `published`, and a `slots` array. Each slot needs `type` (`lecture`, `tutorial`, or `lab`), `groupNumber`, `day`, `startTime` and `endTime` in `HH:mm`, `room`, and `maximumCapacity`.
-- **GET** `http://localhost:5000/api/admin/offerings?termId=TERM_ID` — Req 23; replace `TERM_ID` with the term's `_id` from the term response/list.
-- **POST** `http://localhost:5000/api/admin/courses/import` — Req 128; choose **Body → raw → Text**, set `Content-Type: text/csv`, and send the CSV header and rows. The required columns are `code,name,creditHours,category,faculty,major,recommendedSemester,offeringSeasons`; `prerequisiteCodes` is optional. Use semicolons to separate multiple seasons or prerequisites.
+- **POST** `http://localhost:5001/api/admin/offerings` — Req 22; send JSON with `termId`, `courseId`, `instructors`, `eligibleMajors`, `eligibleSemesters`, `published`, and a `slots` array. Each slot needs `type` (`lecture`, `tutorial`, or `lab`), `groupNumber`, `day`, `startTime` and `endTime` in `HH:mm`, `room`, and `maximumCapacity`.
+- **GET** `http://localhost:5001/api/admin/offerings?termId=TERM_ID` — Req 23; replace `TERM_ID` with the term's `_id` from the term response/list.
+- **POST** `http://localhost:5001/api/admin/courses/import` — Req 128; choose **Body → raw → Text**, set `Content-Type: text/csv`, and send the CSV header and rows. The required columns are `code,name,creditHours,category,faculty,major,recommendedSemester,offeringSeasons`; `prerequisiteCodes` is optional. Use semicolons to separate multiple seasons or prerequisites.
 
-To verify Req 128's all-or-nothing behavior, send a CSV with a valid row followed by an invalid row. Expect **400 Bad Request** with row-level errors, then use **GET** `http://localhost:5000/api/admin/courses` to confirm the valid row from that rejected upload was not added.
+To verify Req 128's all-or-nothing behavior, send a CSV with a valid row followed by an invalid row. Expect **400 Bad Request** with row-level errors, then use **GET** `http://localhost:5001/api/admin/courses` to confirm the valid row from that rejected upload was not added.
 
 ## Technology
 
@@ -102,6 +150,8 @@ server/
   data/users.js                Fictional test accounts
   middleware/authMiddleware.js Bearer-token authentication and roles
   models/                      MongoDB schemas
+  models/StandardScheduleTemplate.js Coordinator standard timetable templates
+  models/StudentSchedule.js    Student draft, review-ready, and processed schedules
   routes/                      Express routes
   seed.js                      User and profile seed
   seedCurriculum.js            Course and curriculum seed
@@ -123,15 +173,15 @@ Install Node.js, MongoDB or access to MongoDB Atlas, and Postman.
 Create `server/.env` locally with the values below and replace the MongoDB URI if needed. Never commit `server/.env` or share its contents.
 
 ```env
-PORT=5000
-MONGO_URI=mongodb://127.0.0.1:27017/UniversityScheduleDB
+PORT=5001
+MONGO_URI=mongodb+srv://warsha:warsha@cluster0.kmazucj.mongodb.net/UniversityScheduleDB?retryWrites=true&w=majority
 ```
 
 ```powershell
 node index.js
 ```
 
-When `PORT` is unset, the backend defaults to `5000`, matching the frontend and the Postman examples below. If `server/.env` or the current terminal sets another `PORT`, use that port in Postman; the frontend's API base URL is currently fixed to `http://localhost:5000/api`.
+When `PORT` is unset, the backend defaults to `5000`, matching the frontend and the Postman examples below. If `server/.env` or the current terminal sets another `PORT`, use that port in Postman; the frontend's API base URL is currently fixed to `http://localhost:5001/api`.
 
 ## Installation and Running
 
@@ -199,7 +249,7 @@ The seed contains 10 advising students, 4 normal students, 5 advisors, 1 coordin
 Base URL with the default port:
 
 ```text
-http://localhost:5000/api
+http://localhost:5001/api
 ```
 
 Use the port configured by `PORT` if it differs from 5000.
@@ -298,6 +348,26 @@ Search and filters can be combined:
 GET /students?studentType=advising&major=CS&academicStanding=Probation
 ```
 
+## Requirement 10 — User account activation and deactivation
+
+Only an administrator can change a user's account status. The operation updates `isActive` only, so the user's academic records, transcript, scheduling data, and audit-related history remain in the database. Login rejects an inactive account with `403 Forbidden`.
+
+### Postman check
+
+1. Log in as `admin@guc.edu.eg` with password `password123` using `POST /api/auth/login`. Use the returned token as a Bearer token.
+2. Use `GET /api/students?search=student@student.guc.edu.eg` and copy the returned student's `id`.
+3. Send `PATCH /api/admin/users/<student-id>/status` with JSON body:
+
+```json
+{"isActive":false}
+```
+
+4. Try logging in as `student@student.guc.edu.eg`. It should return `403` with `Account is deactivated`.
+5. Repeat the student lookup and confirm the record still exists with `accountStatus: "Inactive"`.
+6. Send the same `PATCH` request with `{"isActive":true}`. The student should be able to log in again.
+
+The endpoint rejects a non-boolean `isActive` value with `400`, prevents an administrator from deactivating their own account, and rejects non-administrator tokens with `403`.
+
 Expected authorization behavior:
 
 - Coordinator or administrator: `200 OK`
@@ -325,9 +395,9 @@ Only active advisor accounts in the roster can be assigned, and only advising st
 
 ## Postman Test Sequence
 
-1. Send `POST http://localhost:5000/api/auth/login` using the coordinator account.
+1. Send `POST http://localhost:5001/api/auth/login` using the coordinator account.
 2. Copy the `token` from the response.
-3. Create `GET http://localhost:5000/api/students`.
+3. Create `GET http://localhost:5001/api/students`.
 4. In the Authorization tab, select `Bearer Token` and paste the token.
 5. Send the request and confirm that the response contains `count` and `students`.
 6. Add query parameters such as `search=Mariam`, `major=DMET`, or `currentSemester=6`.
@@ -341,6 +411,40 @@ The MET/DMET curriculum is stored in MongoDB in two collections:
 - `curriculumrequirements`: major/semester requirements, electives, seminar, and bachelor-project rules.
 
 `Elective I`, `Elective II`, and `Seminar` are curriculum requirements rather than fake catalogue courses. Actual elective course records still need to be added for the final evaluation dataset.
+
+## Standard schedule templates and weekly student schedules
+
+Coordinators can create or update a standard schedule template for a major, semester, study group, and academic term. A template is a set of course and teaching-group assignments and can use only published offerings eligible for that major, semester, and term. The template is checked against the seeded MET/DMET curriculum: required courses and their lecture, tutorial, and lab groups must be present, and assigned groups cannot overlap. The same unique template is updated when the same major/semester/group/term is saved again.
+
+### Template API (Coordinator)
+
+| Method and route | Purpose |
+| --- | --- |
+| `GET /api/schedules/options` | List academic terms and published offerings for template creation. |
+| `GET /api/schedules/templates?major=CS&semester=1&studyGroup=1&termId=TERM_ID` | Load a matching template for editing. All query filters are optional. |
+| `PUT /api/schedules/templates` | Create or update the template. |
+
+Example request body (each entry selects one course offering and one lecture/tutorial/lab group):
+
+```json
+{
+  "major": "CS",
+  "semester": 1,
+  "studyGroup": "1",
+  "termId": "TERM_ID",
+  "entries": [
+    { "courseId": "COURSE_ID", "offeringId": "OFFERING_ID", "slotId": "SLOT_ID" }
+  ]
+}
+```
+
+### Student weekly schedule visibility
+
+`GET /api/students/:studentId/schedule` returns the weekly calendar data, including course code/name, group type and number, day, start/end times, room, term, and days off. `:studentId` may be the student's Mongo record ID or student ID. Students can only view their own schedule: normal students see only a processed standard schedule; advising students see their own schedule only after it is review-ready or processed. Advisors can view and manage schedules for their assigned advising students. Coordinators can view and manage schedules. Administrators can view schedules without write access.
+
+Advisors and coordinators save or replace a student's schedule draft using `PUT /api/schedules/students/:studentId` with `termId` and an `entries` array in the same format as the template. Incomplete schedules remain hidden from students. The server checks required curriculum courses/groups, published offerings, major/semester eligibility, group capacity, and time conflicts. Advisors or coordinators mark a complete advising draft ready with `PATCH /api/schedules/students/:studentId/ready-for-review` (optional JSON `{"termId":"TERM_ID"}`). A coordinator finalizes a complete schedule with `PATCH /api/schedules/students/:studentId/process` (optional JSON `{"termId":"TERM_ID"}`). Saving an edit returns that draft to draft status; a previously processed schedule remains available while the updated draft is incomplete.
+
+The dashboard's **Weekly schedule** page provides the calendar view for every role and the template editor for coordinators. Use the student's record ID or student ID when looking up another student's schedule. Set the `PORT` used by the frontend's API base URL in `client_final/src/services/api.js` if your server is not running on port 5001.
 
 ## Development Notes and Limitations
 

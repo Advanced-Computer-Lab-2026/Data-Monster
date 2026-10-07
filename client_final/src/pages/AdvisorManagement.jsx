@@ -1,5 +1,8 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useEffect, useState, useCallback } from 'react';
 import { coordinatorApi } from '../services/api.js';
+import AcademicHistory from './AcademicHistory.jsx';
+
+const emailPattern = /^[^\s@]+@guc\.edu\.eg$/i;
 
 const errorText = (error, fallback) => error.response?.data?.message || fallback;
 const emailNote = (status) => status === 'sent' ? 'A notification email was sent to the advisor.'
@@ -80,6 +83,7 @@ function AdvisorAssignment({ refreshKey }) {
   const [history, setHistory] = useState([]);
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
+  const [viewMode, setViewMode] = useState('advisor'); // 'advisor' or 'academic'
 
   const load = useCallback(async () => {
     try {
@@ -113,28 +117,52 @@ function AdvisorAssignment({ refreshKey }) {
       {message && <div className="admin-message" role="status">{message}</div>}
       <div className="admin-course-list" style={{ maxHeight: 520 }}>{students.map((student) => <div key={student.id} className={`admin-course-row ${selected?.studentId === student.studentId ? 'selected' : ''}`} style={{ cursor: 'default', gap: 12 }}>
         <span><strong>{student.studentId} · {student.fullName}</strong><small>{student.major} · Semester {student.currentSemester} · {student.assignedAdvisor ? `Advisor: ${student.assignedAdvisor.fullName}` : 'No advisor assigned'}</small></span>
-        <span style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-          <select className="admin-secondary" aria-label={`Advisor for ${student.fullName}`} value={choice[student.studentId] || ''} onChange={(e) => setChoice({ ...choice, [student.studentId]: e.target.value })}>
-            <option value="">Select advisor</option>
-            {advisors.filter((advisor) => advisor.email !== student.assignedAdvisor?.email).map((advisor) => <option key={advisor.id} value={advisor.email}>{advisor.fullName}</option>)}
-          </select>
-          <button className="admin-primary" disabled={busy || !choice[student.studentId]} onClick={() => assign(student)}>{student.assignedAdvisor ? 'Reassign' : 'Assign'}</button>
-          <button className="admin-secondary" onClick={() => loadHistory(student)}>History</button>
-        </span>
+  <span style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+    <button className="admin-secondary" onClick={() => { setViewMode('advisor'); loadHistory(student); }}>
+      Advisor History
+    </button> 
+    <button className="admin-primary" onClick={() => { setViewMode('academic'); setSelected(student); }}>
+      Academic History
+    </button>
+    <button className="admin-primary" disabled={busy || !choice[student.studentId]} onClick={() =>
+  assign(student)}>
+      {student.assignedAdvisor ? 'Reassign' : 'Assign'}
+    </button>
+  </span>
       </div>)}{!students.length && <p>No advising students found.</p>}</div>
     </div>
+  {viewMode === 'advisor' ? (
     <div className="admin-card">
       <h3>Advisor history</h3>
       {!selected ? <p>Select “History” on a student to see their previous advisors.</p> : <>
         <p>{selected.studentId} · {selected.fullName}</p>
-        <div className="admin-slot-list">{history.map((entry) => <article key={entry._id}>
-          <strong style={{ textTransform: 'capitalize' }}>{entry.action}{entry.advisorName ? ` → ${entry.advisorName}` : ''}</strong>
-          {entry.previousAdvisorName && <span>Previous advisor: {entry.previousAdvisorName}</span>}
-          {entry.reason && <span>Reason: {entry.reason}</span>}
-          <span>{new Date(entry.createdAt).toLocaleString()}{entry.performedByName ? ` · by ${entry.performedByName}` : ''}</span>
-        </article>)}{!history.length && <p>No advisor changes recorded yet.</p>}</div>
+        <div className="admin-slot-list">{history.map((entry) => (
+          <article key={entry._id}>
+            <strong style={{ textTransform: 'capitalize' }}>{entry.action}{entry.advisorName ? ` →
+  ${entry.advisorName}` : ''}</strong>
+            {entry.previousAdvisorName && <span>Previous advisor: {entry.previousAdvisorName}</span>}
+            {entry.reason && <span>Reason: {entry.reason}</span>} 
+            <span>{new Date(entry.createdAt).toLocaleString()}{entry.performedByName ? ` · by
+  ${entry.performedByName}` : ''}</span>
+          </article>
+        ))}
+        {!history.length && <p>No advisor changes recorded yet.</p>}
+        </div>
       </>}
     </div>
+  ) : (
+    <div className="admin-card">
+      {selected ? (
+        <AcademicHistory 
+          studentId={selected.studentId} 
+          onBack={() => setViewMode('advisor')}
+        />
+      ) : (
+        <p>Select “Academic History” on a student to view their transcript.</p>
+      )}
+    </div>
+  )}
+
   </div>;
 }
 

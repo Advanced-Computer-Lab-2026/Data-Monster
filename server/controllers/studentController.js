@@ -1,7 +1,11 @@
 const User = require('../models/User');
+const CurriculumRequirement = require('../models/CurriculumRequirement');
+const Course = require('../models/Course');
 const mongoose = require('mongoose');
 
-const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const escapeRegex = (value) => value.replace(/[.*+^${}()|[\]\\]/g, '\\$&');
+
+
 
 exports.listStudents = async (req, res) => {
   try {
@@ -170,5 +174,80 @@ exports.getStudentDetails = async (req, res) => {
     res.status(500).json({
       message: 'Unable to retrieve student details'
     });
+  }
+};
+
+exports.getAcademicHistory = async (req, res) => {
+  try {
+    const { studentId } = req.params;
+    const requestingUser = req.user;
+
+    if (!mongoose.isValidObjectId(studentId)) {
+      return res.status(400).json({ message: 'A valid student record ID is required' });
+    }
+
+    if (requestingUser.role === 'normalStudent' || requestingUser.role === 'advisingStudent') {
+      const student = await User.findById(studentId);
+      if (!student || student._id.toString() !== requestingUser._id.toString()) {
+        return res.status(403).json({ message: 'You are not authorized to view this academic history' });
+      }
+    }
+
+    const student = await User.findOne({ _id: studentId, role: { $in: ['normalStudent', 'advisingStudent'] } }).lean();
+    if (!student) return res.status(404).json({ message: 'Student not found' });
+
+    const transcript = student.transcript || [];
+    const completedCodes = transcript.filter(t => t.status === 'completed').map(t => t.courseCode);
+    const currentCodes = transcript.filter(t => t.status === 'current').map(t => t.courseCode);
+
+    const requirements = await CurriculumRequirement.find({ major: student.major }).lean();
+    const allCourseCodes = [...completedCodes, ...currentCodes, ...requirements.map(r => r.courseCode).filter(Boolean)];
+    const coursesInfo = await Course.find({ code: { $in: allCourseCodes } }).lean();
+    const courseMap = new Map(coursesInfo.map(c => [c.code, c]));
+
+    const completed = transcript
+      .filter(t => t.status === 'completed')
+      .map(t => ({
+        ...t,
+        name: courseMap.get(t.courseCode)?.name || 'Unknown Course',
+        creditHours: courseMap.get(t.courseCode)?.creditHours || 0
+      }));
+
+    const current = transcript
+      .filter(t => t.status === 'current')
+      .map(t => ({
+        ...t,
+        name: courseMap.get(t.courseCode)?.name || 'Unknown Course',
+        creditHours: courseMap.get(t.courseCode)?.creditHours || 0
+      }));
+
+    const remaining = requirements
+      .filter(r => r.kind === 'course' && r.courseCode && !completedCodes.includes(r.courseCode))
+      .map(r => ({
+        code: r.courseCode,
+        name: courseMap.get(r.courseCode)?.name || 'Unknown Course',
+        creditHours: r.creditHours || courseMap.get(r.courseCode)?.creditHours || 0,
+        prerequisites: courseMap.get(r.courseCode)?.prerequisiteCodes || [],
+        offeringSeason: courseMap.get(r.courseCode)?.offeringSeasons?.[0] || 'N/A'
+      }));
+
+    const totalCompletedHours = completed.reduce((sum, c) => sum + c.creditHours, 0);
+
+    res.json({
+      student: {
+        fullName: student.fullName,
+        major: student.major,
+        gpa: student.gpa,
+        currentSemester: student.currentSemester,
+        completedHours: totalCompletedHours,
+        assignedAdvisor: student.assignedAdvisorEmail
+      },
+      completed,
+      current,
+      remaining
+    });
+  } catch (error) {
+    console.error('Academic history error:', error);
+    res.status(500).json({ message: 'Unable to retrieve academic history' });
   }
 };

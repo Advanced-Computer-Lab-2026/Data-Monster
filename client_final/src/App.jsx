@@ -4,12 +4,14 @@ import Login from './pages/Login.jsx';
 import ForgotPassword from './pages/ForgotPassword.jsx';
 import ResetPassword from './pages/ResetPassword.jsx';
 import api, { adminApi } from './services/api.js';
+import AcademicTerms from './pages/AcademicTerms.jsx';
 import CourseOfferings from './pages/CourseOfferings.jsx';
 import CourseCsvImport from './pages/CourseCsvImport.jsx';
 import './App.css';
 import StudentDirectory from './pages/StudentDirectory.jsx';
 import AdvisorManagement from './pages/AdvisorManagement.jsx';
 import { ProfilePage, NotificationsPage, WalletPage } from './pages/SelfService.jsx';
+import Schedules from './pages/Schedules.jsx';
 
 const seasons = ['Winter', 'Spring', 'Summer'];
 const dateFields = [
@@ -82,7 +84,7 @@ function AdminWorkspace() {
     </div>
     {message && <div className="admin-message" role="status">{message}</div>}
 
-    {tab === 'offerings' ? <CourseOfferings /> : tab === 'import' ? <CourseCsvImport /> : tab === 'courses' ? <div className="admin-columns">
+    {tab === 'offerings' ? <CourseOfferings /> : tab === 'import' ? <CourseCsvImport /> : tab === 'terms' ? <AcademicTerms /> : tab === 'courses' ? <div className="admin-columns">
       <form className="admin-card admin-form" onSubmit={createCourse}>
         <h3>Add a course</h3><p>Core, elective and humanities courses share this catalogue.</p>
         <div className="admin-form-grid">
@@ -121,9 +123,6 @@ function AdminWorkspace() {
 
 const Dashboard = () => {
   const user = JSON.parse(localStorage.getItem('user'));
-  const roleLabel = user?.role
-    ? user.role.replace(/([A-Z])/g, ' $1').replace(/^./, (letter) => letter.toUpperCase())
-    : 'User';
 
   const [page, setPage] = useState('overview');
 
@@ -164,6 +163,8 @@ const Dashboard = () => {
 
   if (page === 'academic-setup' && user.role === 'administrator') {
     workspace = <AdminWorkspace />;
+  } else if (page === 'schedules') {
+    workspace = <Schedules user={user} />;
   } else if (page === 'students' && canManageStudents) {
     workspace = <StudentDirectory />;
   } else if (page === 'advisors' && user.role === 'coordinator') {
@@ -218,6 +219,8 @@ const Dashboard = () => {
 
         <nav className="dashboard-nav" aria-label="Main navigation">
           {navButton('overview', 'Dashboard')}
+
+          {navButton('schedules', 'Weekly schedule')}
 
           {user.role === 'administrator' &&
             navButton('academic-setup', 'Academic setup')}

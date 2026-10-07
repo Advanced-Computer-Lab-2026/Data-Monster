@@ -1,0 +1,193 @@
+import React, { useCallback, useEffect, useState } from 'react';
+import { schedulesApi, studentsApi } from '../services/api.js';
+
+const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const emptyEntry = () => ({ courseId: '', offeringId: '', slotId: '' });
+
+function WeeklyCalendar({ schedule }) {
+  if (!schedule) return null;
+  return <div className="week-calendar" aria-label="Weekly student schedule">
+    {days.map((day) => {
+      const rows = schedule.entries.filter((entry) => entry.slot.day === day);
+      return <section className="week-day" key={day}>
+        <header><strong>{day}</strong>{rows.length ? <span>{rows.length} groups</span> : <span>Day off</span>}</header>
+        {rows.sort((a, b) => a.slot.startTime.localeCompare(b.slot.startTime)).map((entry, index) => <article key={`${entry.courseCode}-${entry.slot.type}-${index}`}>
+          <strong>{entry.slot.startTime}–{entry.slot.endTime}</strong>
+          <span>{entry.courseCode} · {entry.courseName}</span>
+          <small>{entry.slot.type} {entry.slot.groupNumber} · {entry.slot.room}</small>
+        </article>)}
+      </section>;
+    })}
+    {schedule.daysOff?.length > 0 && <p className="week-days-off">Days off: {schedule.daysOff.join(', ')}</p>}
+  </div>;
+}
+
+function RegisteredCourseDetails({ schedule }) {
+  const [selectedCode, setSelectedCode] = useState('');
+  useEffect(() => { setSelectedCode(schedule?.entries?.[0]?.courseCode || ''); }, [schedule]);
+  if (!schedule) return null;
+  const courses = [...new Map(schedule.entries.map((entry) => [entry.courseCode, entry])).values()];
+  const selected = courses.find((entry) => entry.courseCode === selectedCode);
+  const sections = schedule.entries.filter((entry) => entry.courseCode === selectedCode);
+  return <div className="registered-course-details">
+    <h4>Registered courses · {schedule.totalCreditHours} total credit hours</h4>
+    <div className="admin-form-grid">
+      <label className="admin-field">Course<select value={selectedCode} onChange={(event) => setSelectedCode(event.target.value)}><option value="">Select a registered course</option>{courses.map((entry) => <option key={entry.courseCode} value={entry.courseCode}>{entry.courseCode} · {entry.courseName} · {entry.creditHours} credits</option>)}</select></label>
+      {selected && <p className="admin-field">{selected.courseName}<strong>{selected.creditHours} credit hours</strong></p>}
+    </div>
+    {selected && <div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Section</th><th>Group</th><th>Day and time</th><th>Room</th></tr></thead><tbody>{sections.map((entry) => <tr key={`${entry.courseCode}-${entry.slot.type}`}><td>{entry.slot.type}</td><td>{entry.slot.groupNumber}</td><td>{entry.slot.day} · {entry.slot.startTime}–{entry.slot.endTime}</td><td>{entry.slot.room}</td></tr>)}</tbody></table></div>}
+  </div>;
+}
+
+export default function Schedules({ user }) {
+  const isCoordinator = user.role === 'coordinator';
+  const [terms, setTerms] = useState([]);
+  const [offerings, setOfferings] = useState([]);
+  const [templates, setTemplates] = useState([]);
+  const [termId, setTermId] = useState('');
+  const [major, setMajor] = useState('CS');
+  const [semester, setSemester] = useState('1');
+  const [studyGroup, setStudyGroup] = useState('');
+  const [entries, setEntries] = useState([emptyEntry()]);
+  const [studentId, setStudentId] = useState(user.studentId || '');
+  const [students, setStudents] = useState([]);
+  const [assignStudentId, setAssignStudentId] = useState('');
+  const [assignmentGroups, setAssignmentGroups] = useState([]);
+  const [assignStudyGroup, setAssignStudyGroup] = useState('');
+  const [schedule, setSchedule] = useState(null);
+  const [message, setMessage] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  const loadOptions = useCallback(async () => {
+    if (!isCoordinator) return;
+    try {
+      const { data } = await schedulesApi.get('/options');
+      setTerms(data.terms); setOfferings(data.offerings);
+      const termWithOfferings = data.terms.find((term) => data.offerings.some((offering) => String(offering.term?._id) === String(term._id)));
+      setTermId((current) => current || termWithOfferings?._id || data.terms[0]?._id || '');
+      const { data: studentData } = await studentsApi.get('/', { params: { studentType: 'normal', accountStatus: 'active' } });
+      const normalStudents = studentData.students || [];
+      setStudents(normalStudents);
+      setAssignStudentId((current) => current || normalStudents[0]?.id || '');
+      if (normalStudents[0]) {
+        setMajor((current) => current || normalStudents[0].major || 'CS');
+        setSemester((current) => current === '1' ? String(normalStudents[0].currentSemester || 1) : current);
+      }
+      if (!data.offerings.length) setMessage('No published course offerings are available yet. Publish the required offerings to enable template creation and assignment.');
+    } catch (error) { setMessage(error.response?.data?.message || 'Unable to load schedule options.'); }
+  }, [isCoordinator]);
+  useEffect(() => { loadOptions(); }, [loadOptions]);
+
+  useEffect(() => {
+    if (!isCoordinator || !assignStudentId || !termId) { setAssignmentGroups([]); setAssignStudyGroup(''); return undefined; }
+    const selectedStudent = students.find((student) => student.id === assignStudentId);
+    if (!selectedStudent?.major || !selectedStudent.currentSemester) { setAssignmentGroups([]); setAssignStudyGroup(''); return undefined; }
+    let active = true;
+    schedulesApi.get('/templates', { params: { major: selectedStudent.major, semester: selectedStudent.currentSemester, termId } })
+      .then(({ data }) => {
+        if (!active) return;
+        const groups = [...new Set(data.templates.map((template) => template.studyGroup))];
+        setAssignmentGroups(groups);
+        setAssignStudyGroup((current) => groups.includes(current) ? current : groups.includes(selectedStudent.studyGroup) ? selectedStudent.studyGroup : groups[0] || '');
+      })
+      .catch(() => { if (active) { setAssignmentGroups([]); setAssignStudyGroup(''); } });
+    return () => { active = false; };
+  }, [isCoordinator, students, assignStudentId, termId, templates]);
+
+  const loadTemplate = async (showStatus = true) => {
+    if (!termId || !studyGroup.trim()) { setMessage('Select a term and enter a study group to load its template.'); return; }
+    try {
+      const { data } = await schedulesApi.get('/templates', { params: { major, semester, studyGroup, termId } });
+      const found = data.templates[0];
+      setEntries(found?.entries.map((entry) => ({ courseId: entry.course?._id, offeringId: entry.offering?._id, slotId: entry.slot })) || [emptyEntry()]);
+      setTemplates(data.templates);
+      if (showStatus) setMessage(found ? 'Template loaded for editing.' : 'No template exists for this group yet.');
+    } catch (error) { setMessage(error.response?.data?.message || 'Unable to load template.'); }
+  };
+
+  const saveTemplate = async (event) => {
+    event.preventDefault(); setMessage('');
+    if (!termId || !studyGroup.trim()) { setMessage('Choose an academic term and enter a study group.'); return; }
+    if (!termOfferings.length) { setMessage('No published offerings match this term, major, and semester. Publish the course offerings first.'); return; }
+    if (!entries.length || entries.some((entry) => !entry.courseId || !entry.offeringId || !entry.slotId)) {
+      setMessage('Complete the course, offering, and teaching group for every row before saving.');
+      return;
+    }
+    setBusy(true);
+    try {
+      await schedulesApi.put('/templates', { major, semester: Number(semester), studyGroup: studyGroup.trim(), termId, entries });
+      await loadTemplate(false); setMessage('Standard schedule template saved.');
+    } catch (error) { setMessage(error.response?.data?.message || 'Unable to save template.'); }
+    finally { setBusy(false); }
+  };
+
+  const assignTemplate = async (event) => {
+    event.preventDefault(); setBusy(true); setMessage('');
+    try {
+      const { data } = await schedulesApi.put(`/students/${encodeURIComponent(assignStudentId)}/standard-template`, { termId, studyGroup: assignStudyGroup });
+      const selectedStudent = students.find((student) => student.id === assignStudentId);
+      const scheduleStudentId = selectedStudent?.studentId || assignStudentId;
+      const { data: scheduleData } = await studentsApi.get(`/${encodeURIComponent(scheduleStudentId)}/schedule`, { params: { termId } });
+      setStudentId(scheduleStudentId);
+      setSchedule(scheduleData.schedule);
+      setMessage(`${data.message} · ${scheduleData.student.fullName} · ${scheduleData.schedule.totalCreditHours} credit hours`);
+    } catch (error) { setMessage(error.response?.data?.message || 'Unable to assign the standard schedule.'); }
+    finally { setBusy(false); }
+  };
+
+  const viewSchedule = async (event) => {
+    event?.preventDefault(); setMessage(''); setSchedule(null);
+    try {
+      const { data } = await studentsApi.get(`/${encodeURIComponent(studentId)}/schedule`);
+      setSchedule(data.schedule); setMessage(`${data.student.fullName} · ${data.schedule.term?.name || ''} · ${data.schedule.status}`);
+    } catch (error) { setMessage(error.response?.data?.message || 'Unable to load this schedule.'); }
+  };
+
+  const changeEntry = (index, field, value) => setEntries((current) => current.map((entry, i) => {
+    if (index !== i) return entry;
+    const next = { ...entry, [field]: value };
+    if (field === 'offeringId') next.courseId = offerings.find((offering) => offering._id === value)?.course?._id || '';
+    if (field === 'courseId') { next.offeringId = ''; next.slotId = ''; }
+    if (field === 'offeringId') next.slotId = '';
+    return next;
+  }));
+
+  const termOfferings = offerings.filter((offering) => String(offering.term?._id) === String(termId) && (!offering.eligibleMajors?.length || offering.eligibleMajors.includes(major)) && (!offering.eligibleSemesters?.length || offering.eligibleSemesters.includes(Number(semester))));
+
+  return <section className="schedule-workspace">
+    <div className="admin-heading"><div><span className="admin-eyebrow">WEEKLY SCHEDULE</span><h2>Student schedule</h2><p>View the current schedule as a weekly calendar, including days off.</p></div></div>
+    {message && <div className="admin-message" role="status">{message}</div>}
+    {isCoordinator && <form className="admin-card admin-form admin-template" onSubmit={saveTemplate}>
+      <h3>Standard schedule templates</h3><p>Create or update the standard student timetable for a major, semester, study group and term. Published offerings only.</p>
+      <div className="admin-form-grid">
+        <label className="admin-field">Major<select value={major} onChange={(e) => setMajor(e.target.value)}><option>CS</option><option>DMET</option></select></label>
+        <label className="admin-field">Semester<select value={semester} onChange={(e) => setSemester(e.target.value)}>{Array.from({ length: 10 }, (_, i) => <option key={i + 1}>{i + 1}</option>)}</select></label>
+        <label className="admin-field">Study group<input value={studyGroup} onChange={(e) => setStudyGroup(e.target.value)} required placeholder="e.g. 5th Semester - Group 1" /></label>
+        <label className="admin-field">Academic term<select value={termId} onChange={(e) => setTermId(e.target.value)} required>{terms.map((term) => <option key={term._id} value={term._id}>{term.name} · {term.academicYear}</option>)}</select></label>
+      </div>
+      <button type="button" className="admin-secondary" onClick={loadTemplate}>Load existing template</button>
+      <div className="admin-slot-heading"><h4>Course teaching groups</h4><button type="button" className="admin-secondary" onClick={() => setEntries((current) => [...current, emptyEntry()])}>Add course</button></div>
+      {entries.map((entry, index) => {
+        const available = termOfferings.filter((offering) => !entry.courseId || String(offering.course?._id) === String(entry.courseId));
+        const selectedOffering = offerings.find((offering) => offering._id === entry.offeringId);
+        return <fieldset className="admin-slot" key={index}><legend>Course {index + 1}</legend>
+          <div className="admin-form-grid">
+            <label className="admin-field">Published offering<select value={entry.offeringId} onChange={(e) => changeEntry(index, 'offeringId', e.target.value)}><option value="">Select offering</option>{available.map((offering) => <option key={offering._id} value={offering._id}>{offering.course?.code} · {offering.course?.name}</option>)}</select></label>
+            <label className="admin-field">Lecture / tutorial / lab group<select value={entry.slotId} onChange={(e) => changeEntry(index, 'slotId', e.target.value)} disabled={!selectedOffering}><option value="">Select group</option>{selectedOffering?.slots?.map((slot) => <option key={slot._id} value={slot._id}>{slot.type} {slot.groupNumber} · {slot.day} {slot.startTime}–{slot.endTime} · {slot.room}</option>)}</select></label>
+          </div><button type="button" className="admin-remove" onClick={() => setEntries((current) => current.filter((_, i) => i !== index))} aria-label="Remove course">Remove</button>
+        </fieldset>;
+      })}
+      <button className="admin-primary" disabled={busy || !entries.length}>Save template</button>
+      {templates.length > 0 && <p>Existing template loaded.</p>}
+    </form>}
+    <form className="admin-card schedule-viewer" onSubmit={viewSchedule}>
+      <h3>View a student's schedule</h3><div className="schedule-viewer-controls"><label className="admin-field">Student ID (not database ID)<input value={studentId} onChange={(e) => setStudentId(e.target.value)} required inputMode="numeric" pattern="[0-9]{2}-[0-9]{4,5}" title="Enter the student number, for example 61-20001." placeholder="e.g. 61-20001" /></label><button className="admin-primary" type="submit">View schedule</button></div>
+      <WeeklyCalendar schedule={schedule} />
+      <RegisteredCourseDetails schedule={schedule} />
+    </form>
+    {isCoordinator && <form className="admin-card admin-form" onSubmit={assignTemplate}>
+      <h3>Assign a standard schedule</h3><p>Choose a normal student to create or replace their processed schedule from the published template for their major, semester and study group.</p>
+      <div className="schedule-viewer-controls"><label className="admin-field">Normal student<select value={assignStudentId} onChange={(event) => setAssignStudentId(event.target.value)} required><option value="">Select student</option>{students.map((student) => <option key={student.id} value={student.id}>{student.fullName} · {student.studentId}</option>)}</select></label><label className="admin-field">Term<select value={termId} onChange={(event) => setTermId(event.target.value)} required>{terms.map((term) => <option key={term._id} value={term._id}>{term.name} · {term.academicYear}</option>)}</select></label><label className="admin-field">Standard schedule group<select value={assignStudyGroup} onChange={(event) => setAssignStudyGroup(event.target.value)} required disabled={!assignmentGroups.length}><option value="">{assignmentGroups.length ? 'Select group' : 'No templates for this student and term'}</option>{assignmentGroups.map((group) => <option key={group} value={group}>{group}</option>)}</select></label><button className="admin-primary" disabled={busy || !assignStudentId || !assignStudyGroup}>Assign or reassign</button></div>
+    </form>}
+  </section>;
+}
