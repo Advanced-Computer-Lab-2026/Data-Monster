@@ -6,6 +6,7 @@ const api = axios.create({
 
 export const adminApi = axios.create({ baseURL: 'http://localhost:5001/api/admin' });
 export const coordinatorApi = axios.create({ baseURL: 'http://localhost:5001/api/coordinator' });
+export const schedulesApi = axios.create({ baseURL: 'http://localhost:5001/api/schedules' });
 
 adminApi.interceptors.request.use((config) => {
   const token = localStorage.getItem('authToken');
@@ -29,7 +30,7 @@ api.interceptors.request.use((config) => {
 });
 
 export default api;
-[studentsApi, coordinatorApi].forEach((client) => {
+[studentsApi, coordinatorApi, schedulesApi].forEach((client) => {
   client.interceptors.request.use((config) => {
     const token = localStorage.getItem('authToken');
 

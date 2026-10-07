@@ -10,6 +10,7 @@ import CourseCsvImport from './pages/CourseCsvImport.jsx';
 import './App.css';
 import StudentDirectory from './pages/StudentDirectory.jsx';
 import AdvisorManagement from './pages/AdvisorManagement.jsx';
+import Schedules from './pages/Schedules.jsx';
 
 const seasons = ['Winter', 'Spring', 'Summer'];
 const dateFields = [
@@ -164,6 +165,8 @@ const Dashboard = () => {
 
   if (page === 'academic-setup' && user.role === 'administrator') {
     workspace = <AdminWorkspace />;
+  } else if (page === 'schedules') {
+    workspace = <Schedules user={user} />;
   } else if (page === 'students' && canManageStudents) {
     workspace = <StudentDirectory />;
   } else if (page === 'advisors' && user.role === 'coordinator') {
@@ -212,6 +215,8 @@ const Dashboard = () => {
 
         <nav className="dashboard-nav" aria-label="Main navigation">
           {navButton('overview', 'Dashboard')}
+
+          {navButton('schedules', 'Weekly schedule')}
 
           {user.role === 'administrator' &&
             navButton('academic-setup', 'Academic setup')}
