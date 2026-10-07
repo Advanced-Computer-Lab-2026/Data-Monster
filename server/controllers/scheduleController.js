@@ -63,7 +63,7 @@ async function calculateBlockingIssues(entries, major, semester, studentType) {
   const needed = new Map();
   for (const requirement of requirements) needed.set(requirement.courseCode, new Set());
   const courseIds = entries.map((entry) => entry.course);
-  const courses = await Course.find({ _id: { $in: courseIds } }).select('code contactHours').lean();
+  const courses = await Course.find({ _id: { $in: courseIds } }).select('code name creditHours contactHours').lean();
   const codeById = new Map(courses.map((course) => [String(course._id), course]));
   const assigned = new Map();
   for (const entry of entries) {
@@ -144,14 +144,70 @@ exports.getStudentSchedule = async (req, res) => {
     const filter = { student: student._id, ...(req.query.termId ? { term: req.query.termId } : {}) };
     if (isOwnStudent && student.role === 'normalStudent') Object.assign(filter, { scheduleType: 'standard', status: 'processed' });
     if (isOwnStudent && student.role === 'advisingStudent') Object.assign(filter, { status: { $in: ['readyForStudentReview', 'processed'] } });
-    let schedule = await StudentSchedule.findOne(filter).sort({ updatedAt: -1 }).populate('term', 'name academicYear season').populate('entries.course', 'code name').populate('entries.offering', 'published slots').lean();
+    let schedule = await StudentSchedule.findOne(filter).sort({ updatedAt: -1 }).populate('term', 'name academicYear season').populate('entries.course', 'code name creditHours').populate('entries.offering', 'published slots').lean();
     if (!schedule) return res.status(404).json({ message: 'No current schedule is available' });
     if (isOwnStudent && student.role === 'normalStudent' && (schedule.scheduleType !== 'standard' || schedule.status !== 'processed')) return res.status(404).json({ message: 'No processed standard schedule is available' });
     if (isOwnStudent && student.role === 'advisingStudent' && !['readyForStudentReview', 'processed'].includes(schedule.status)) return res.status(404).json({ message: 'Your schedule is not ready for student review' });
-    const entries = schedule.entries.map((entry) => ({ courseCode: entry.course?.code, courseName: entry.course?.name, slot: entry.offering?.slots?.find((slot) => String(slot._id) === String(entry.slot)) })).filter((entry) => entry.slot).sort((a, b) => dayIndex(a.slot.day) - dayIndex(b.slot.day) || a.slot.startTime.localeCompare(b.slot.startTime));
+    const entries = schedule.entries.map((entry) => ({ courseCode: entry.course?.code, courseName: entry.course?.name, creditHours: entry.course?.creditHours || 0, slot: entry.offering?.slots?.find((slot) => String(slot._id) === String(entry.slot)) })).filter((entry) => entry.slot).sort((a, b) => dayIndex(a.slot.day) - dayIndex(b.slot.day) || a.slot.startTime.localeCompare(b.slot.startTime));
     const daysWithClasses = new Set(entries.map(({ slot }) => slot.day));
-    res.json({ student: { id: student._id, studentId: student.studentId, fullName: student.fullName }, schedule: { id: schedule._id, type: schedule.scheduleType, status: schedule.status, term: schedule.term, entries, daysOff: DAYS.filter((day) => !daysWithClasses.has(day)) } });
+    const registeredCourses = new Map(entries.map((entry) => [entry.courseCode, entry.creditHours]));
+    res.json({ student: { id: student._id, studentId: student.studentId, fullName: student.fullName }, schedule: { id: schedule._id, type: schedule.scheduleType, status: schedule.status, term: schedule.term, entries, totalCreditHours: [...registeredCourses.values()].reduce((total, hours) => total + hours, 0), daysOff: DAYS.filter((day) => !daysWithClasses.has(day)) } });
   } catch (error) { handleError(res, error, 'Unable to retrieve the student schedule'); }
+};
+
+exports.assignStandardTemplate = async (req, res) => {
+  const reserved = [];
+  const released = [];
+  let createdSchedule;
+  let student;
+  let previousStudyGroup;
+  try {
+    student = await User.findOne({
+      ...(mongoose.isValidObjectId(req.params.studentId) ? { _id: req.params.studentId } : { studentId: req.params.studentId }),
+      role: 'normalStudent'
+    });
+    if (!student) return res.status(404).json({ message: 'Normal student not found' });
+    const { termId } = req.body;
+    const studyGroup = String(req.body.studyGroup || '').trim();
+    if (!mongoose.isValidObjectId(termId)) return res.status(400).json({ message: 'A valid termId is required' });
+    if (!studyGroup) return res.status(400).json({ message: 'studyGroup is required' });
+    previousStudyGroup = student.studyGroup;
+    const template = await StandardScheduleTemplate.findOne({ major: student.major, semester: student.currentSemester, studyGroup, term: termId }).lean();
+    if (!template) return res.status(404).json({ message: 'No standard schedule template exists for this student group and term' });
+    const previous = await StudentSchedule.findOne({ student: student._id, term: termId, scheduleType: 'standard', status: 'processed' }).sort({ updatedAt: -1 });
+    const previousKeys = new Set((previous?.entries || []).map((entry) => `${entry.offering}:${entry.slot}`));
+    const nextKeys = new Set(template.entries.map((entry) => `${entry.offering}:${entry.slot}`));
+    for (const entry of template.entries) {
+      const offering = await CourseOffering.findOne({ _id: entry.offering, course: entry.course, term: termId, published: true });
+      const slot = offering?.slots.id(entry.slot);
+      if (!slot) throw Object.assign(new Error('The standard template contains an unavailable offering or teaching group'), { status: 409 });
+      const key = `${entry.offering}:${entry.slot}`;
+      if (previousKeys.has(key)) continue;
+      const update = await CourseOffering.updateOne(
+        { _id: entry.offering, slots: { $elemMatch: { _id: entry.slot, assignedStudentCount: { $lt: slot.maximumCapacity } } } },
+        { $inc: { 'slots.$[slot].assignedStudentCount': 1 } },
+        { arrayFilters: [{ 'slot._id': entry.slot, 'slot.assignedStudentCount': { $lt: slot.maximumCapacity } }] }
+      );
+      if (!update.modifiedCount) throw Object.assign(new Error('A teaching group in the standard schedule has no remaining capacity'), { status: 409 });
+      reserved.push(entry);
+    }
+    createdSchedule = await StudentSchedule.create({ student: student._id, term: termId, scheduleType: 'standard', status: 'processed', entries: template.entries, blockingIssues: [], reviewedBy: req.user.email, reviewedAt: new Date() });
+    for (const entry of previous?.entries || []) {
+      const key = `${entry.offering}:${entry.slot}`;
+      if (nextKeys.has(key)) continue;
+      const update = await CourseOffering.updateOne({ _id: entry.offering }, { $inc: { 'slots.$[slot].assignedStudentCount': -1 } }, { arrayFilters: [{ 'slot._id': entry.slot, 'slot.assignedStudentCount': { $gt: 0 } }] });
+      if (update.modifiedCount) released.push(entry);
+    }
+    student.studyGroup = studyGroup;
+    await student.save();
+    res.json({ message: previous ? 'Student reassigned to the standard schedule group' : 'Student assigned to the standard schedule group', schedule: { id: createdSchedule._id, status: createdSchedule.status, term: createdSchedule.term }, studyGroup });
+  } catch (error) {
+    if (createdSchedule) await StudentSchedule.deleteOne({ _id: createdSchedule._id });
+    for (const entry of released) await CourseOffering.updateOne({ _id: entry.offering }, { $inc: { 'slots.$[slot].assignedStudentCount': 1 } }, { arrayFilters: [{ 'slot._id': entry.slot }] });
+    for (const entry of reserved) await CourseOffering.updateOne({ _id: entry.offering }, { $inc: { 'slots.$[slot].assignedStudentCount': -1 } }, { arrayFilters: [{ 'slot._id': entry.slot, 'slot.assignedStudentCount': { $gt: 0 } }] });
+    if (student && previousStudyGroup !== undefined) { student.studyGroup = previousStudyGroup; await student.save().catch(() => {}); }
+    handleError(res, error, 'Unable to assign the standard schedule template');
+  }
 };
 
 exports.saveStudentSchedule = async (req, res) => {

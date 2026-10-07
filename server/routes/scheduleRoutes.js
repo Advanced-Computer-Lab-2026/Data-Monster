@@ -2,7 +2,7 @@ const express = require('express');
 const { protect, allowRoles } = require('../middleware/authMiddleware');
 const {
   getScheduleOptions, listTemplates, saveTemplate, saveStudentSchedule,
-  markReadyForReview, processSchedule
+  markReadyForReview, processSchedule, assignStandardTemplate
 } = require('../controllers/scheduleController');
 
 const router = express.Router();
@@ -11,6 +11,7 @@ router.get('/options', allowRoles('coordinator'), getScheduleOptions);
 router.get('/templates', allowRoles('coordinator'), listTemplates);
 router.put('/templates', allowRoles('coordinator'), saveTemplate);
 router.put('/students/:studentId', allowRoles('advisor', 'coordinator'), saveStudentSchedule);
+router.put('/students/:studentId/standard-template', allowRoles('coordinator'), assignStandardTemplate);
 router.patch('/students/:studentId/ready-for-review', allowRoles('advisor', 'coordinator'), markReadyForReview);
 router.patch('/students/:studentId/process', allowRoles('coordinator'), processSchedule);
 module.exports = router;
