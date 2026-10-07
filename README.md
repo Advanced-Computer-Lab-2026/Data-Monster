@@ -15,6 +15,7 @@ The current implementation includes:
 - Coordinator/administrator student listing.
 - Requirement 7 search by student ID, full name, or GUC email.
 - Requirement 8 filters by student type, advisor, major, semester, academic standing, workflow status, blocking step, and account status.
+- Requirement 10 administrator account activation/deactivation without deleting user or academic history.
 - Coordinator advisor-roster lookup, add/remove, advising-student assignment/reassignment, and assignment history APIs.
 - Administrator academic setup for creating terms, adding courses, and viewing the MET/DMET course catalogue.
 - Administrator course offerings by academic term, including instructors, eligible student groups, publication status, lecture/tutorial/lab groups, and calculated remaining capacity.
@@ -328,6 +329,26 @@ Search and filters can be combined:
 ```text
 GET /students?studentType=advising&major=CS&academicStanding=Probation
 ```
+
+## Requirement 10 — User account activation and deactivation
+
+Only an administrator can change a user's account status. The operation updates `isActive` only, so the user's academic records, transcript, scheduling data, and audit-related history remain in the database. Login rejects an inactive account with `403 Forbidden`.
+
+### Postman check
+
+1. Log in as `admin@guc.edu.eg` with password `password123` using `POST /api/auth/login`. Use the returned token as a Bearer token.
+2. Use `GET /api/students?search=student@student.guc.edu.eg` and copy the returned student's `id`.
+3. Send `PATCH /api/admin/users/<student-id>/status` with JSON body:
+
+```json
+{"isActive":false}
+```
+
+4. Try logging in as `student@student.guc.edu.eg`. It should return `403` with `Account is deactivated`.
+5. Repeat the student lookup and confirm the record still exists with `accountStatus: "Inactive"`.
+6. Send the same `PATCH` request with `{"isActive":true}`. The student should be able to log in again.
+
+The endpoint rejects a non-boolean `isActive` value with `400`, prevents an administrator from deactivating their own account, and rejects non-administrator tokens with `403`.
 
 Expected authorization behavior:
 

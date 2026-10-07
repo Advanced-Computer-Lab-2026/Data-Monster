@@ -1,9 +1,54 @@
 const Course = require('../models/Course');
 const AcademicTerm = require('../models/AcademicTerm');
 const { requirements } = require('../data/curriculum');
+const User = require('../models/User');
 
 const seasons = ['Winter', 'Spring', 'Summer'];
 const courseTypes = ['core', 'elective', 'huma'];
+
+exports.updateUserAccountStatus = async (req, res) => {
+  try {
+    const { userId } = req.params;
+    const { isActive } = req.body;
+
+    if (typeof isActive !== 'boolean') {
+      return res.status(400).json({ message: 'isActive must be a boolean' });
+    }
+
+    if (req.user._id.toString() === userId && !isActive) {
+      return res.status(400).json({ message: 'You cannot deactivate your own administrator account' });
+    }
+
+    const user = await User.findByIdAndUpdate(
+      userId,
+      { $set: { isActive } },
+      { new: true, runValidators: true }
+    )
+      .select('fullName email role isActive studentId studentType academicStanding workflowStatus updatedAt')
+      .lean();
+
+    if (!user) return res.status(404).json({ message: 'User account not found' });
+
+    res.status(200).json({
+      message: `User account ${isActive ? 'activated' : 'deactivated'} successfully`,
+      user: {
+        id: user._id,
+        fullName: user.fullName,
+        email: user.email,
+        role: user.role,
+        studentId: user.studentId,
+        studentType: user.studentType,
+        academicStanding: user.academicStanding,
+        workflowStatus: user.workflowStatus,
+        accountStatus: user.isActive ? 'Active' : 'Inactive',
+        updatedAt: user.updatedAt
+      }
+    });
+  } catch (error) {
+    if (error.name === 'CastError') return res.status(400).json({ message: 'A valid user ID is required' });
+    res.status(500).json({ message: 'Unable to update the user account status' });
+  }
+};
 
 exports.listCourses = async (_req, res) => {
   try {
