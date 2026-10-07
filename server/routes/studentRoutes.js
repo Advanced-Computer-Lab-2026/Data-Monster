@@ -4,6 +4,7 @@ const {
   getStudentDetails,
   getAcademicHistory
 } = require('../controllers/studentController');
+const { getStudentSchedule } = require('../controllers/scheduleController');
 const {
   protect,
   allowRoles
@@ -30,6 +31,13 @@ router.get(
   protect,
   allowRoles('coordinator', 'administrator', 'advisingStudent', 'normalStudent'),
   getAcademicHistory
+);
+
+router.get(
+  '/:studentId/schedule',
+  protect,
+  allowRoles('coordinator', 'administrator', 'advisor', 'advisingStudent', 'normalStudent'),
+  getStudentSchedule
 );
 
 module.exports = router;

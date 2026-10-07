@@ -21,7 +21,7 @@ The current implementation includes:
 - Administrator course offerings by academic term, including instructors, eligible student groups, publication status, lecture/tutorial/lab groups, and calculated remaining capacity.
 - CSV course-catalogue import with row-level validation and create-or-update behavior by course code.
 
-The dashboard includes the authenticated shell and administrator academic setup described below. Coordinator APIs support advisor-roster management and advising-student assignment history. Full student scheduling, advisor schedule workflows, notifications, payments, graduation planning, and other later requirements are not implemented yet.
+The dashboard includes the authenticated shell, administrator academic setup, and weekly schedule tools described below. Coordinator and advisor APIs support advisor-roster management, advising-student assignment history, standard schedule templates, and student schedule drafts. Notifications, payments, graduation planning, and other later requirements are not implemented yet.
 
 Administrators can open **Academic setup** from the dashboard to create academic terms and courses, review catalogue details, and inspect saved term dates. The **Course offerings** section creates and lists term offerings. Each offering stores instructors, eligible majors and semesters, publication status, and lecture/tutorial/lab groups. Remaining capacity is calculated from maximum capacity minus assigned students. An offering is limited to a season selected on its catalogue course.
 
@@ -87,7 +87,7 @@ The API rejects invalid slot times, non-positive capacity, capacity below the gr
 
 **Postman checks:** With an administrator token and an offering created as described for Requirement 22, send `PATCH /api/admin/offerings/:offeringId` with `{"published":true,"eligibleMajors":["CS","DMET"]}`. Then send `PUT /api/admin/offerings/:offeringId/slots/:slotId` with `{"maximumCapacity":35}` and verify the returned slot's `remainingCapacity`. Try a time/room overlap and a capacity below the assigned-student count; expect `409` for a timetable conflict and `400` for an invalid capacity. Delete an unassigned group with `DELETE .../slots/:slotId`, then delete the offering with `DELETE /api/admin/offerings/:offeringId`. Requests to remove assigned groups/offers or unpublish an offer with assigned students return `409`.
 
-The repository does not yet implement schedule creation, graduation planning, or slot-change request APIs. Those future flows must use published offerings only. The current admin offerings list intentionally includes drafts so administrators can manage them.
+Graduation planning and slot-change request APIs are not implemented yet. Student schedule drafts and templates can use published offerings only. The current admin offerings list intentionally includes drafts so administrators can manage them.
 
 ### Requirement 128 — Import multiple catalogue courses from CSV
 
@@ -134,6 +134,8 @@ server/
   data/users.js                Fictional test accounts
   middleware/authMiddleware.js Bearer-token authentication and roles
   models/                      MongoDB schemas
+  models/StandardScheduleTemplate.js Coordinator standard timetable templates
+  models/StudentSchedule.js    Student draft, review-ready, and processed schedules
   routes/                      Express routes
   seed.js                      User and profile seed
   seedCurriculum.js            Course and curriculum seed
@@ -393,6 +395,40 @@ The MET/DMET curriculum is stored in MongoDB in two collections:
 - `curriculumrequirements`: major/semester requirements, electives, seminar, and bachelor-project rules.
 
 `Elective I`, `Elective II`, and `Seminar` are curriculum requirements rather than fake catalogue courses. Actual elective course records still need to be added for the final evaluation dataset.
+
+## Standard schedule templates and weekly student schedules
+
+Coordinators can create or update a standard schedule template for a major, semester, study group, and academic term. A template is a set of course and teaching-group assignments and can use only published offerings eligible for that major, semester, and term. The template is checked against the seeded MET/DMET curriculum: required courses and their lecture, tutorial, and lab groups must be present, and assigned groups cannot overlap. The same unique template is updated when the same major/semester/group/term is saved again.
+
+### Template API (Coordinator)
+
+| Method and route | Purpose |
+| --- | --- |
+| `GET /api/schedules/options` | List academic terms and published offerings for template creation. |
+| `GET /api/schedules/templates?major=CS&semester=1&studyGroup=1&termId=TERM_ID` | Load a matching template for editing. All query filters are optional. |
+| `PUT /api/schedules/templates` | Create or update the template. |
+
+Example request body (each entry selects one course offering and one lecture/tutorial/lab group):
+
+```json
+{
+  "major": "CS",
+  "semester": 1,
+  "studyGroup": "1",
+  "termId": "TERM_ID",
+  "entries": [
+    { "courseId": "COURSE_ID", "offeringId": "OFFERING_ID", "slotId": "SLOT_ID" }
+  ]
+}
+```
+
+### Student weekly schedule visibility
+
+`GET /api/students/:studentId/schedule` returns the weekly calendar data, including course code/name, group type and number, day, start/end times, room, term, and days off. `:studentId` may be the student's Mongo record ID or student ID. Students can only view their own schedule: normal students see only a processed standard schedule; advising students see their own schedule only after it is review-ready or processed. Advisors can view and manage schedules for their assigned advising students. Coordinators can view and manage schedules. Administrators can view schedules without write access.
+
+Advisors and coordinators save or replace a student's schedule draft using `PUT /api/schedules/students/:studentId` with `termId` and an `entries` array in the same format as the template. Incomplete schedules remain hidden from students. The server checks required curriculum courses/groups, published offerings, major/semester eligibility, group capacity, and time conflicts. Advisors or coordinators mark a complete advising draft ready with `PATCH /api/schedules/students/:studentId/ready-for-review` (optional JSON `{"termId":"TERM_ID"}`). A coordinator finalizes a complete schedule with `PATCH /api/schedules/students/:studentId/process` (optional JSON `{"termId":"TERM_ID"}`). Saving an edit returns that draft to draft status; a previously processed schedule remains available while the updated draft is incomplete.
+
+The dashboard's **Weekly schedule** page provides the calendar view for every role and the template editor for coordinators. Use the student's record ID or student ID when looking up another student's schedule. Set the `PORT` used by the frontend's API base URL in `client_final/src/services/api.js` if your server is not running on port 5001.
 
 ## Development Notes and Limitations
 
