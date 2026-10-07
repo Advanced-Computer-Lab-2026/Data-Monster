@@ -123,6 +123,9 @@ function AdminWorkspace() {
 
 const Dashboard = () => {
   const user = JSON.parse(localStorage.getItem('user'));
+  const roleLabel = user?.role
+    ? user.role.replace(/([A-Z])/g, ' $1').replace(/^./, (letter) => letter.toUpperCase())
+    : 'User';
 
   const [page, setPage] = useState('overview');
 
