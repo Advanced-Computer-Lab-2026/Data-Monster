@@ -95,9 +95,25 @@ Administrators can upload a CSV containing `code`, `name`, `creditHours`, `categ
 
 **Manual test method:** Open **Academic setup → Import courses** and download the CSV template. Upload a valid file with one new code and one code already in the catalogue; confirm the success message reports the created and updated records, then verify both in **Course catalogue** and verify the existing code still appears once. Next, upload a file with a valid new course followed by a row with an invalid course type or semester. Confirm the affected row and error are shown and the interface reports that no courses were imported; check **Course catalogue** to confirm the valid row from that rejected file was not added. Correct the row and upload again to confirm the file succeeds. The corresponding protected API is `POST /api/admin/courses/import` with the CSV file contents as `text/csv`.
 
+### Requirements 30, 32, and 33 — Standard schedule assignment and student course details
+
+Coordinators can assign or reassign a normal student to a selected standard schedule group matching the student's major, current semester, and selected term. Assignment creates a processed schedule from the group's template, saves the student's study group, and updates teaching-group capacity counts. Students can view registered courses with each course's credit hours and a total; selecting a course shows its assigned lecture, tutorial, and lab groups with day, time, and room.
+
+**Backend API test using the seeded student:** For frontend and Postman testing, a mock CS semester 5 standard template is present for the existing `Winter 2027` term (`termId` `6ac122b7d74b0a6c480ccda1`), group `5th Semester - Group 1`. It uses six existing catalogue courses and 13 non-overlapping mock teaching slots. The seeded user and curriculum were not changed. The student is **Test Student**, student number `61-2001`, login `student@student.guc.edu.eg` / `password123`. The coordinator login is `nour.elmasry@guc.edu.eg` / `password123`.
+
+In Postman set `baseUrl` to `http://localhost:5001/api`, then log in using **POST** `{{baseUrl}}/auth/login` and save the returned `user.token` as `coordinatorToken` or `studentToken` as applicable. Use `termId` `6ac122b7d74b0a6c480ccda1` and `studentId` `61-2001`.
+
+1. **Req 30 — assign/reassign the template:** As coordinator, send **GET** `{{baseUrl}}/schedules/templates?major=CS&semester=5&studyGroup=5th%20Semester%20-%20Group%201&termId={{termId}}`. Expect one template with 13 entries. Then send **PUT** `{{baseUrl}}/schedules/students/{{studentId}}/standard-template` with JSON `{"termId":"{{termId}}","studyGroup":"5th Semester - Group 1"}`. Expect a success message and `processed` status. Send the same request again to test reassignment; teaching-slot assigned counts should remain one for this student, not increase to two.
+2. **Req 32 and 33 — student schedule and course details:** Send **GET** `{{baseUrl}}/students/{{studentId}}/schedule?termId={{termId}}` as coordinator, then again with the student's token. Expect 13 schedule entries covering six courses, each entry with `creditHours` and a `slot` containing type, group, day, time, and room. The total should be **14 credit hours**. The API counts a course once toward the total even when it has multiple teaching groups.
+3. **Role check:** Send **GET** `{{baseUrl}}/schedules/options` with the student token. Expect `403`, since schedule administration is coordinator-only.
+
+The mock published offerings were created from existing catalogue records only so the required template can be exercised. They are named with `MOCK-` rooms and use the seeded term; no user or curriculum records were created, deleted, or changed.
+
+**API fields:** Coordinators assign using `PUT /api/schedules/students/:studentId/standard-template` with `{"termId":"<term-id>","studyGroup":"<template-group>"}`. Student schedule details are returned by `GET /api/students/:studentId/schedule` with per-entry course credit hours and teaching-slot details, plus `totalCreditHours`.
+
 ### Postman requests
 
-The examples below use the local API port, `5000`, which matches the frontend configuration. Replace the port if `PORT` is set to a different value in `server/.env`. All `/admin` requests require an administrator bearer token. Get one using **POST** `http://localhost:5001/api/auth/login` with JSON body `{"email":"admin@guc.edu.eg","password":"password123"}`, then select **Authorization → Bearer Token** in Postman and paste the returned `token`.
+The examples below use the local API port, `5001`, which matches the frontend configuration. Replace the port if `PORT` is set to a different value in `server/.env`. All `/admin` requests require an administrator bearer token. Get one using **POST** `http://localhost:5001/api/auth/login` with JSON body `{"email":"admin@guc.edu.eg","password":"password123"}`, then select **Authorization → Bearer Token** in Postman and paste the returned `token`.
 
 Create the prerequisite term and course, or use existing IDs from these list requests:
 
