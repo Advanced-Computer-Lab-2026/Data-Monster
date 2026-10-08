@@ -1,0 +1,81 @@
+const mongoose = require('mongoose');
+const User = require('./models/User');
+const CurriculumRequirement = require('./models/CurriculumRequirement');
+require('dotenv').config();
+
+async function setupTestCase() {
+  try {
+    console.log('Connecting to MongoDB Atlas...');
+    await mongoose.connect(process.env.MONGO_URI);
+    console.log('Connected successfully!');
+
+    const studentEmail = 'student@student.guc.edu.eg';
+
+    console.log(`Finding student: ${studentEmail}...`);
+    const student = await User.findOne({ email: studentEmail });
+
+    if (!student) {
+      console.error('Student not found!');
+      process.exit(1);
+    }
+
+    // 1. Find a real required course for this student's major
+    const req = await CurriculumRequirement.findOne({ major: student.major, kind: 'course' });
+    if (!req) {
+      console.error(`No curriculum requirements found for major: ${student.major}`);
+      process.exit(1);
+    }
+    const targetCourseCode = req.courseCode;
+    console.log(`Using real requirement: ${targetCourseCode} for major ${student.major}`);
+
+    const failedCourse = {
+      courseCode: targetCourseCode,
+      grade: 'F',
+      status: 'completed',
+      semesterTaken: 1,
+      academicYear: '2023/2024',
+      season: 'Winter'
+    };
+
+    // Add failed course to transcript
+    student.transcript.push(failedCourse);
+
+    if (!student.removedRequirements) {
+      student.removedRequirements = [];
+    }
+
+    await student.save();
+    console.log('\nSUCCESS: Test case created!');
+    console.log('-------------------------------------------');
+    console.log(`Student Name: ${student.fullName}`);
+    console.log(`Student ID (for Postman): ${student._id}`);
+    console.log(`Added Failed Course: ${targetCourseCode} (Grade: ${failedCourse.grade})`);
+    console.log('-------------------------------------------');
+    console.log('\nNext Steps:');
+    console.log('1. Use the Student ID above in your Postman GET /history request.');
+    console.log('2. To test the waiver, run this script with the argument "waive".');
+
+  } catch (error) {
+    console.error('Error setting up test case:', error);
+  } finally {
+    await mongoose.disconnect();
+  }
+}
+
+if (process.argv[2] === 'waive') {
+  async function waiveCourse() {
+    try {
+      await mongoose.connect(process.env.MONGO_URI);
+      const student = await User.findOne({ email: 'student@student.guc.edu.eg' });
+      if (student && student.transcript.length > 0) {
+        const lastFailed = student.transcript[student.transcript.length - 1].courseCode;
+        student.removedRequirements.push(lastFailed);
+        await student.save();
+        console.log(`SUCCESS: Course ${lastFailed} has been waived (removed) for this student.`);
+      }
+    } catch (e) { console.error(e); } finally { await mongoose.disconnect(); }
+  }
+  waiveCourse();
+} else {
+  setupTestCase();
+}

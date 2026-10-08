@@ -91,6 +91,23 @@ export default function AcademicHistory({ studentId, onBack }) {
             </tbody>
           </table>
         </section>
+
+        <section className="history-section">
+          <h4>Mandatory Course Candidates</h4>
+          <table className="admin-table">
+            <thead><tr><th>Code</th><th>Course Name</th><th>Hours</th></tr></thead>
+            <tbody>
+              {data.mandatoryCandidates.map((c, i) => (
+                <tr key={i}>
+                  <td>{c.code}</td>
+                  <td>{c.name}</td>
+                  <td>{c.creditHours}</td>
+                </tr>
+              ))}
+              {data.mandatoryCandidates.length === 0 && <tr><td colSpan="3" className="text-center">No mandatory course candidates found.</td></tr>}
+            </tbody>
+          </table>
+        </section>
       </div>
     </div>
   );

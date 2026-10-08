@@ -197,13 +197,27 @@ exports.getAcademicHistory = async (req, res) => {
     if (!student) return res.status(404).json({ message: 'Student not found' });
 
     const transcript = student.transcript || [];
-    const completedCodes = transcript.filter(t => t.status === 'completed').map(t => t.courseCode);
-    const currentCodes = transcript.filter(t => t.status === 'current').map(t => t.courseCode);
+    const failedGrades = ['F', 'U', 'W'];
+
+    const passedCodes = transcript
+      .filter(t => t.status === 'completed' && t.grade && !failedGrades.includes(t.grade.toUpperCase()))
+      .map(t => t.courseCode?.trim().toUpperCase())
+      .filter(Boolean);
+
+    const currentCodes = transcript
+      .filter(t => t.status === 'current')
+      .map(t => t.courseCode?.trim().toUpperCase())
+      .filter(Boolean);
+
+
 
     const requirements = await CurriculumRequirement.find({ major: student.major }).lean();
-    const allCourseCodes = [...completedCodes, ...currentCodes, ...requirements.map(r => r.courseCode).filter(Boolean)];
+    const requirementCodes = requirements.map(r => r.courseCode?.trim().toUpperCase()).filter(Boolean);
+
+    const allCourseCodes = [...passedCodes, ...currentCodes, ...requirementCodes];
     const coursesInfo = await Course.find({ code: { $in: allCourseCodes } }).lean();
-    const courseMap = new Map(coursesInfo.map(c => [c.code, c]));
+    const courseMap = new Map(coursesInfo.map(c => [c.code?.trim().toUpperCase(), c]));
+
 
     const completed = transcript
       .filter(t => t.status === 'completed')
@@ -212,6 +226,7 @@ exports.getAcademicHistory = async (req, res) => {
         name: courseMap.get(t.courseCode)?.name || 'Unknown Course',
         creditHours: courseMap.get(t.courseCode)?.creditHours || 0
       }));
+
 
     const current = transcript
       .filter(t => t.status === 'current')
@@ -222,14 +237,40 @@ exports.getAcademicHistory = async (req, res) => {
       }));
 
     const remaining = requirements
-      .filter(r => r.kind === 'course' && r.courseCode && !completedCodes.includes(r.courseCode))
+      .filter(r => r.kind === 'course' && r.courseCode && !passedCodes.includes(r.courseCode))
       .map(r => ({
         code: r.courseCode,
         name: courseMap.get(r.courseCode)?.name || 'Unknown Course',
         creditHours: r.creditHours || courseMap.get(r.courseCode)?.creditHours || 0,
         prerequisites: courseMap.get(r.courseCode)?.prerequisiteCodes || [],
-        offeringSeason: courseMap.get(r.courseCode)?.offeringSeasons?.[0] || 'N/A'
+        offeringSeason: courseMap.get(r.courseCode)?.offeringSeason?.[0] || 'N/A'
       }));
+
+    const removedReqs = (student.removedRequirements || []).map(r => r?.trim().toUpperCase());
+
+    const mandatoryCandidates = transcript
+      .filter(t => {
+        const code = t.courseCode?.trim().toUpperCase();
+        const isRequirement = requirementCodes.some(rc => rc === code);
+        const isRemoved = removedReqs.includes(code);
+        const isFailed = t.status === 'completed' && (failedGrades.includes(t.grade?.toUpperCase()) || !t.grade);
+        const isNotYetPassed = !passedCodes.includes(code);
+
+        return isRequirement && !isRemoved && isFailed && isNotYetPassed;
+      })
+      .map(t => {
+        const code = t.courseCode?.trim().toUpperCase();
+        return {
+          code: code,
+          name: courseMap.get(code)?.name || 'Unknown Course',
+          creditHours: courseMap.get(code)?.creditHours || 0
+        };
+      });
+
+    // Remove duplicates if a course was failed multiple times
+    const uniqueMandatoryCandidates = Array.from(
+      new Map(mandatoryCandidates.map(item => [item.code, item])).values()
+    );
 
     const totalCompletedHours = completed.reduce((sum, c) => sum + c.creditHours, 0);
 
@@ -244,7 +285,8 @@ exports.getAcademicHistory = async (req, res) => {
       },
       completed,
       current,
-      remaining
+      remaining,
+      mandatoryCandidates: uniqueMandatoryCandidates
     });
   } catch (error) {
     console.error('Academic history error:', error);

@@ -89,6 +89,9 @@ const UserSchema = new mongoose.Schema({
     type: String,
     trim: true
   },
+  removedRequirements: [
+    { type: String, uppercase: true }
+  ],
   transcript: [
     {
       courseCode: { type: String, required: true, uppercase: true },

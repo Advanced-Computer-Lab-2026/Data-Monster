@@ -32,15 +32,13 @@ api.interceptors.request.use((config) => {
 });
 
 export default api;
-[studentsApi, coordinatorApi, schedulesApi, preferencesApi].forEach((client) => {
-[studentsApi, coordinatorApi, advisorApi, schedulesApi].forEach((client) => {
+
+[studentsApi, coordinatorApi, advisorApi, schedulesApi, preferencesApi].forEach((client) => {
   client.interceptors.request.use((config) => {
     const token = localStorage.getItem('authToken');
-
     if (token) {
       config.headers.Authorization = `Bearer ${token}`;
     }
-
     return config;
   });
 });
