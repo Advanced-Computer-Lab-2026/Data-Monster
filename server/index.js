@@ -6,6 +6,7 @@ const authRoutes = require('./routes/authRoutes');
 const studentRoutes = require('./routes/studentRoutes');
 const adminRoutes = require('./routes/adminRoutes');
 const coordinatorRoutes = require('./routes/coordinatorRoutes');
+const advisorRoutes = require('./routes/advisorRoutes');
 const scheduleRoutes = require('./routes/scheduleRoutes');
 const preferenceRoutes = require('./routes/preferenceRoutes');
 
@@ -34,6 +35,7 @@ app.use('/api/admin', adminRoutes);
 app.use('/api/schedules', scheduleRoutes);
 app.use('/api/coordinator', coordinatorRoutes);
 app.use('/api/preferences', preferenceRoutes);
+app.use('/api/advisor', advisorRoutes);
 
 const PORT = process.env.PORT || 5000;
 app.listen(PORT, () => console.log(`Server running on port ${PORT}`));

@@ -155,6 +155,61 @@ exports.getStudentSchedule = async (req, res) => {
   } catch (error) { handleError(res, error, 'Unable to retrieve the student schedule'); }
 };
 
+function csvCell(value) {
+  const text = value === null || value === undefined ? '' : String(value);
+  return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+}
+
+async function findOwnStudent(req, studentId) {
+  const student = await User.findOne({
+    ...(mongoose.isValidObjectId(studentId) ? { _id: studentId } : { studentId }),
+    role: { $in: ['normalStudent', 'advisingStudent'] }
+  });
+  if (!student) return { status: 404, message: 'Student not found' };
+  if (String(student._id) !== String(req.user._id)) return { status: 403, message: 'You can access only your own student schedule' };
+  return { student };
+}
+
+// Req 49: export the processed schedule as a portable CSV file.
+exports.getScheduleExport = async (req, res) => {
+  try {
+    const result = await findOwnStudent(req, req.params.studentId);
+    if (result.status) return res.status(result.status).json({ message: result.message });
+    const { student } = result;
+    const schedule = await StudentSchedule.findOne({
+      student: student._id,
+      status: 'processed',
+      ...(student.role === 'normalStudent' ? { scheduleType: 'standard' } : { scheduleType: 'advising' })
+    }).sort({ updatedAt: -1 }).populate('term', 'name academicYear season').populate('entries.course', 'code name creditHours').populate('entries.offering', 'slots').lean();
+    if (!schedule) return res.status(404).json({ message: 'No processed schedule is available' });
+    const rows = [['Student ID', 'Full Name', 'Term', 'Course Code', 'Course Name', 'Credit Hours', 'Section', 'Group', 'Day', 'Start Time', 'End Time', 'Room']];
+    const entries = schedule.entries.map((entry) => ({ ...entry, slotDetails: entry.offering?.slots?.find((slot) => String(slot._id) === String(entry.slot)) })).filter((entry) => entry.slotDetails).sort((a, b) => dayIndex(a.slotDetails.day) - dayIndex(b.slotDetails.day) || a.slotDetails.startTime.localeCompare(b.slotDetails.startTime));
+    entries.forEach((entry) => rows.push([student.studentId, student.fullName, schedule.term?.name || '', entry.course?.code || '', entry.course?.name || '', entry.course?.creditHours || 0, entry.slotDetails.type, entry.slotDetails.groupNumber, entry.slotDetails.day, entry.slotDetails.startTime, entry.slotDetails.endTime, entry.slotDetails.room]));
+    res.set('Content-Type', 'text/csv; charset=utf-8');
+    res.set('Content-Disposition', `attachment; filename="${student.studentId || 'student'}-processed-schedule.csv"`);
+    res.send(rows.map((row) => row.map(csvCell).join(',')).join('\r\n'));
+  } catch (error) { handleError(res, error, 'Unable to export the processed schedule'); }
+};
+
+// Req 34: return only standard groups with the exact same course-code set.
+exports.getWholeScheduleSwapOptions = async (req, res) => {
+  try {
+    const result = await findOwnStudent(req, req.params.studentId);
+    if (result.status) return res.status(result.status).json({ message: result.message });
+    const { student } = result;
+    const current = await StudentSchedule.findOne({ student: student._id, scheduleType: 'standard', status: 'processed', ...(req.query.termId ? { term: req.query.termId } : {}) }).sort({ updatedAt: -1 }).populate('term', 'name academicYear season').populate('entries.course', 'code name creditHours').lean();
+    if (!current) return res.status(404).json({ message: 'No processed standard schedule is available' });
+    const subjectCodes = [...new Set(current.entries.map((entry) => entry.course?.code).filter(Boolean))].sort();
+    const templates = await StandardScheduleTemplate.find({ major: student.major, semester: student.currentSemester, term: current.term._id }).populate('entries.course', 'code name creditHours').populate('entries.offering', 'slots').sort({ studyGroup: 1 }).lean();
+    const sameSubjects = (template) => {
+      const codes = [...new Set(template.entries.map((entry) => entry.course?.code).filter(Boolean))].sort();
+      return codes.length === subjectCodes.length && codes.every((code, index) => code === subjectCodes[index]);
+    };
+    const options = templates.filter((template) => template.studyGroup !== student.studyGroup && sameSubjects(template)).map((template) => ({ templateId: template._id, destinationGroupNumber: template.studyGroup, major: template.major, semester: template.semester, term: current.term, entries: template.entries.map((entry) => ({ courseCode: entry.course?.code, courseName: entry.course?.name, creditHours: entry.course?.creditHours || 0, slot: entry.offering?.slots?.find((slot) => String(slot._id) === String(entry.slot)) })).filter((entry) => entry.slot).sort((a, b) => dayIndex(a.slot.day) - dayIndex(b.slot.day) || a.slot.startTime.localeCompare(b.slot.startTime)) }));
+    res.json({ currentGroupNumber: student.studyGroup || null, subjectCodes, term: current.term, count: options.length, options });
+  } catch (error) { handleError(res, error, 'Unable to retrieve whole-schedule swap options'); }
+};
+
 exports.assignStandardTemplate = async (req, res) => {
   const reserved = [];
   const released = [];

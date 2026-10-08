@@ -82,6 +82,9 @@ const UserSchema = new mongoose.Schema({
     type: String,
     trim: true
   },
+  advisingReason: { type: String, trim: true },
+  scheduleStatus: { type: String, trim: true },
+  pendingRequestType: { type: String, trim: true },
   blockingStep: {
     type: String,
     trim: true
