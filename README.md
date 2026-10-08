@@ -375,6 +375,20 @@ Expected authorization behavior:
 - Missing or invalid token: `401 Unauthorized`
 - Invalid filter value: `400 Bad Request`
 
+## Requirements 34 and 49 — Student schedule actions
+
+Normal students can request eligible whole-schedule swap destinations through `GET /api/students/:studentId/schedule/swap-options`. The endpoint compares the processed schedule's exact course-code set with standard templates for the same major, semester, and term. It returns only different destination groups and includes every lecture, tutorial, and lab slot.
+
+Normal and advising students can download a processed schedule as CSV with `GET /api/students/:studentId/schedule/export`. The schedule page also provides **Download processed schedule** and **Print schedule** actions. Both endpoints require the student's own bearer token.
+
+**Postman checks:** Log in as `student@student.guc.edu.eg` with password `password123`, then call `GET http://localhost:5001/api/students/61-2001/schedule/swap-options` and `GET http://localhost:5001/api/students/61-2001/schedule/export`. The export should return `200 OK` with `Content-Type: text/csv`. An empty swap `options` array means no matching alternative template exists in the database.
+
+## Requirement 52 — Advisor student filters
+
+Advisors can use `GET /api/advisor/advising-students` with any combination of `advisor`, `major`, `advisingReason`, `scheduleStatus`, and `pendingRequestType`. Use `advisor=me` for **My assigned students**. The response includes the matched student's advisor, advising reason, schedule status, and pending request type.
+
+**Postman checks:** Log in as `advisor@guc.edu.eg` with password `password123`, then call `GET http://localhost:5001/api/advisor/advising-students?advisor=me&major=CS`. Invalid majors return `400`; non-advisor tokens return `403`.
+
 ## Coordinator advisor roster and assignment API
 
 These routes are protected and available to coordinators only. Log in with `nour.elmasry@guc.edu.eg` and use its Bearer token.

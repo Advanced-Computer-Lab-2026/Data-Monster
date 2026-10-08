@@ -41,6 +41,8 @@ function RegisteredCourseDetails({ schedule }) {
 
 export default function Schedules({ user }) {
   const isCoordinator = user.role === 'coordinator';
+  const isStudent = ['normalStudent', 'advisingStudent'].includes(user.role);
+  const isNormalStudent = user.role === 'normalStudent';
   const [terms, setTerms] = useState([]);
   const [offerings, setOfferings] = useState([]);
   const [templates, setTemplates] = useState([]);
@@ -55,6 +57,7 @@ export default function Schedules({ user }) {
   const [assignmentGroups, setAssignmentGroups] = useState([]);
   const [assignStudyGroup, setAssignStudyGroup] = useState('');
   const [schedule, setSchedule] = useState(null);
+  const [swapOptions, setSwapOptions] = useState(null);
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -140,7 +143,18 @@ export default function Schedules({ user }) {
     try {
       const { data } = await studentsApi.get(`/${encodeURIComponent(studentId)}/schedule`);
       setSchedule(data.schedule); setMessage(`${data.student.fullName} · ${data.schedule.term?.name || ''} · ${data.schedule.status}`);
+      if (isNormalStudent) {
+        try { const { data: swapData } = await studentsApi.get(`/${encodeURIComponent(studentId)}/schedule/swap-options`, { params: { termId: data.schedule.term?._id } }); setSwapOptions(swapData); }
+        catch { setSwapOptions(null); }
+      }
     } catch (error) { setMessage(error.response?.data?.message || 'Unable to load this schedule.'); }
+  };
+
+  const downloadSchedule = async () => {
+    try {
+      const response = await studentsApi.get(`/${encodeURIComponent(studentId)}/schedule/export`, { responseType: 'blob' });
+      const url = URL.createObjectURL(response.data); const link = document.createElement('a'); link.href = url; link.download = `${user.studentId || 'student'}-processed-schedule.csv`; link.click(); URL.revokeObjectURL(url);
+    } catch (error) { setMessage(error.response?.data?.message || 'Unable to download the processed schedule.'); }
   };
 
   const changeEntry = (index, field, value) => setEntries((current) => current.map((entry, i) => {
@@ -184,6 +198,8 @@ export default function Schedules({ user }) {
       <h3>View a student's schedule</h3><div className="schedule-viewer-controls"><label className="admin-field">Student ID (not database ID)<input value={studentId} onChange={(e) => setStudentId(e.target.value)} required inputMode="numeric" pattern="[0-9]{2}-[0-9]{4,5}" title="Enter the student number, for example 61-20001." placeholder="e.g. 61-20001" /></label><button className="admin-primary" type="submit">View schedule</button></div>
       <WeeklyCalendar schedule={schedule} />
       <RegisteredCourseDetails schedule={schedule} />
+      {schedule && isStudent && <div className="schedule-actions"><button type="button" className="admin-secondary" onClick={downloadSchedule}>Download processed schedule</button><button type="button" className="admin-secondary" onClick={() => window.print()}>Print schedule</button></div>}
+      {schedule && isNormalStudent && swapOptions && <div className="admin-card swap-options"><h3>Eligible whole-schedule swap groups</h3><p>Only groups with the exact same subject set are shown.</p>{swapOptions.options.length ? swapOptions.options.map((option) => <article key={option.templateId}><strong>{option.destinationGroupNumber}</strong><span>{option.entries.map((entry) => `${entry.courseCode} ${entry.slot.type} ${entry.slot.groupNumber} · ${entry.slot.day} ${entry.slot.startTime}–${entry.slot.endTime}`).join(' | ')}</span></article>) : <p>No eligible destination group is available for this term.</p>}</div>}
     </form>
     {isCoordinator && <form className="admin-card admin-form" onSubmit={assignTemplate}>
       <h3>Assign a standard schedule</h3><p>Choose a normal student to create or replace their processed schedule from the published template for their major, semester and study group.</p>
