@@ -8,7 +8,8 @@
   "dev": "node index.js",
   "test": "echo \"Error: no test specified\" && exit 1",
   "seed:curriculum": "node seedCurriculum.js",
-  "seed:users": "node seed.js"
+  "seed:users": "node seed.js",
+  "seed:transcripts": "node seedTranscripts.js"
 },
 
   "keywords": [],
