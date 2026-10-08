@@ -181,11 +181,21 @@ exports.advisorHistory = async (req, res) => {
   }
 };
 
-// Advising students for the assignment screen (Coordinator only).
+// Advisor directory for requirements 50 and 51. Search is limited to advising students.
 exports.listAdvisingStudents = async (req, res) => {
   try {
-    const { advisor, major, advisingReason, scheduleStatus, pendingRequestType } = req.query;
+    const { advisor, major, advisingReason, scheduleStatus, pendingRequestType, search } = req.query;
     const query = { role: 'advisingStudent' };
+    const searchTerm = String(search || '').trim();
+    if (searchTerm) {
+      const escapedSearch = escapeRegex(searchTerm);
+      const studentIdPattern = searchTerm.replace(/[-\s]/g, '').split('').map(escapeRegex).join('[-\\s]*');
+      query.$or = [
+        { studentId: new RegExp(`^${studentIdPattern}$`, 'i') },
+        { fullName: new RegExp(escapedSearch, 'i') },
+        { email: new RegExp(escapedSearch, 'i') }
+      ];
+    }
     if (major) {
       if (!['CS', 'DMET'].includes(String(major).toUpperCase())) return res.status(400).json({ message: 'major must be CS or DMET' });
       query.major = String(major).toUpperCase();
@@ -199,7 +209,7 @@ exports.listAdvisingStudents = async (req, res) => {
         query.assignedAdvisorEmail = { $in: matchingAdvisors.map((item) => item.email) };
       }
     }
-    const students = await User.find(query).select('fullName studentId email major currentSemester assignedAdvisorEmail advisingReason scheduleStatus pendingRequestType workflowStatus').sort({ studentId: 1 }).lean();
+    const students = await User.find(query).select('fullName studentId email major currentSemester assignedAdvisorEmail advisingReason scheduleStatus pendingRequestType workflowStatus blockingStep updatedAt').sort({ studentId: 1 }).lean();
     const emails = [...new Set(students.map((student) => student.assignedAdvisorEmail).filter(Boolean))];
     const advisors = await User.find({ email: { $in: emails } }).select('fullName email').lean();
     const byEmail = new Map(advisors.map((advisor) => [advisor.email, advisor]));
@@ -208,7 +218,18 @@ exports.listAdvisingStudents = async (req, res) => {
     schedules.forEach((schedule) => { if (!latestByStudent.has(String(schedule.student))) latestByStudent.set(String(schedule.student), schedule); });
     const filtered = students.map((student) => {
       const latest = latestByStudent.get(String(student._id));
-      return { ...student, assignedAdvisor: byEmail.get(student.assignedAdvisorEmail) ? { fullName: byEmail.get(student.assignedAdvisorEmail).fullName, email: student.assignedAdvisorEmail } : null, advisingReason: student.advisingReason || null, scheduleStatus: latest?.status || student.scheduleStatus || student.workflowStatus || null, pendingRequestType: student.pendingRequestType || latest?.pendingRequestType || null };
+      return {
+        ...student,
+        assignedAdvisor: byEmail.get(student.assignedAdvisorEmail)
+          ? { fullName: byEmail.get(student.assignedAdvisorEmail).fullName, email: student.assignedAdvisorEmail }
+          : null,
+        advisingReason: student.advisingReason || null,
+        workflowStatus: student.workflowStatus || latest?.status || student.scheduleStatus || null,
+        scheduleStatus: latest?.status || student.scheduleStatus || student.workflowStatus || null,
+        blockingStep: student.blockingStep || null,
+        lastUpdatedAt: latest?.updatedAt || student.updatedAt || null,
+        pendingRequestType: student.pendingRequestType || latest?.pendingRequestType || null
+      };
     }).filter((student) => {
       const matchesSchedule = !scheduleStatus || student.scheduleStatus?.toLowerCase() === String(scheduleStatus).toLowerCase();
       const matchesRequest = !pendingRequestType || student.pendingRequestType?.toLowerCase().includes(String(pendingRequestType).toLowerCase());
@@ -216,7 +237,21 @@ exports.listAdvisingStudents = async (req, res) => {
     });
     res.json({
       count: filtered.length,
-      students: filtered.map((student) => ({ id: student._id, studentId: student.studentId, fullName: student.fullName, email: student.email, major: student.major, currentSemester: student.currentSemester, advisingReason: student.advisingReason, scheduleStatus: student.scheduleStatus, pendingRequestType: student.pendingRequestType, assignedAdvisor: student.assignedAdvisor }))
+      students: filtered.map((student) => ({
+        id: student._id,
+        studentId: student.studentId,
+        fullName: student.fullName,
+        email: student.email,
+        major: student.major,
+        currentSemester: student.currentSemester,
+        advisingReason: student.advisingReason,
+        workflowStatus: student.workflowStatus,
+        scheduleStatus: student.scheduleStatus,
+        blockingStep: student.blockingStep,
+        lastUpdatedAt: student.lastUpdatedAt,
+        pendingRequestType: student.pendingRequestType,
+        assignedAdvisor: student.assignedAdvisor
+      }))
     });
   } catch {
     res.status(500).json({ message: 'Unable to retrieve advising students' });
