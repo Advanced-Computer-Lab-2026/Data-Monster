@@ -234,9 +234,28 @@
 .admin-course-detail dl div, .admin-term-row dl div { min-width: 0; }
 .admin-course-detail dt, .admin-term-row dt { color: var(--text-muted); font-size: 11px; }
 .admin-course-detail dd, .admin-term-row dd { margin: 4px 0 0; overflow-wrap: anywhere; }
+.admin-empty { color: var(--text-muted); padding: 12px 8px; }
+.admin-course-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
+.admin-danger, .admin-secondary { border: 1px solid var(--glass-border); border-radius: 9px; padding: 10px 14px; font: inherit; font-weight: 650; cursor: pointer; }
+.admin-danger { background: rgba(196, 73, 73, .18); color: #ffb8b8; }
+.admin-danger:disabled, .admin-secondary:disabled { opacity: .6; cursor: wait; }
+.admin-secondary { background: transparent; color: var(--text-bright); }
+.admin-edit-form { margin-top: 20px; border-top: 1px solid var(--glass-border); padding-top: 18px; }
+.admin-edit-form h4 { margin: 0 0 14px; font-size: 16px; }
+.advisor-student-list { max-width: 1100px; }
+.advisor-student-row { display: flex; width: 100%; justify-content: space-between; align-items: center; gap: 14px; padding: 14px 8px; border: 0; border-bottom: 1px solid var(--glass-border); background: transparent; color: var(--text-bright); text-align: left; cursor: pointer; }
+.advisor-student-row:hover, .advisor-student-row:focus-visible { background: rgba(255,255,255,.07); }
+.advisor-student-row:disabled { opacity: .6; cursor: wait; }
+.advisor-student-row > span:first-child { display: grid; gap: 5px; }
+.advisor-student-row small { color: var(--text-muted); }
+.advisor-student-detail { max-width: 1100px; }
+.advisor-student-detail dl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-top: 22px; }
+.advisor-student-detail dt { color: var(--text-muted); font-size: 11px; }
+.advisor-student-detail dd { margin: 4px 0 0; overflow-wrap: anywhere; }
 .admin-term-row { padding: 14px 0; border-bottom: 1px solid var(--glass-border); }
 .admin-term-row > div:first-child { display: flex; justify-content: space-between; gap: 12px; }
 .admin-term-row > div:first-child span { color: var(--text-muted); }
 .admin-term-row dl { margin-bottom: 0; }
 @media (max-width: 1000px) { .admin-columns { grid-template-columns: 1fr; } }
 @media (max-width: 600px) { .admin-form-grid, .admin-course-detail dl, .admin-term-row dl { grid-template-columns: 1fr; } .admin-term-row > div:first-child { display: grid; } }
+@media (max-width: 600px) { .advisor-student-row { align-items: flex-start; flex-direction: column; } .advisor-student-detail dl { grid-template-columns: 1fr; } }

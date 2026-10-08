@@ -16,8 +16,28 @@ The current implementation includes:
 - Requirement 7 search by student ID, full name, or GUC email.
 - Requirement 8 filters by student type, advisor, major, semester, academic standing, workflow status, blocking step, and account status.
 - Administrator academic setup for creating terms, adding courses, and viewing the MET/DMET course catalogue.
+- Requirement 20: administrators can edit course catalogue records, including changing a course code while keeping prerequisite and curriculum references in sync.
+- Requirement 21: administrators can delete an unreferenced course; deletion is blocked when another course or a curriculum requirement still references it.
+- Requirement 53: advisors can open an advising student's details from the advising-student list. The detail view includes the student's identity, major, semester, standing, assigned advisor, schedule workflow status, blocking step, and last update time.
 
-The dashboard currently contains the initial authenticated shell. Scheduling, course-offering management, advisor workflows, notifications, payments, graduation planning, and other later requirements are not implemented yet.
+The dashboard currently contains the initial authenticated shell. Scheduling, course-offering management, most advisor workflows, notifications, payments, graduation planning, and other later requirements are not implemented yet. Requirement 53 adds the advisor student list and student-detail view described below.
+
+## Requirements 20, 21, and 53
+
+From **Academic setup → Course catalogue**, an Administrator selects a course and chooses **Edit course** to update its catalogue fields. Saving validates the course type, credit hours, semester, offering seasons, prerequisites, and unique course code. A course-code change updates existing prerequisite and curriculum-requirement references in the same database transaction. **Delete course** removes a course only when it has no prerequisite or curriculum-requirement references; otherwise, the UI shows the reason deletion is blocked.
+
+An Advisor can open **Advising students** from the dashboard, select a student in the list, and view that student's advising details. The backend restricts this list and detail endpoint to active Advisor accounts. Invalid IDs and records that are not advising students return a not-found response. No database schema changes or migrations were required.
+
+### Added API routes
+
+| Method | Route | Role | Purpose |
+| --- | --- | --- | --- |
+| `PUT` | `/api/admin/courses/:id` | Administrator | Validate and update a course. The JSON body contains `code`, `name`, `creditHours`, `category`, `faculty`, `major`, `recommendedSemester`, `offeringSeasons`, and `prerequisiteCodes`. Returns `{ course }`; invalid values return `400`, a duplicate code or reference conflict returns `409`, and an unknown course returns `404`. |
+| `DELETE` | `/api/admin/courses/:id` | Administrator | Delete an unreferenced course. Returns a success message and ID; returns `409` if a prerequisite or curriculum requirement still uses the course. |
+| `GET` | `/api/advising/students` | Advisor | Return `{ count, students }` for the advising-student list. |
+| `GET` | `/api/advising/students/:id` | Advisor | Open one advising student's details by the MongoDB user ID returned in the list and return `{ student }`; invalid or unknown IDs return `404`. |
+
+All routes require the existing Bearer-token authentication. Other roles receive `403`; missing or invalid tokens receive `401`.
 
 Administrators can open **Academic setup** from the dashboard to create academic terms and courses, review catalogue details, and inspect saved term dates. Course records include type, faculty, major, recommended semester, offering seasons, and prerequisites. The curriculum workbook supplies course information and semester placement; offering seasons are selected by the administrator because the curriculum sheet does not specify them.
 
@@ -268,6 +288,7 @@ The MET/DMET curriculum is stored in MongoDB in two collections:
 - OTP delivery is mocked through the server terminal.
 - The access-token helper is a development implementation. Use a production JWT/session strategy and a strong secret before deployment.
 - No automated backend test suite has been added yet.
+- The backend `npm test` command is currently a placeholder that exits with an error; there is no existing automated test suite to run.
 - The backend package currently uses `node index.js` directly rather than a dedicated `start` script.
 - The frontend Axios base URL is configured in `client_final/src/services/api.js`; update it if the backend port changes.
 
