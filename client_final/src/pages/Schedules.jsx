@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { schedulesApi, studentsApi } from '../services/api.js';
+import AdvisorPreferencesPanel from './AdvisorPreferencesPanel.jsx';
 
 const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const emptyEntry = () => ({ courseId: '', offeringId: '', slotId: '' });
@@ -157,6 +158,7 @@ export default function Schedules({ user }) {
   return <section className="schedule-workspace">
     <div className="admin-heading"><div><span className="admin-eyebrow">WEEKLY SCHEDULE</span><h2>Student schedule</h2><p>View the current schedule as a weekly calendar, including days off.</p></div></div>
     {message && <div className="admin-message" role="status">{message}</div>}
+    {['advisor', 'coordinator'].includes(user.role) && <AdvisorPreferencesPanel />}
     {isCoordinator && <form className="admin-card admin-form admin-template" onSubmit={saveTemplate}>
       <h3>Standard schedule templates</h3><p>Create or update the standard student timetable for a major, semester, study group and term. Published offerings only.</p>
       <div className="admin-form-grid">

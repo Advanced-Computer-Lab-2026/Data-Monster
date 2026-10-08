@@ -12,6 +12,8 @@ import StudentDirectory from './pages/StudentDirectory.jsx';
 import AdvisorManagement from './pages/AdvisorManagement.jsx';
 import { ProfilePage, NotificationsPage, WalletPage } from './pages/SelfService.jsx';
 import Schedules from './pages/Schedules.jsx';
+import Transcript from './pages/Transcript.jsx';
+import SchedulingPreferences from './pages/SchedulingPreferences.jsx';
 
 const seasons = ['Winter', 'Spring', 'Summer'];
 const dateFields = [
@@ -152,6 +154,8 @@ const Dashboard = () => {
     user.role
   );
 
+  const canViewTranscript = ['advisingStudent', 'advisor', 'coordinator'].includes(user.role);
+
   const navButton = (key, label) => (
     <button
       type="button"
@@ -168,6 +172,10 @@ const Dashboard = () => {
     workspace = <AdminWorkspace />;
   } else if (page === 'schedules') {
     workspace = <Schedules user={user} />;
+  } else if (page === 'transcript' && canViewTranscript) {
+    workspace = <Transcript user={user} />;
+  } else if (page === 'preferences' && user.role === 'advisingStudent') {
+    workspace = <SchedulingPreferences />;
   } else if (page === 'students' && canManageStudents) {
     workspace = <StudentDirectory />;
   } else if (page === 'advisors' && user.role === 'coordinator') {
@@ -224,6 +232,11 @@ const Dashboard = () => {
           {navButton('overview', 'Dashboard')}
 
           {navButton('schedules', 'Weekly schedule')}
+
+          {user.role === 'advisingStudent' &&
+            navButton('preferences', 'Scheduling preferences')}
+
+          {canViewTranscript && navButton('transcript', 'Transcript')}
 
           {user.role === 'administrator' &&
             navButton('academic-setup', 'Academic setup')}

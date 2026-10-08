@@ -91,6 +91,9 @@ const UserSchema = new mongoose.Schema({
       courseCode: { type: String, required: true, uppercase: true },
       grade: { type: String },
       semesterTaken: { type: Number },
+      academicYear: { type: String, trim: true, match: /^\d{4}\/\d{4}$/ },
+      season: { type: String, enum: ['Winter', 'Spring', 'Summer'] },
+      attempt: { type: String, enum: ['regular', 'firstMakeup', 'secondMakeup'], default: 'regular' },
       status: { type: String, enum: ['completed', 'current'], default: 'completed' },
       completionDate: { type: Date }
     }

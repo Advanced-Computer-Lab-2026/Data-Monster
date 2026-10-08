@@ -7,6 +7,7 @@ const studentRoutes = require('./routes/studentRoutes');
 const adminRoutes = require('./routes/adminRoutes');
 const coordinatorRoutes = require('./routes/coordinatorRoutes');
 const scheduleRoutes = require('./routes/scheduleRoutes');
+const preferenceRoutes = require('./routes/preferenceRoutes');
 
 dotenv.config();
 connectDB();
@@ -32,6 +33,7 @@ app.use('/api/students', studentRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/schedules', scheduleRoutes);
 app.use('/api/coordinator', coordinatorRoutes);
+app.use('/api/preferences', preferenceRoutes);
 
 const PORT = process.env.PORT || 5000;
 app.listen(PORT, () => console.log(`Server running on port ${PORT}`));

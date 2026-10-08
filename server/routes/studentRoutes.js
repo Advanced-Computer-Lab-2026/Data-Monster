@@ -6,6 +6,11 @@ const {
 } = require('../controllers/studentController');
 const { getStudentSchedule } = require('../controllers/scheduleController');
 const {
+  getTranscript,
+  downloadTranscriptPdf,
+  listAdvisingRoster
+} = require('../controllers/transcriptController');
+const {
   protect,
   allowRoles
 } = require('../middleware/authMiddleware');
@@ -17,6 +22,14 @@ router.get(
   protect,
   allowRoles('coordinator', 'administrator'),
   listStudents
+);
+
+// Must stay above '/:studentId' so "advising-roster" is not read as a student ID.
+router.get(
+  '/advising-roster',
+  protect,
+  allowRoles('advisor', 'coordinator'),
+  listAdvisingRoster
 );
 
 router.get(
@@ -31,6 +44,22 @@ router.get(
   protect,
   allowRoles('coordinator', 'administrator', 'advisingStudent', 'normalStudent'),
   getAcademicHistory
+);
+
+// Req 55 - view the transcript for an attended academic year
+router.get(
+  '/:studentId/transcript',
+  protect,
+  allowRoles('advisingStudent', 'advisor', 'coordinator'),
+  getTranscript
+);
+
+// Req 56 - download that transcript as a PDF
+router.get(
+  '/:studentId/transcript/pdf',
+  protect,
+  allowRoles('advisingStudent', 'advisor', 'coordinator'),
+  downloadTranscriptPdf
 );
 
 router.get(
