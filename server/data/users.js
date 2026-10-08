@@ -28,6 +28,9 @@ const student = (fullName, email, studentId, studentType, major, currentSemester
   gpa,
   academicStanding,
   workflowStatus,
+  scheduleStatus: workflowStatus,
+  ...(studentType === 'advising' ? { advisingReason: workflowStatus === 'Change Request Pending' ? 'Schedule change request' : 'Semester advising' } : {}),
+  ...(workflowStatus === 'Change Request Pending' ? { pendingRequestType: 'Schedule change' } : workflowStatus === 'Pending Approval' ? { pendingRequestType: 'Course approval' } : {}),
   ...(blockingStepByWorkflowStatus[workflowStatus] ? { blockingStep: blockingStepByWorkflowStatus[workflowStatus] } : {}),
   ...(assignedAdvisorEmail ? { assignedAdvisorEmail } : {})
 });

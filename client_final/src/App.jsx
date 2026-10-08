@@ -12,6 +12,7 @@ import StudentDirectory from './pages/StudentDirectory.jsx';
 import AdvisorManagement from './pages/AdvisorManagement.jsx';
 import { ProfilePage, NotificationsPage, WalletPage } from './pages/SelfService.jsx';
 import Schedules from './pages/Schedules.jsx';
+import AdvisorStudents from './pages/AdvisorStudents.jsx';
 
 const seasons = ['Winter', 'Spring', 'Summer'];
 const dateFields = [
@@ -172,6 +173,8 @@ const Dashboard = () => {
     workspace = <StudentDirectory />;
   } else if (page === 'advisors' && user.role === 'coordinator') {
     workspace = <AdvisorManagement />;
+  } else if (page === 'advisor-students' && user.role === 'advisor') {
+    workspace = <AdvisorStudents />;
   } else if (page === 'profile') {
     workspace = <ProfilePage />;
   } else if (page === 'notifications') {
@@ -233,6 +236,8 @@ const Dashboard = () => {
 
           {user.role === 'coordinator' &&
             navButton('advisors', 'Advisor management')}
+          {user.role === 'advisor' &&
+            navButton('advisor-students', 'My advising students')}
           {navButton('profile', 'My profile')}
           {navButton('notifications', 'Notifications')}
           {user.role === 'advisingStudent' && navButton('wallet', 'Wallet')}
