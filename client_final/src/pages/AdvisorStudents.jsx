@@ -15,6 +15,7 @@ const formatDate = (value) => value ? new Date(value).toLocaleString() : 'Not av
 export default function AdvisorStudents() {
   const [filters, setFilters] = useState(emptyFilters);
   const [students, setStudents] = useState([]);
+  const [selectedStudent, setSelectedStudent] = useState(null);
   const [message, setMessage] = useState('');
   const [loading, setLoading] = useState(false);
 
@@ -45,6 +46,39 @@ export default function AdvisorStudents() {
       .catch((error) => setMessage(error.response?.data?.message || 'Unable to load advising students.'))
       .finally(() => setLoading(false));
   };
+
+  const openStudent = async (student) => {
+    setMessage('');
+    try {
+      const { data } = await advisorApi.get(`/students/${encodeURIComponent(student.id)}`);
+      setSelectedStudent(data.student);
+    } catch (error) {
+      setMessage(error.response?.data?.message || 'Unable to load student details.');
+    }
+  };
+
+  if (selectedStudent) {
+    return <section className="admin-workspace">
+      <div className="admin-heading"><div>
+        <span className="admin-eyebrow">ADVISING</span>
+        <h2>{selectedStudent.fullName}</h2>
+        <p>{selectedStudent.studentId || 'Student ID unavailable'} · {selectedStudent.email}</p>
+      </div></div>
+      <div className="admin-card advisor-student-detail">
+        <button className="admin-secondary" type="button" onClick={() => setSelectedStudent(null)}>Back to students</button>
+        <dl>
+          <dt>Major</dt><dd>{selectedStudent.major || 'Not available'}</dd>
+          <dt>Current semester</dt><dd>{selectedStudent.currentSemester || 'Not available'}</dd>
+          <dt>Study group</dt><dd>{selectedStudent.studyGroup || 'Not available'}</dd>
+          <dt>Academic standing</dt><dd>{selectedStudent.academicStanding || 'Not available'}</dd>
+          <dt>Assigned advisor</dt><dd>{selectedStudent.assignedAdvisor?.fullName || selectedStudent.assignedAdvisorEmail || 'Not assigned'}</dd>
+          <dt>Workflow status</dt><dd>{selectedStudent.workflowStatus || 'Not available'}</dd>
+          <dt>Blocking step</dt><dd>{selectedStudent.blockingStep || 'None'}</dd>
+          <dt>Last updated</dt><dd>{formatDate(selectedStudent.updatedAt)}</dd>
+        </dl>
+      </div>
+    </section>;
+  }
 
   return <section className="admin-workspace">
     <div className="admin-heading"><div>
@@ -98,7 +132,7 @@ export default function AdvisorStudents() {
         <table className="admin-table">
           <thead><tr>
             <th>Student</th><th>Major</th><th>Assigned advisor</th><th>Advising reason</th>
-            <th>Workflow status</th><th>Schedule status</th><th>Blocking step</th><th>Last updated</th><th>Pending request</th>
+            <th>Workflow status</th><th>Schedule status</th><th>Blocking step</th><th>Last updated</th><th>Pending request</th><th>Details</th>
           </tr></thead>
           <tbody>{students.map((student) => <tr key={student.id}>
             <td><strong>{student.studentId || 'ID unavailable'}</strong><br />{student.fullName}<br /><small>{student.email}</small></td>
@@ -112,6 +146,7 @@ export default function AdvisorStudents() {
             <td>{student.blockingStep || 'None'}</td>
             <td>{formatDate(student.lastUpdatedAt)}</td>
             <td>{student.pendingRequestType || 'None'}</td>
+            <td><button className="admin-secondary" type="button" onClick={() => openStudent(student)}>Open</button></td>
           </tr>)}</tbody>
         </table>
       </div>

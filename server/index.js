@@ -36,6 +36,7 @@ app.use('/api/schedules', scheduleRoutes);
 app.use('/api/coordinator', coordinatorRoutes);
 app.use('/api/preferences', preferenceRoutes);
 app.use('/api/advisor', advisorRoutes);
+app.use('/api/advising', advisorRoutes);
 
 const PORT = process.env.PORT || 5000;
 app.listen(PORT, () => console.log(`Server running on port ${PORT}`));

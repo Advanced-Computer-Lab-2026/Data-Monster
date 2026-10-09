@@ -1297,6 +1297,10 @@
 .admin-term-picker .admin-field { width: min(420px, 100%); }
 .admin-secondary { border: 1px solid var(--glass-border); border-radius: 8px; background: rgba(255,255,255,.06); color: var(--text-bright); padding: 9px 12px; font: inherit; cursor: pointer; }
 .admin-secondary:hover { background: rgba(255,255,255,.12); }
+.admin-danger { border: 1px solid rgba(255,120,120,.45); border-radius: 8px; background: rgba(180,55,55,.18); color: #ffaaa5; padding: 9px 12px; font: inherit; cursor: pointer; }
+.admin-danger:hover { background: rgba(180,55,55,.3); }
+.admin-danger:disabled, .admin-secondary:disabled { cursor: not-allowed; opacity: .55; }
+.admin-course-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
 .admin-slot-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 20px 0 10px; }
 .admin-slot-heading h4, .admin-course-detail h4 { margin: 0; }
 .admin-slot { position: relative; min-width: 0; margin: 0 0 12px; padding: 14px; border: 1px solid var(--glass-border); border-radius: 10px; }
@@ -1310,6 +1314,9 @@
 .admin-slot-list article span { color: var(--text-muted); font-size: 13px; }
 .admin-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
 .admin-edit-form { margin: 12px 0 18px; padding: 12px; border: 1px solid var(--glass-border); border-radius: 10px; }
+.advisor-student-detail dl { display: grid; grid-template-columns: minmax(170px, 220px) 1fr; gap: 12px 18px; margin: 24px 0 0; }
+.advisor-student-detail dt { color: var(--text-muted); font-size: 12px; }
+.advisor-student-detail dd { margin: 0; overflow-wrap: anywhere; }
 .admin-template { margin-bottom: 18px; }
 .admin-import-columns .admin-card > p { line-height: 1.5; }
 .admin-file-name { overflow-wrap: anywhere; }

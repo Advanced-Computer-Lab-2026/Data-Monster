@@ -389,6 +389,21 @@ Advisors can use `GET /api/advisor/advising-students` with any combination of `a
 
 **Postman checks:** Log in as `advisor@guc.edu.eg` with password `password123`, then call `GET http://localhost:5001/api/advisor/advising-students?advisor=me&major=CS`. Invalid majors return `400`; non-advisor tokens return `403`.
 
+## Requirements 20, 21, and 53 — Course administration and advisor student details
+
+Administrators can update or delete catalogue courses through the protected course-management endpoints. The administrator dashboard exposes the same actions from **Academic setup → Course catalogue**.
+
+| Method and route | Purpose |
+| --- | --- |
+| `PUT /api/admin/courses/:id` | Update a catalogue course. |
+| `DELETE /api/admin/courses/:id` | Delete a catalogue course. |
+| `GET /api/advisor/students` | List advising students for advisor workspace compatibility. |
+| `GET /api/advisor/students/:id` | View one advising student's details. |
+
+The advisor routes are also available under `/api/advising/students` and `/api/advising/students/:id` for compatibility with the Req 53 client flow. Both advisor routes require an advisor bearer token; administrators, coordinators, and students receive `403 Forbidden`.
+
+**Postman checks:** Log in as `admin@guc.edu.eg` with `password123`, fetch `GET /api/admin/courses`, then update or delete a test course using its returned `_id`. Log in as `advisor@guc.edu.eg`, call `GET /api/advisor/students`, copy a returned student `id`, and call `GET /api/advisor/students/<id>`. The list and detail calls should return `200 OK`; an invalid student ID returns `404`, and a non-advisor token returns `403`.
+
 ## Coordinator advisor roster and assignment API
 
 These routes are protected and available to coordinators only. Log in with `nour.elmasry@guc.edu.eg` and use its Bearer token.

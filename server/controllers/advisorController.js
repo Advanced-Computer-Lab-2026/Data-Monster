@@ -1,4 +1,5 @@
 const User = require('../models/User');
+const mongoose = require('mongoose');
 const AdvisorAssignment = require('../models/AdvisorAssignment');
 const AdvisorRosterEvent = require('../models/AdvisorRosterEvent');
 const StudentSchedule = require('../models/StudentSchedule');
@@ -255,6 +256,32 @@ exports.listAdvisingStudents = async (req, res) => {
     });
   } catch {
     res.status(500).json({ message: 'Unable to retrieve advising students' });
+  }
+};
+
+// Req 53: open one advising student's details from the advisor list.
+exports.getAdvisingStudent = async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).json({ message: 'Advising student not found' });
+  try {
+    const student = await User.findOne({ _id: req.params.id, role: 'advisingStudent' })
+      .select('fullName email studentId studentType faculty major currentSemester studyGroup academicStanding assignedAdvisorEmail workflowStatus blockingStep updatedAt')
+      .lean();
+    if (!student) return res.status(404).json({ message: 'Advising student not found' });
+    const advisor = student.assignedAdvisorEmail
+      ? await User.findOne({ email: student.assignedAdvisorEmail, role: 'advisor' }).select('fullName email').lean()
+      : null;
+    res.json({ student: {
+      id: student._id, fullName: student.fullName, email: student.email, studentId: student.studentId,
+      studentType: student.studentType, faculty: student.faculty || 'MET', major: student.major,
+      currentSemester: student.currentSemester, studyGroup: student.studyGroup,
+      academicStanding: student.academicStanding,
+      assignedAdvisor: advisor ? { fullName: advisor.fullName, email: advisor.email } : null,
+      workflowStatus: student.workflowStatus, blockingStep: student.blockingStep || null,
+      lastUpdateTime: student.updatedAt,
+      updatedAt: student.updatedAt
+    } });
+  } catch {
+    res.status(500).json({ message: 'Unable to retrieve advising student details' });
   }
 };
 
