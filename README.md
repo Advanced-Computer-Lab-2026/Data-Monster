@@ -113,7 +113,7 @@ The mock published offerings were created from existing catalogue records only s
 
 ### Postman requests
 
-The examples below use the local API port, `5001`, which matches the frontend configuration. Replace the port if `PORT` is set to a different value in `server/.env`. All `/admin` requests require an administrator bearer token. Get one using **POST** `http://localhost:5001/api/auth/login` with JSON body `{"email":"admin@guc.edu.eg","password":"password123"}`, then select **Authorization → Bearer Token** in Postman and paste the returned `token`.
+The examples below use `http://localhost:5001/api` through the Vite proxy. All `/admin` requests require an administrator bearer token. Get one using **POST** `http://localhost:5001/api/auth/login` with JSON body `{"email":"admin@guc.edu.eg","password":"password123"}`, then select **Authorization → Bearer Token** in Postman and paste the returned `token`.
 
 Create the prerequisite term and course, or use existing IDs from these list requests:
 
@@ -173,15 +173,15 @@ Install Node.js, MongoDB or access to MongoDB Atlas, and Postman.
 Create `server/.env` locally with the values below and replace the MongoDB URI if needed. Never commit `server/.env` or share its contents.
 
 ```env
-PORT=5001
-MONGO_URI=mongodb+srv://warsha:warsha@cluster0.kmazucj.mongodb.net/UniversityScheduleDB?retryWrites=true&w=majority
+PORT=5000
+MONGO_URI=<your-mongodb-connection-string>
 ```
 
 ```powershell
 node index.js
 ```
 
-When `PORT` is unset, the backend defaults to `5000`, matching the frontend and the Postman examples below. If `server/.env` or the current terminal sets another `PORT`, use that port in Postman; the frontend's API base URL is currently fixed to `http://localhost:5001/api`.
+The backend listens on port `5000` by default. The Vite frontend listens on port `5001` and proxies `/api` requests to the backend, so the app and Postman can use the shared URL `http://localhost:5001`. The two processes cannot both bind directly to the same port. Frontend API requests use relative `/api` paths and go through this proxy.
 
 ## Installation and Running
 
@@ -227,7 +227,7 @@ cd client_final
 npm run dev
 ```
 
-Open the Vite URL shown in the terminal, usually `http://localhost:5173`.
+Open `http://localhost:5001`.
 
 ## Test Accounts
 
@@ -252,7 +252,7 @@ Base URL with the default port:
 http://localhost:5001/api
 ```
 
-Use the port configured by `PORT` if it differs from 5000.
+The shared development URL is `http://localhost:5001`; the backend can also be reached directly at `http://localhost:5000/api`.
 
 ### Login
 
@@ -473,7 +473,7 @@ Example request body (each entry selects one course offering and one lecture/tut
 
 Advisors and coordinators save or replace a student's schedule draft using `PUT /api/schedules/students/:studentId` with `termId` and an `entries` array in the same format as the template. Incomplete schedules remain hidden from students. The server checks required curriculum courses/groups, published offerings, major/semester eligibility, group capacity, and time conflicts. Advisors or coordinators mark a complete advising draft ready with `PATCH /api/schedules/students/:studentId/ready-for-review` (optional JSON `{"termId":"TERM_ID"}`). A coordinator finalizes a complete schedule with `PATCH /api/schedules/students/:studentId/process` (optional JSON `{"termId":"TERM_ID"}`). Saving an edit returns that draft to draft status; a previously processed schedule remains available while the updated draft is incomplete.
 
-The dashboard's **Weekly schedule** page provides the calendar view for every role and the template editor for coordinators. Use the student's record ID or student ID when looking up another student's schedule. Set the `PORT` used by the frontend's API base URL in `client_final/src/services/api.js` if your server is not running on port 5001.
+The dashboard's **Weekly schedule** page provides the calendar view for every role and the template editor for coordinators. Use the student's record ID or student ID when looking up another student's schedule. The Vite proxy targets the backend at `http://localhost:5000`; update `client_final/vite.config.js` if you change that backend port.
 
 ## Development Notes and Limitations
 
