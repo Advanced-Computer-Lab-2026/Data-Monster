@@ -28,6 +28,7 @@ function AdminWorkspace() {
   const [courses, setCourses] = useState([]);
   const [terms, setTerms] = useState([]);
   const [selectedCourse, setSelectedCourse] = useState(null);
+  const [editDraft, setEditDraft] = useState(null);
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
   const [course, setCourse] = useState({ code: '', name: '', creditHours: '', category: 'core', faculty: 'MET', major: '', recommendedSemester: '', offeringSeasons: [], prerequisiteCodes: '' });
@@ -65,6 +66,28 @@ function AdminWorkspace() {
     if (await submit(event, '/courses', payload, 'Course added to the catalogue.')) {
       setCourse({ code: '', name: '', creditHours: '', category: 'core', faculty: 'MET', major: '', recommendedSemester: '', offeringSeasons: [], prerequisiteCodes: '' });
     }
+  };
+
+  const startCourseEdit = () => setEditDraft({ code: selectedCourse.code, name: selectedCourse.name, creditHours: String(selectedCourse.creditHours), category: selectedCourse.category, faculty: selectedCourse.faculty || 'MET', major: selectedCourse.major || 'MET', recommendedSemester: selectedCourse.recommendedSemester ? String(selectedCourse.recommendedSemester) : '', offeringSeasons: [...(selectedCourse.offeringSeasons || [])], prerequisiteCodes: (selectedCourse.prerequisiteCodes || []).join(', ') });
+
+  const saveCourseEdit = async (event) => {
+    event.preventDefault();
+    if (!selectedCourse || !editDraft) return;
+    setBusy(true); setMessage('');
+    try {
+      const payload = { ...editDraft, prerequisiteCodes: editDraft.prerequisiteCodes.split(',').map((value) => value.trim()).filter(Boolean) };
+      const result = await adminApi.put(`/courses/${selectedCourse._id}`, payload);
+      setSelectedCourse(result.data.course); setEditDraft(null); setMessage('Course updated successfully.'); await loadData();
+    } catch (error) { setMessage(error.response?.data?.message || 'Unable to update the course.'); }
+    finally { setBusy(false); }
+  };
+
+  const removeCourse = async () => {
+    if (!selectedCourse || !window.confirm(`Delete ${selectedCourse.code} from the course catalogue?`)) return;
+    setBusy(true); setMessage('');
+    try { await adminApi.delete(`/courses/${selectedCourse._id}`); setSelectedCourse(null); setEditDraft(null); setMessage('Course deleted successfully.'); await loadData(); }
+    catch (error) { setMessage(error.response?.data?.message || 'Unable to delete the course.'); }
+    finally { setBusy(false); }
   };
 
   const createTerm = async (event) => {
@@ -105,8 +128,10 @@ function AdminWorkspace() {
       </form>
       <div className="admin-card">
         <div className="admin-card-title"><div><h3>Course catalogue</h3><p>{courses.length} courses</p></div></div>
-        <div className="admin-course-list">{courses.map((item) => <button key={item._id} className={`admin-course-row ${selectedCourse?._id === item._id ? 'selected' : ''}`} onClick={() => setSelectedCourse(item)}><span><strong>{item.code}</strong><small>{item.name}</small></span><span className="admin-tag">{item.category}</span></button>)}</div>
-        {selectedCourse && <div className="admin-course-detail"><div className="admin-card-title"><div><span className="admin-eyebrow">COURSE DETAILS</span><h3>{selectedCourse.code}</h3></div><button className="admin-close" onClick={() => setSelectedCourse(null)} aria-label="Close course details">×</button></div><p>{selectedCourse.name}</p><dl><div><dt>Credit hours</dt><dd>{selectedCourse.creditHours}</dd></div><div><dt>Type</dt><dd>{selectedCourse.category}</dd></div><div><dt>Faculty / major</dt><dd>{selectedCourse.faculty} / {selectedCourse.major}</dd></div><div><dt>Recommended semester</dt><dd>{selectedCourse.recommendedSemester || 'Not specified'}</dd></div><div><dt>Offering season</dt><dd>{selectedCourse.offeringSeasons?.join(', ') || 'Not specified'}</dd></div><div><dt>Prerequisites</dt><dd>{selectedCourse.prerequisiteCodes?.join(', ') || 'None'}</dd></div></dl></div>}
+        <div className="admin-course-list">{courses.map((item) => <button key={item._id} className={`admin-course-row ${selectedCourse?._id === item._id ? 'selected' : ''}`} onClick={() => { setSelectedCourse(item); setEditDraft(null); }}><span><strong>{item.code}</strong><small>{item.name}</small></span><span className="admin-tag">{item.category}</span></button>)}{!courses.length && <p className="admin-empty">No courses are in the catalogue yet.</p>}</div>
+        {selectedCourse && <div className="admin-course-detail"><div className="admin-card-title"><div><span className="admin-eyebrow">COURSE DETAILS</span><h3>{selectedCourse.code}</h3></div><button className="admin-close" onClick={() => { setSelectedCourse(null); setEditDraft(null); }} aria-label="Close course details">×</button></div><p>{selectedCourse.name}</p><dl><div><dt>Credit hours</dt><dd>{selectedCourse.creditHours}</dd></div><div><dt>Type</dt><dd>{selectedCourse.category}</dd></div><div><dt>Faculty / major</dt><dd>{selectedCourse.faculty} / {selectedCourse.major}</dd></div><div><dt>Recommended semester</dt><dd>{selectedCourse.recommendedSemester || 'Not specified'}</dd></div><div><dt>Offering season</dt><dd>{selectedCourse.offeringSeasons?.join(', ') || 'Not specified'}</dd></div><div><dt>Prerequisites</dt><dd>{selectedCourse.prerequisiteCodes?.join(', ') || 'None'}</dd></div></dl>
+          {!editDraft ? <div className="admin-course-actions"><button className="admin-primary" onClick={startCourseEdit}>Edit course</button><button className="admin-danger" disabled={busy} onClick={removeCourse}>Delete course</button></div> : <form className="admin-edit-form" onSubmit={saveCourseEdit}><h4>Edit course</h4><div className="admin-form-grid">{field('Course code', editDraft.code, (e) => setEditDraft({ ...editDraft, code: e.target.value }))}{field('Course name', editDraft.name, (e) => setEditDraft({ ...editDraft, name: e.target.value }))}{field('Credit hours', editDraft.creditHours, (e) => setEditDraft({ ...editDraft, creditHours: e.target.value }), { type: 'number', min: 0, step: '0.5' })}<label className="admin-field">Course type<select value={editDraft.category} onChange={(e) => setEditDraft({ ...editDraft, category: e.target.value })}><option value="core">Core</option><option value="elective">Elective</option><option value="huma">Huma</option></select></label>{field('Faculty', editDraft.faculty, (e) => setEditDraft({ ...editDraft, faculty: e.target.value }))}{field('Major', editDraft.major, (e) => setEditDraft({ ...editDraft, major: e.target.value }))}{field('Recommended semester', editDraft.recommendedSemester, (e) => setEditDraft({ ...editDraft, recommendedSemester: e.target.value }), { type: 'number', min: 1, max: 10, required: false })}{field('Prerequisites (comma separated)', editDraft.prerequisiteCodes, (e) => setEditDraft({ ...editDraft, prerequisiteCodes: e.target.value }), { required: false })}</div><fieldset className="admin-season"><legend>Offering seasons</legend>{seasons.map((season) => <label key={season}><input type="checkbox" checked={editDraft.offeringSeasons.includes(season)} onChange={(e) => setEditDraft({ ...editDraft, offeringSeasons: e.target.checked ? [...editDraft.offeringSeasons, season] : editDraft.offeringSeasons.filter((item) => item !== season) })} />{season}</label>)}</fieldset><div className="admin-course-actions"><button className="admin-primary" disabled={busy}>Save course</button><button className="admin-secondary" type="button" onClick={() => setEditDraft(null)}>Cancel</button></div></form>}
+        </div>}
       </div>
     </div> : <div className="admin-columns admin-term-columns">
       <form className="admin-card admin-form" onSubmit={createTerm}>

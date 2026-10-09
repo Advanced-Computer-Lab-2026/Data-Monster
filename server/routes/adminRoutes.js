@@ -1,6 +1,6 @@
 const express = require('express');
 const { protect, allowRoles } = require('../middleware/authMiddleware');
-const { listCourses, createCourse, listTerms, createTerm, updateTerm, updateUserAccountStatus } = require('../controllers/adminController');
+const { listCourses, createCourse, updateCourse, deleteCourse, listTerms, createTerm, updateTerm, updateUserAccountStatus } = require('../controllers/adminController');
 const { listOfferings, createOffering, updateOffering, deleteOffering, updateSlot, deleteSlot } = require('../controllers/offeringController');
 const { importCourses } = require('../controllers/courseImportController');
 
@@ -9,6 +9,8 @@ router.use(protect, allowRoles('administrator'));
 router.patch('/users/:userId/status', updateUserAccountStatus);
 router.get('/courses', listCourses);
 router.post('/courses', createCourse);
+router.put('/courses/:id', updateCourse);
+router.delete('/courses/:id', deleteCourse);
 router.post('/courses/import', express.text({ type: ['text/csv', 'text/plain'], limit: '2mb' }), importCourses);
 router.get('/terms', listTerms);
 router.post('/terms', createTerm);
