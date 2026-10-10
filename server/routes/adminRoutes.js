@@ -3,10 +3,26 @@ const { protect, allowRoles } = require('../middleware/authMiddleware');
 const { listCourses, createCourse, updateCourse, deleteCourse, listTerms, createTerm, updateTerm, updateUserAccountStatus } = require('../controllers/adminController');
 const { listOfferings, createOffering, updateOffering, deleteOffering, updateSlot, deleteSlot } = require('../controllers/offeringController');
 const { importCourses } = require('../controllers/courseImportController');
+const {
+  updateStudentProfile,
+  listStudentWallet,
+  addStudentWalletTransaction,
+  listStudentNotifications,
+  addStudentNotification,
+  updateStudentNotification,
+  deleteStudentNotification
+} = require('../controllers/studentDataController');
 
 const router = express.Router();
 router.use(protect, allowRoles('administrator'));
 router.patch('/users/:userId/status', updateUserAccountStatus);
+router.patch('/students/:studentId/profile', updateStudentProfile);
+router.get('/students/:studentId/wallet', listStudentWallet);
+router.post('/students/:studentId/wallet/transactions', addStudentWalletTransaction);
+router.get('/students/:studentId/notifications', listStudentNotifications);
+router.post('/students/:studentId/notifications', addStudentNotification);
+router.patch('/students/:studentId/notifications/:notificationId', updateStudentNotification);
+router.delete('/students/:studentId/notifications/:notificationId', deleteStudentNotification);
 router.get('/courses', listCourses);
 router.post('/courses', createCourse);
 router.put('/courses/:id', updateCourse);

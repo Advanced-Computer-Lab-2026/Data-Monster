@@ -62,7 +62,7 @@ exports.getMyWallet = async (req, res) => {
     return res.status(403).json({ message: 'Wallet access is available to advising students only' });
   }
   try {
-    const transactions = await WalletTransaction.find({ user: req.user._id }).sort({ createdAt: -1 }).lean();
+    const transactions = await WalletTransaction.find({ user: req.user._id }).sort({ createdAt: -1, _id: -1 }).lean();
     res.status(200).json({
       balance: transactions[0]?.balanceAfter || 0,
       transactions: transactions.map((transaction) => ({
