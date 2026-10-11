@@ -9,7 +9,8 @@
   "test": "echo \"Error: no test specified\" && exit 1",
   "seed:curriculum": "node seedCurriculum.js",
   "seed:users": "node seed.js",
-  "seed:transcripts": "node seedTranscripts.js"
+  "seed:transcripts": "node seedTranscripts.js",
+  "seed:schedules": "node seedSchedules.js"
 },
 
   "keywords": [],

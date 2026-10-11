@@ -41,7 +41,7 @@ Example profile update (application/json):
 
 ```json
 {
-  "fullName": "Test Student",
+  "fullName": "Omar Hany Mahmoud",
   "major": "CS",
   "currentSemester": 5,
   "academicStanding": "Good Academic Standing"
@@ -149,7 +149,7 @@ Administrators can upload a CSV containing `code`, `name`, `creditHours`, `categ
 
 Coordinators can assign or reassign a normal student to a selected standard schedule group matching the student's major, current semester, and selected term. Assignment creates a processed schedule from the group's template, saves the student's study group, and updates teaching-group capacity counts. Students can view registered courses with each course's credit hours and a total; selecting a course shows its assigned lecture, tutorial, and lab groups with day, time, and room.
 
-**Backend API test using the seeded student:** For frontend and Postman testing, a mock CS semester 5 standard template is present for the existing `Winter 2027` term (`termId` `6ac122b7d74b0a6c480ccda1`), group `5th Semester - Group 1`. It uses six existing catalogue courses and 13 non-overlapping mock teaching slots. The seeded user and curriculum were not changed. The student is **Test Student**, student number `61-2001`, login `student@student.guc.edu.eg` / `password123`. The coordinator login is `nour.elmasry@guc.edu.eg` / `password123`.
+**Backend API test using the seeded student:** For frontend and Postman testing, a mock CS semester 5 standard template is present for the existing `Winter 2027` term (`termId` `6ac122b7d74b0a6c480ccda1`), group `5th Semester - Group 1`. It uses six existing catalogue courses and 13 non-overlapping mock teaching slots. The normal student is **Omar Hany Mahmoud**, student number `61-2001`, login `student@student.guc.edu.eg` / `password123`. The coordinator login is `nour.elmasry@guc.edu.eg` / `password123`.
 
 In Postman set `baseUrl` to `http://localhost:5001/api`, then log in using **POST** `{{baseUrl}}/auth/login` and save the returned `user.token` as `coordinatorToken` or `studentToken` as applicable. Use `termId` `6ac122b7d74b0a6c480ccda1` and `studentId` `61-2001`.
 
@@ -158,6 +158,8 @@ In Postman set `baseUrl` to `http://localhost:5001/api`, then log in using **POS
 3. **Role check:** Send **GET** `{{baseUrl}}/schedules/options` with the student token. Expect `403`, since schedule administration is coordinator-only.
 
 The mock published offerings were created from existing catalogue records only so the required template can be exercised. They are named with `MOCK-` rooms and use the seeded term; no user or curriculum records were created, deleted, or changed.
+
+Run `npm run seed:schedules` after `npm run seed:users` to add the alternate CS semester 5 Group 2 with the same course-code set. This makes the normal student's whole-schedule swap endpoint return a real destination instead of an empty `options` array. The script is idempotent and removes duplicate processed schedules for the seeded normal student while keeping the newest one.
 
 **API fields:** Coordinators assign using `PUT /api/schedules/students/:studentId/standard-template` with `{"termId":"<term-id>","studyGroup":"<template-group>"}`. Student schedule details are returned by `GET /api/students/:studentId/schedule` with per-entry course credit hours and teaching-slot details, plus `totalCreditHours`.
 
@@ -385,7 +387,7 @@ The `search` value is matched against student ID, full name, and GUC email.
 GET /students?studentType=advising
 GET /students?advisor=Khaled
 GET /students?major=DMET
-GET /students?currentSemester=6
+GET /students?currentSemester=5
 GET /students?academicStanding=Probation
 GET /students?workflowStatus=Draft
 GET /students?blockingStep=payment
@@ -479,7 +481,7 @@ Only active advisor accounts in the roster can be assigned, and only advising st
 3. Create `GET http://localhost:5001/api/students`.
 4. In the Authorization tab, select `Bearer Token` and paste the token.
 5. Send the request and confirm that the response contains `count` and `students`.
-6. Add query parameters such as `search=Mariam`, `major=DMET`, or `currentSemester=6`.
+6. Add query parameters such as `search=Mariam`, `major=DMET`, or `currentSemester=5`.
 7. Repeat the request with a student token and confirm that it returns `403 Forbidden`.
 
 ## Curriculum Data
