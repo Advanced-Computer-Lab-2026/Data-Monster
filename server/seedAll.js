@@ -1,0 +1,356 @@
+// Populate the implemented application with repeatable, coherent evaluation fixtures.
+// This only upserts records owned by this fixture set; it never clears collections.
+const mongoose = require('mongoose');
+const dotenv = require('dotenv');
+const User = require('./models/User');
+const Course = require('./models/Course');
+const CurriculumRequirement = require('./models/CurriculumRequirement');
+const AcademicTerm = require('./models/AcademicTerm');
+const CourseOffering = require('./models/CourseOffering');
+const StandardScheduleTemplate = require('./models/StandardScheduleTemplate');
+const StudentSchedule = require('./models/StudentSchedule');
+const SchedulingPreference = require('./models/SchedulingPreference');
+const Notification = require('./models/Notification');
+const WalletTransaction = require('./models/WalletTransaction');
+const AdvisorAssignment = require('./models/AdvisorAssignment');
+const AdvisorRosterEvent = require('./models/AdvisorRosterEvent');
+const users = require('./data/users');
+const { courses, requirements } = require('./data/curriculum');
+
+dotenv.config();
+
+const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const termSpecs = [
+  { name: 'Winter 2027', academicYear: '2026/2027', season: 'Winter', termStart: '2026-10-01', termEnd: '2027-02-28', teachingStart: '2026-10-15', teachingEnd: '2027-02-15', advisingDeadline: '2026-11-15', wholeScheduleSwapDeadline: '2027-02-01' },
+  { name: 'Spring 2027', academicYear: '2026/2027', season: 'Spring', termStart: '2027-02-01', termEnd: '2027-06-30', teachingStart: '2027-03-01', teachingEnd: '2027-06-15', advisingDeadline: '2027-02-15', wholeScheduleSwapDeadline: '2027-05-30' },
+  { name: 'Summer 2027', academicYear: '2026/2027', season: 'Summer', termStart: '2027-06-01', termEnd: '2027-08-31', teachingStart: '2027-07-01', teachingEnd: '2027-08-20', advisingDeadline: '2027-06-15', wholeScheduleSwapDeadline: '2027-08-10' },
+  { name: 'Winter 2026', academicYear: '2025/2026', season: 'Winter', termStart: '2026-01-01', termEnd: '2026-03-01', teachingStart: '2026-01-10', teachingEnd: '2026-02-20', advisingDeadline: '2026-01-15', wholeScheduleSwapDeadline: '2026-02-10' }
+];
+
+function timetablePositionMap(batches, typesByCode) {
+  const neighbours = new Map();
+  for (const { courseCodes } of batches) {
+    const codes = [...new Set(courseCodes)];
+    for (const code of codes) {
+      if (!neighbours.has(code)) neighbours.set(code, new Set());
+      for (const other of codes) if (other !== code) neighbours.get(code).add(other);
+    }
+  }
+  const positions = new Map();
+  const ordered = [...neighbours.keys()].sort((a, b) => neighbours.get(b).size - neighbours.get(a).size || a.localeCompare(b));
+  for (const code of ordered) {
+    const length = Math.max(1, typesByCode.get(code)?.length || 1);
+    const blocked = new Set();
+    for (const neighbour of neighbours.get(code)) {
+      const start = positions.get(neighbour);
+      if (start !== undefined) for (let i = 0; i < (typesByCode.get(neighbour)?.length || 1); i += 1) blocked.add(start + i);
+    }
+    let start = 0;
+    while (start + length <= 84 && Array.from({ length }, (_, i) => start + i).some((slot) => blocked.has(slot))) start += 1;
+    if (start + length > 84) throw new Error(`Unable to place non-overlapping fixture slots for ${code}`);
+    positions.set(code, start);
+  }
+  return positions;
+}
+
+function slotAt(index, groupNumber, code, type, maximumCapacity = 30) {
+  const normalized = groupNumber === '2' ? (Math.floor(index / 12) + 3) % 7 * 12 + index % 12 : index;
+  const day = DAYS[Math.floor(normalized / 12)];
+  const hour = 8 + normalized % 12;
+  const hhmm = (value) => `${String(value).padStart(2, '0')}:00`;
+  return { type, groupNumber, day, startTime: hhmm(hour), endTime: hhmm(hour + 1), room: `F-${code.replace(/[^A-Z0-9]/gi, '')}-${groupNumber}-${type}`, maximumCapacity, assignedStudentCount: 0 };
+}
+
+async function seedUsersAndCurriculum() {
+  await User.bulkWrite(users.map((user) => ({ updateOne: { filter: { email: user.email }, update: { $set: user }, upsert: true } })));
+  const preparedCourses = courses.map((item) => {
+    const placements = requirements.filter((requirement) => requirement.courseCode === item.code);
+    const majors = [...new Set(placements.map((requirement) => requirement.major).filter((major) => major !== 'ALL'))];
+    return { ...item, faculty: 'MET', major: majors.length ? majors.join(' / ') : (item.major || 'MET'), ...(placements.length ? { recommendedSemester: Math.min(...placements.map((requirement) => requirement.semester)) } : {}), offeringSeasons: item.offeringSeasons || [] };
+  });
+  await Course.bulkWrite(preparedCourses.map((item) => ({ updateOne: { filter: { code: item.code }, update: { $set: item }, upsert: true } })));
+  await CurriculumRequirement.bulkWrite(requirements.map((item) => ({ updateOne: { filter: { key: item.key }, update: { $set: item }, upsert: true } })));
+  await Course.bulkWrite([
+    { updateOne: { filter: { code: 'TEST 999' }, update: { $set: { code: 'TEST 999', name: 'Disposable Course CRUD Fixture', category: 'core', faculty: 'MET', major: 'CS', recommendedSemester: 10, offeringSeasons: ['Winter'], contactHours: { lecture: 2, tutorial: 0, lab: 0 }, creditHours: 1, prerequisiteCodes: [] } }, upsert: true } },
+    { updateOne: { filter: { code: 'TEST 998' }, update: { $set: { code: 'TEST 998', name: 'Spring-Only Offering Validation Fixture', category: 'core', faculty: 'MET', major: 'CS', recommendedSemester: 10, offeringSeasons: ['Spring'], contactHours: { lecture: 2, tutorial: 0, lab: 0 }, creditHours: 1, prerequisiteCodes: [] } }, upsert: true } }
+  ]);
+}
+
+async function seedTerms() {
+  const termsByName = new Map();
+  for (const spec of termSpecs) {
+    let term = await AcademicTerm.findOne({ name: spec.name });
+    if (!term) {
+      const id = spec.name === 'Winter 2027' ? new mongoose.Types.ObjectId('6ac122b7d74b0a6c480ccda1') : new mongoose.Types.ObjectId();
+      term = new AcademicTerm({ _id: id, ...spec });
+    } else Object.assign(term, spec);
+    await term.save();
+    termsByName.set(spec.name, term);
+  }
+  return termsByName;
+}
+
+async function seedOfferingsAndTemplates(termsByName) {
+  const winter = termsByName.get('Winter 2027');
+  const batches = [];
+  for (const major of ['CS', 'DMET']) for (let semester = 1; semester <= 10; semester += 1) {
+    const courseCodes = requirements.filter((item) => item.semester === semester && ['ALL', major].includes(item.major) && item.kind === 'course' && item.courseCode).map((item) => item.courseCode);
+    batches.push({ major, semester, courseCodes: [...new Set(courseCodes)] });
+  }
+  const courseDocs = await Course.find({ code: { $in: courses.map((course) => course.code) } }).lean();
+  const courseByCode = new Map(courseDocs.map((course) => [course.code, course]));
+  const typesByCode = new Map(courseDocs.map((course) => [course.code, Object.entries(course.contactHours || {}).filter(([, hours]) => hours > 0).map(([type]) => type)]));
+  const positions = timetablePositionMap(batches, typesByCode);
+  const eligibility = new Map();
+  for (const { major, semester, courseCodes } of batches) for (const code of courseCodes) {
+    if (!eligibility.has(code)) eligibility.set(code, { majors: new Set(), semesters: new Set() });
+    eligibility.get(code).majors.add(major);
+    eligibility.get(code).semesters.add(semester);
+  }
+
+  const offeringRows = [];
+  for (const term of termsByName.values()) for (const course of courseDocs) {
+    if (course.offeringSeasons?.length && !course.offeringSeasons.includes(term.season)) continue;
+    const types = typesByCode.get(course.code)?.length ? typesByCode.get(course.code) : ['lecture'];
+    const start = positions.get(course.code) || 0;
+    const eligible = eligibility.get(course.code);
+    const slots = ['1', '2'].flatMap((groupNumber) => types.map((type, i) => slotAt(start + i, groupNumber, course.code, type)));
+    offeringRows.push({ course, term, types, start, eligible, slots });
+  }
+  await CourseOffering.bulkWrite(offeringRows.map(({ course, term, eligible, slots }) => ({
+    updateOne: { filter: { course: course._id, term: term._id }, update: { $setOnInsert: {
+      course: course._id, term: term._id, instructors: [`Instructor ${course.code}`],
+      eligibleMajors: eligible ? [...eligible.majors] : ['CS', 'DMET'], eligibleSemesters: eligible ? [...eligible.semesters] : [],
+      published: term.name !== 'Winter 2026' && !(term.name === 'Summer 2027' && course.code === 'CSEN 515'), slots
+    } }, upsert: true }
+  })));
+  const offerings = await CourseOffering.find({ course: { $in: courseDocs.map((course) => course._id) }, term: { $in: [...termsByName.values()].map((term) => term._id) } });
+  const offeringByCourseTerm = new Map();
+  const offeringUpdates = [];
+  for (const offering of offerings) {
+    const course = courseDocs.find((item) => String(item._id) === String(offering.course));
+    const term = [...termsByName.values()].find((item) => String(item._id) === String(offering.term));
+    if (!course || !term) continue;
+    const { eligible, types, start } = offeringRows.find((row) => String(row.course._id) === String(course._id) && String(row.term._id) === String(term._id));
+    offering.published = term.name !== 'Winter 2026' && !(term.name === 'Summer 2027' && course.code === 'CSEN 515');
+    offering.instructors = [...new Set([...(offering.instructors || []), `Instructor ${course.code}`])];
+    if (eligible) {
+      offering.eligibleMajors = [...new Set([...(offering.eligibleMajors || []), ...eligible.majors])];
+      offering.eligibleSemesters = [...new Set([...(offering.eligibleSemesters || []), ...eligible.semesters])];
+    }
+    for (const groupNumber of ['1', '2']) for (const [i, type] of types.entries()) {
+      const expectedSlot = slotAt(start + i, groupNumber, course.code, type);
+      const existingSlot = offering.slots.find((slot) => slot.groupNumber === groupNumber && slot.type === type);
+      if (!existingSlot) offering.slots.push(expectedSlot);
+      else Object.assign(existingSlot, {
+        day: expectedSlot.day, startTime: expectedSlot.startTime, endTime: expectedSlot.endTime,
+        room: expectedSlot.room, maximumCapacity: Math.max(existingSlot.maximumCapacity || 0, 30)
+      });
+    }
+    offeringByCourseTerm.set(`${course._id}:${term._id}`, offering);
+    offeringUpdates.push({ updateOne: { filter: { _id: offering._id }, update: { $set: {
+      published: offering.published, instructors: offering.instructors, eligibleMajors: offering.eligibleMajors,
+      eligibleSemesters: offering.eligibleSemesters, slots: offering.slots
+    } } } });
+  }
+  if (offeringUpdates.length) await CourseOffering.bulkWrite(offeringUpdates);
+
+  const templates = new Map();
+  for (const { major, semester, courseCodes } of batches) {
+    // Semester 8 is represented by a bachelor-project requirement rather than
+    // catalogue courses in this branch, so there is no schedulable template to build.
+    if (!courseCodes.length) continue;
+    const typesForTemplate = courseCodes.map((code) => {
+      const course = courseByCode.get(code);
+      if (!course) throw new Error(`Curriculum course ${code} is missing`);
+      const types = typesByCode.get(code)?.length ? typesByCode.get(code) : ['lecture'];
+      return { code, course, types };
+    });
+    for (const groupNumber of ['1', '2']) {
+      const studyGroup = `${semester}${semester === 1 ? 'st' : semester === 2 ? 'nd' : semester === 3 ? 'rd' : 'th'} Semester - Group ${groupNumber}`;
+      const entries = [];
+      for (const { code, course, types } of typesForTemplate) {
+        const offering = offeringByCourseTerm.get(`${course._id}:${winter._id}`);
+        if (!offering) throw new Error(`No Winter offering exists for ${code}`);
+        for (const type of types) {
+          const slot = offering.slots.find((item) => item.type === type && item.groupNumber === groupNumber);
+          if (!slot) throw new Error(`Missing ${type} group ${groupNumber} for ${code}`);
+          entries.push({ course: course._id, offering: offering._id, slot: slot._id });
+        }
+      }
+      const template = await StandardScheduleTemplate.findOneAndUpdate(
+        { major, semester, studyGroup, term: winter._id }, { $set: { entries } },
+        { upsert: true, returnDocument: 'after', runValidators: true, setDefaultsOnInsert: true }
+      );
+      templates.set(`${major}:${semester}:${groupNumber}`, template);
+    }
+  }
+  return { courseByCode, templates, winter };
+}
+
+async function seedSchedules(templates, winter) {
+  const specifications = [
+    { studentId: '61-2001', major: 'CS', semester: 5, group: '1', type: 'standard', status: 'processed' },
+    { studentId: '61-2002', major: 'DMET', semester: 5, group: '2', type: 'standard', status: 'processed' },
+    { studentId: '61-2003', major: 'CS', semester: 5, group: '1', type: 'standard', status: 'processed' },
+    { studentId: '61-2101', major: 'CS', semester: 5, group: '1', type: 'advising', status: 'readyForStudentReview' },
+    { studentId: '61-2102', major: 'CS', semester: 5, group: '2', type: 'advising', status: 'draft' },
+    { studentId: '61-2107', major: 'DMET', semester: 7, group: '2', type: 'advising', status: 'processed' }
+  ];
+  for (const spec of specifications) {
+    const student = await User.findOne({ studentId: spec.studentId });
+    const template = templates.get(`${spec.major}:${spec.semester}:${spec.group}`);
+    if (!student || !template) throw new Error(`Unable to resolve schedule fixture for ${spec.studentId}`);
+    const entries = template.entries.map((entry) => ({ course: entry.course, offering: entry.offering, slot: entry.slot }));
+    await StudentSchedule.findOneAndUpdate(
+      { student: student._id, term: winter._id, scheduleType: spec.type, status: spec.status },
+      { $set: { entries, blockingIssues: [], reviewedBy: spec.status === 'draft' ? undefined : 'nour.elmasry@guc.edu.eg', reviewedAt: spec.status === 'draft' ? undefined : new Date('2026-10-01T09:00:00Z') } },
+      { upsert: true, returnDocument: 'after', runValidators: true }
+    );
+    if (spec.status === 'readyForStudentReview') await User.updateOne({ _id: student._id }, { $set: { workflowStatus: 'Ready for Student Review', scheduleStatus: 'Ready for Student Review', blockingStep: 'Student review pending' } });
+    if (spec.type === 'standard') await User.updateOne({ _id: student._id }, { $set: { workflowStatus: 'Schedule Assigned', scheduleStatus: 'Schedule Assigned', blockingStep: 'None' } });
+  }
+  const reservations = await StudentSchedule.find({ term: winter._id }).select('student entries').lean();
+  const counts = new Map();
+  for (const schedule of reservations) for (const entry of schedule.entries) {
+    const key = `${entry.offering}:${entry.slot}`;
+    if (!counts.has(key)) counts.set(key, new Set());
+    counts.get(key).add(String(schedule.student));
+  }
+  const managedCourseIds = await Course.distinct('_id', { code: { $in: courses.map((course) => course.code) } });
+  for (const offering of await CourseOffering.find({ term: winter._id, course: { $in: managedCourseIds } })) {
+    for (const slot of offering.slots) slot.assignedStudentCount = counts.get(`${offering._id}:${slot._id}`)?.size || 0;
+    await offering.save();
+  }
+}
+
+async function seedProfilesAndAudit(termsByName, winter) {
+  const completed = [
+    { courseCode: 'CSEN 102', grade: '3.7', semesterTaken: 1, academicYear: '2023/2024', season: 'Winter', attempt: 'regular', status: 'completed' },
+    { courseCode: 'MATH 103', grade: '2.0', semesterTaken: 1, academicYear: '2023/2024', season: 'Winter', attempt: 'regular', status: 'completed' },
+    { courseCode: 'MATH 103', grade: '2.7', semesterTaken: 1, academicYear: '2023/2024', season: 'Winter', attempt: 'firstMakeup', status: 'completed' },
+    { courseCode: 'CSEN 202', grade: '3.3', semesterTaken: 2, academicYear: '2023/2024', season: 'Spring', attempt: 'regular', status: 'completed' }
+  ];
+  const current = { courseCode: 'CSEN 301', grade: '', semesterTaken: 3, academicYear: '2026/2027', season: 'Winter', attempt: 'regular', status: 'current' };
+  await User.updateOne({ studentId: '61-2101' }, { $set: { transcript: [...completed, current] } });
+  await User.updateOne({ studentId: '61-2103' }, { $set: { transcript: [
+    { courseCode: 'CSEN 102', grade: '2.7', semesterTaken: 1, academicYear: '2023/2024', season: 'Winter', status: 'completed' },
+    { courseCode: 'CSEN 202', grade: '3.0', semesterTaken: 2, academicYear: '2024/2025', season: 'Spring', status: 'completed' }
+  ] } });
+
+  const mariam = await User.findOne({ studentId: '61-2101' });
+  const noticeFixtures = [
+    ['6ac122b7d74b0a6c480ccda5', mariam._id, 'Schedule ready for review', 'Your advising schedule is ready to review.', false],
+    ['6ac122b7d74b0a6c480ccda6', mariam._id, 'Welcome', 'Your advising profile is ready.', true]
+  ];
+  for (const [id, user, title, message, isRead] of noticeFixtures) await Notification.findOneAndUpdate(
+    { _id: new mongoose.Types.ObjectId(id) }, { $setOnInsert: { user, title, message, isRead, createdAt: new Date('2026-10-01T08:00:00Z') } }, { upsert: true }
+  );
+
+  const walletFixtures = [
+    ['6ac122b7d74b0a6c480ccda7', 'refund', 500, 'payment', 'fixture-refund-001', 'Seed wallet credit', 500, '2026-09-01T08:00:00Z'],
+    ['6ac122b7d74b0a6c480ccda8', 'payment', 125, 'request', 'fixture-request-001', 'Seed request payment', 375, '2026-09-02T08:00:00Z']
+  ];
+  for (const [id, type, amount, relatedType, relatedId, description, balanceAfter, createdAt] of walletFixtures) await WalletTransaction.findOneAndUpdate(
+    { _id: new mongoose.Types.ObjectId(id) }, { $setOnInsert: { user: mariam._id, type, amount, relatedType, relatedId, description, balanceAfter, createdAt: new Date(createdAt) } }, { upsert: true }
+  );
+
+  const preferenceItems = [
+    { kind: 'preferredDay', day: 'Monday', priority: 1 },
+    { kind: 'avoidedDay', day: 'Friday', priority: 2 },
+    { kind: 'dayOff', day: 'Sunday', priority: 3 },
+    { kind: 'preferredTime', startTime: '09:00', endTime: '13:00', priority: 4 },
+    { kind: 'avoidedTime', day: 'Tuesday', startTime: '15:00', endTime: '18:00', priority: 5 },
+    { kind: 'preferredGroup', group: 'Group 1', priority: 6 }
+  ];
+  await SchedulingPreference.findOneAndUpdate(
+    { student: mariam._id, term: winter._id }, { $set: { items: preferenceItems, note: 'Prefer morning classes; keep one day free where possible.' } }, { upsert: true, returnDocument: 'after', runValidators: true }
+  );
+  const closedTerm = termsByName.get('Winter 2026');
+  await SchedulingPreference.findOneAndUpdate(
+    { student: mariam._id, term: closedTerm._id }, { $set: { items: [{ kind: 'preferredGroup', group: 'Group 2', priority: 1 }], note: 'Historical preferences for deadline-closed term.' } }, { upsert: true, returnDocument: 'after', runValidators: true }
+  );
+
+  const assignmentSpecs = [
+    ['6ac122b7d74b0a6c480ccda9', '61-2101', 'assigned', 'advisor@guc.edu.eg', null, 'Initial fixture assignment'],
+    ['6ac122b7d74b0a6c480ccdb0', '61-2101', 'reassigned', 'dr.khaled.amin@guc.edu.eg', 'advisor@guc.edu.eg', 'Reassigned for history testing']
+  ];
+  for (const [id, studentId, action, advisorEmail, previousAdvisorEmail, reason] of assignmentSpecs) {
+    const student = await User.findOne({ studentId });
+    const advisor = await User.findOne({ email: advisorEmail });
+    const previous = previousAdvisorEmail ? await User.findOne({ email: previousAdvisorEmail }) : null;
+    const date = id.endsWith('9') ? '2026-08-01T08:00:00Z' : '2026-09-01T08:00:00Z';
+    await AdvisorAssignment.findOneAndUpdate({ _id: new mongoose.Types.ObjectId(id) }, { $setOnInsert: {
+      student: student._id, studentId, action, advisorEmail, advisorName: advisor.fullName,
+      ...(previous ? { previousAdvisorEmail, previousAdvisorName: previous.fullName } : {}),
+      reason, performedByEmail: 'nour.elmasry@guc.edu.eg', performedByName: 'Nour El Masry', createdAt: new Date(date)
+    } }, { upsert: true });
+  }
+  const removedAdvisor = await User.findOne({ email: 'dr.hany.naguib@guc.edu.eg' });
+  if (removedAdvisor) {
+    await AdvisorRosterEvent.findOneAndUpdate({ _id: new mongoose.Types.ObjectId('6ac122b7d74b0a6c480ccdb1') }, { $setOnInsert: {
+      advisor: removedAdvisor._id, advisorEmail: removedAdvisor.email, advisorName: removedAdvisor.fullName,
+      action: 'added', emailStatus: 'logged', performedByEmail: 'nour.elmasry@guc.edu.eg', performedByName: 'Nour El Masry', createdAt: new Date('2026-07-01T08:00:00Z')
+    } }, { upsert: true });
+    await AdvisorRosterEvent.findOneAndUpdate({ _id: new mongoose.Types.ObjectId('6ac122b7d74b0a6c480ccdb2') }, { $setOnInsert: {
+      advisor: removedAdvisor._id, advisorEmail: removedAdvisor.email, advisorName: removedAdvisor.fullName,
+      action: 'removed', unassignedStudentCount: 1, emailStatus: 'logged', performedByEmail: 'nour.elmasry@guc.edu.eg', performedByName: 'Nour El Masry', createdAt: new Date('2026-07-15T08:00:00Z')
+    } }, { upsert: true });
+  }
+}
+
+async function verifyFixtures(terms) {
+  const fixtureUsers = await User.find({ email: { $in: users.map((user) => user.email) } }).lean();
+  if (fixtureUsers.length !== users.length) throw new Error(`Expected ${users.length} seeded user accounts; found ${fixtureUsers.length}`);
+  const students = fixtureUsers.filter((user) => user.studentId);
+  const suffix = { 1: '1st', 2: '2nd', 3: '3rd', 4: '4th', 5: '5th', 6: '6th', 7: '7th', 8: '8th', 9: '9th', 10: '10th' };
+  const inconsistentGroups = students.filter((student) => !student.studyGroup?.startsWith(`${suffix[student.currentSemester]} Semester - Group `));
+  if (inconsistentGroups.length) throw new Error(`Student semester/group labels are inconsistent: ${inconsistentGroups.map((student) => student.studentId).join(', ')}`);
+  const electiveCodes = courses.filter((course) => course.category === 'elective').map((course) => course.code);
+  const electiveCount = await Course.countDocuments({ code: { $in: electiveCodes }, category: 'elective' });
+  if (electiveCount < 10) throw new Error(`Expected 10 elective catalogue records; found ${electiveCount}`);
+  const winter = terms.get('Winter 2027');
+  const templates = await StandardScheduleTemplate.find({ term: winter._id }).populate('entries.offering', 'slots').lean();
+  if (templates.length < 36) throw new Error(`Expected two complete groups for 18 schedulable major/semester combinations; found ${templates.length} templates`);
+  for (const template of templates) {
+    const occupied = [];
+    for (const entry of template.entries) {
+      const slot = entry.offering?.slots?.find((item) => String(item._id) === String(entry.slot));
+      if (!slot) throw new Error(`A template for ${template.major} semester ${template.semester} references a missing group`);
+      if (occupied.some((other) => other.day === slot.day && other.startTime < slot.endTime && slot.startTime < other.endTime)) throw new Error(`A template for ${template.major} semester ${template.semester} contains an overlapping class`);
+      occupied.push(slot);
+    }
+  }
+  const mariam = fixtureUsers.find((user) => user.studentId === '61-2101');
+  const [preferenceCount, noticeCount, walletRows, assignmentCount, rosterCount] = await Promise.all([
+    SchedulingPreference.countDocuments({ student: mariam._id }),
+    Notification.countDocuments({ user: mariam._id }),
+    WalletTransaction.find({ user: mariam._id, relatedId: { $in: ['fixture-refund-001', 'fixture-request-001'] } }).sort({ createdAt: -1, _id: -1 }).lean(),
+    AdvisorAssignment.countDocuments({ _id: { $in: ['6ac122b7d74b0a6c480ccda9', '6ac122b7d74b0a6c480ccdb0'].map((id) => new mongoose.Types.ObjectId(id)) } }),
+    AdvisorRosterEvent.countDocuments({ _id: { $in: ['6ac122b7d74b0a6c480ccdb1', '6ac122b7d74b0a6c480ccdb2'].map((id) => new mongoose.Types.ObjectId(id)) } })
+  ]);
+  if (preferenceCount < 2 || noticeCount < 2 || walletRows.length < 2 || walletRows[0].balanceAfter !== 375 || assignmentCount < 2 || rosterCount < 2) {
+    throw new Error('One or more student self-service or advisor audit fixtures are missing or inconsistent');
+  }
+  return { users: fixtureUsers.length, advisingStudents: students.filter((user) => user.role === 'advisingStudent').length, normalStudents: students.filter((user) => user.role === 'normalStudent').length, electives: electiveCount, templates: templates.length, terms: terms.size };
+}
+
+async function main() {
+  if (!process.env.MONGO_URI) throw new Error('MONGO_URI is missing from server/.env');
+  await mongoose.connect(process.env.MONGO_URI);
+  await seedUsersAndCurriculum();
+  const terms = await seedTerms();
+  const { templates, winter } = await seedOfferingsAndTemplates(terms);
+  await seedSchedules(templates, winter);
+  await seedProfilesAndAudit(terms, winter);
+  const verified = await verifyFixtures(terms);
+  const counts = await Promise.all([User.countDocuments(), Course.countDocuments(), CurriculumRequirement.countDocuments(), AcademicTerm.countDocuments(), CourseOffering.countDocuments(), StandardScheduleTemplate.countDocuments(), StudentSchedule.countDocuments()]);
+  console.log(`Full test fixtures upserted and verified: ${JSON.stringify(verified)}. Database totals: users=${counts[0]}, courses=${counts[1]}, requirements=${counts[2]}, terms=${counts[3]}, offerings=${counts[4]}, templates=${counts[5]}, schedules=${counts[6]}.`);
+}
+
+main().catch((error) => {
+  console.error('Full fixture seeding failed:', error.message);
+  process.exitCode = 1;
+}).finally(async () => {
+  await mongoose.disconnect();
+});

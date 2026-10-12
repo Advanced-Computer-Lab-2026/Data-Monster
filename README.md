@@ -264,7 +264,17 @@ Seed the MET/DMET curriculum:
 npm run seed:curriculum
 ```
 
-The curriculum seed creates or updates 65 catalogue courses and 68 curriculum requirements. It uses upserts and does not delete users or schedules.
+The curriculum seed creates or updates 75 catalogue courses (including 10 electives) and 68 curriculum requirements. It uses upserts and does not delete users or schedules.
+
+For a complete local/evaluation dataset, run the idempotent full fixture seeder from `server`:
+
+```powershell
+npm run seed:all
+```
+
+This upserts the role accounts and MET/DMET curriculum, adds 10 real elective catalogue entries plus two disposable course-validation fixtures, creates open Winter/Spring/Summer 2027 terms and a closed Winter 2026 term, and prepares published/draft offerings and two-group standard templates for both majors wherever the loaded curriculum has course requirements. Semester 8 has a bachelor-project requirement but no schedulable catalogue course in this branch. The seeder also adds processed normal-student schedules, ready/draft/processed advising schedules, transcript history, all six preference types, read and unread notifications, refund/payment wallet history, and advisor assignment/roster audit examples. It never clears collections; the named demo records are refreshed, and unrelated records are retained.
+
+All fixture logins use `password123`. Seed data covers the relevant database-backed flows in this branch. The requirements workbook also describes swap-request creation/completion, slot-change requests, extra-hours/payment gateway flows, graduation plans, calendar OAuth, and schedule activity history; those features do not have implemented routes or data models in this branch, so this seeder cannot create operational fixtures for them.
 
 Start the backend:
 
@@ -294,7 +304,7 @@ All fictional test accounts use `password123`.
 | Administrator | `admin@guc.edu.eg` | Active |
 | Normal student | `inactive@student.guc.edu.eg` | Inactive |
 
-The seed contains 10 advising students, 4 normal students, 5 advisors, 1 coordinator, and 1 administrator.
+The full fixture seed contains 20 advising students, 9 normal students, 7 advisors, 3 coordinators, and 3 administrators. It includes inactive accounts and an advisor outside the advising roster for access and roster tests.
 
 ## Authentication API
 

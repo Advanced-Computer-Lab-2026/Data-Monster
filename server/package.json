@@ -10,7 +10,8 @@
   "seed:curriculum": "node seedCurriculum.js",
   "seed:users": "node seed.js",
   "seed:transcripts": "node seedTranscripts.js",
-  "seed:schedules": "node seedSchedules.js"
+    "seed:schedules": "node seedSchedules.js",
+    "seed:all": "node seedAll.js"
 },
 
   "keywords": [],

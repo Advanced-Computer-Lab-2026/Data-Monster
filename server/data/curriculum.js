@@ -8,6 +8,13 @@ const course = (code, name, lecture, tutorial, lab, prerequisiteCodes = [], cate
   ...(sourceNote ? { sourceNote } : {})
 });
 
+const electiveCourse = (code, name, major, lecture, tutorial, lab, prerequisiteCodes = []) => ({
+  ...course(code, name, lecture, tutorial, lab, prerequisiteCodes, 'elective'),
+  major,
+  recommendedSemester: 5,
+  offeringSeasons: ['Winter', 'Spring', 'Summer']
+});
+
 const courses = [
   course('CSEN 102', 'Introduction to Computer Science', 2, 2, 2),
   course('MATH 103', 'Maths', 4, 4, 0),
@@ -73,7 +80,18 @@ const courses = [
   course('DE 101', 'German 1', 4, 0, 0, [], 'huma', 'The source does not assign an exact semester.'),
   course('DE 202', 'German 2', 4, 0, 0, [], 'huma', 'The source does not assign an exact semester.'),
   course('DE 303', 'German 3', 4, 0, 0, [], 'huma', 'The source does not assign an exact semester.'),
-  course('DE 404', 'German 4', 4, 0, 0, [], 'huma', 'The source does not assign an exact semester.')
+  course('DE 404', 'German 4', 4, 0, 0, [], 'huma', 'The source does not assign an exact semester.'),
+  // Evaluation fixtures require real catalogue courses for elective requirements.
+  electiveCourse('CSEN 511', 'Applied Machine Learning', 'CS', 2, 2, 0, ['CSEN 301']),
+  electiveCourse('CSEN 512', 'Cloud Computing', 'CS', 2, 2, 0, ['CSEN 501']),
+  electiveCourse('CSEN 513', 'Mobile Application Development', 'CS', 2, 0, 2, ['CSEN 202']),
+  electiveCourse('CSEN 514', 'Cybersecurity Fundamentals', 'CS', 2, 2, 0, ['CSEN 301']),
+  electiveCourse('CSEN 515', 'Data Science', 'CS', 2, 2, 0, ['MATH 301']),
+  electiveCourse('DMET 511', 'Digital Photography', 'DMET', 2, 0, 2, ['DMET 501']),
+  electiveCourse('DMET 512', 'Game Design and Development', 'DMET', 2, 0, 2, ['CSEN 202']),
+  electiveCourse('DMET 513', 'Virtual and Augmented Reality', 'DMET', 2, 2, 0, ['DMET 502']),
+  electiveCourse('DMET 514', 'Digital Marketing', 'DMET', 2, 2, 0),
+  electiveCourse('DMET 515', 'Interactive Media Design', 'DMET', 2, 0, 2, ['DMET 501'])
 ];
 
 const courseRequirement = (major, semester, courseCode, sourceNote) => ({

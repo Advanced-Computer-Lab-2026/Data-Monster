@@ -11,9 +11,9 @@ const blockingStepByWorkflowStatus = {
   'Swap Request Open': 'Awaiting an eligible swap completion'
 };
 
-const staff = (fullName, email, role) => ({ fullName, email, password, role, isActive: true });
+const staff = (fullName, email, role, extra = {}) => ({ fullName, email, password, role, isActive: true, ...extra });
 
-const student = (fullName, email, studentId, studentType, major, currentSemester, studyGroup, gpa, academicStanding, workflowStatus, assignedAdvisorEmail, isActive = true) => ({
+const student = (fullName, email, studentId, studentType, major, currentSemester, studyGroup, gpa, academicStanding, workflowStatus, assignedAdvisorEmail, isActive = true, extra = {}) => ({
   fullName,
   email,
   password,
@@ -32,7 +32,8 @@ const student = (fullName, email, studentId, studentType, major, currentSemester
   ...(studentType === 'advising' ? { advisingReason: workflowStatus === 'Change Request Pending' ? 'Schedule change request' : 'Semester advising' } : {}),
   ...(workflowStatus === 'Change Request Pending' ? { pendingRequestType: 'Schedule change' } : workflowStatus === 'Pending Approval' ? { pendingRequestType: 'Course approval' } : {}),
   ...(blockingStepByWorkflowStatus[workflowStatus] ? { blockingStep: blockingStepByWorkflowStatus[workflowStatus] } : {}),
-  ...(assignedAdvisorEmail ? { assignedAdvisorEmail } : {})
+  ...(assignedAdvisorEmail ? { assignedAdvisorEmail } : {}),
+  ...extra
 });
 
 module.exports = [
@@ -41,8 +42,14 @@ module.exports = [
   staff('Dr. Rana Youssef', 'dr.rana.youssef@guc.edu.eg', 'advisor'),
   staff('Dr. Ahmed Fathy', 'dr.ahmed.fathy@guc.edu.eg', 'advisor'),
   staff('Dr. Dina Saber', 'dr.dina.saber@guc.edu.eg', 'advisor'),
+  staff('Dr. Hany Naguib', 'dr.hany.naguib@guc.edu.eg', 'advisor', { inAdvisingSystem: false }),
+  staff('Dr. Mona Lotfy', 'dr.mona.lotfy@guc.edu.eg', 'advisor', { isActive: false }),
   staff('Nour El Masry', 'nour.elmasry@guc.edu.eg', 'coordinator'),
+  staff('Yara Mahmoud', 'yara.mahmoud@guc.edu.eg', 'coordinator'),
+  staff('Inactive Coordinator', 'inactive.coordinator@guc.edu.eg', 'coordinator', { isActive: false }),
   staff('Omar Farouk', 'admin@guc.edu.eg', 'administrator'),
+  staff('Maha Hassan', 'maha.hassan.admin@guc.edu.eg', 'administrator'),
+  staff('Inactive Administrator', 'inactive.admin@guc.edu.eg', 'administrator', { isActive: false }),
 
   student('Mariam Adel Hassan', 'mariam.adel@student.guc.edu.eg', '61-2101', 'advising', 'CS', 5, '5th Semester - Group 1', 2.74, 'Good Academic Standing', 'Not Started', 'advisor@guc.edu.eg'),
   student('Youssef Tarek Nabil', 'youssef.tarek@student.guc.edu.eg', '61-2102', 'advising', 'CS', 5, '5th Semester - Group 2', 1.88, 'Probation', 'Draft', 'dr.khaled.amin@guc.edu.eg'),
@@ -58,5 +65,22 @@ module.exports = [
   student('Omar Hany Mahmoud', 'student@student.guc.edu.eg', '61-2001', 'normal', 'CS', 5, '5th Semester - Group 1', 3.1, 'Good Academic Standing', 'Schedule Assigned'),
   student('Heba Fathy Saleh', 'heba.fathy@student.guc.edu.eg', '61-2002', 'normal', 'DMET', 5, '5th Semester - Group 2', 2.82, 'Good Academic Standing', 'Schedule Assigned'),
   student('Mazen Adel Mostafa', 'mazen.adel@student.guc.edu.eg', '61-2003', 'normal', 'CS', 5, '5th Semester - Group 1', 2.67, 'Good Academic Standing', 'Swap Request Open'),
-  student('Nour Ahmed Samir', 'inactive@student.guc.edu.eg', '61-2004', 'normal', 'DMET', 5, '5th Semester - Group 2', 2.51, 'Good Academic Standing', 'Schedule Assigned', undefined, false)
+  student('Nour Ahmed Samir', 'inactive@student.guc.edu.eg', '61-2004', 'normal', 'DMET', 5, '5th Semester - Group 2', 2.51, 'Good Academic Standing', 'Schedule Assigned', undefined, false),
+
+  // Lifecycle and search/filter fixtures across every semester and both even/odd terms.
+  student('Farah Tamer Nabil', 'farah.tamer@student.guc.edu.eg', '61-2301', 'advising', 'CS', 2, '2nd Semester - Group 1', 3.42, 'Good Academic Standing', 'Not Started', 'advisor@guc.edu.eg'),
+  student('Seif Ashraf Adel', 'seif.ashraf@student.guc.edu.eg', '61-2302', 'advising', 'DMET', 4, '4th Semester - Group 2', 1.72, 'Probation', 'Draft', 'dr.khaled.amin@guc.edu.eg'),
+  student('Salma Hossam Eid', 'salma.hossam@student.guc.edu.eg', '61-2303', 'advising', 'DMET', 1, '1st Semester - Group 1', 3.56, 'Good Academic Standing', 'Not Started', 'dr.dina.saber@guc.edu.eg'),
+  student('Fady Maher Zaki', 'fady.maher@student.guc.edu.eg', '61-2304', 'normal', 'CS', 3, '3rd Semester - Group 2', 2.35, 'Probation', 'Schedule Assigned'),
+  student('Malak Wael Hany', 'malak.wael@student.guc.edu.eg', '61-2305', 'advising', 'CS', 6, '6th Semester - Group 1', 2.88, 'Good Academic Standing', 'Ready for Student Review', 'dr.rana.youssef@guc.edu.eg'),
+  student('Ola Karim Samy', 'ola.karim@student.guc.edu.eg', '61-2306', 'advising', 'DMET', 8, '8th Semester - Group 1', 2.21, 'Probation', 'Pending Approval', 'dr.ahmed.fathy@guc.edu.eg'),
+  student('Amr Fady Hassan', 'amr.fady@student.guc.edu.eg', '61-2307', 'advising', 'CS', 10, '10th Semester - Group 2', 3.67, 'Good Academic Standing', 'Awaiting Payment Choice', 'dr.dina.saber@guc.edu.eg'),
+  student('Lina Sameh Omar', 'lina.sameh@student.guc.edu.eg', '61-2308', 'advising', 'DMET', 2, '2nd Semester - Group 2', 2.64, 'Good Academic Standing', 'Ready to Process', 'advisor@guc.edu.eg'),
+  student('Rana Tarek Adel', 'rana.tarek@student.guc.edu.eg', '61-2309', 'advising', 'DMET', 6, '6th Semester - Group 2', 1.96, 'Probation', 'Change Request Pending', 'dr.rana.youssef@guc.edu.eg'),
+  student('Nadine Wael Fathy', 'nadine.wael@student.guc.edu.eg', '61-2310', 'advising', 'CS', 10, '10th Semester - Group 1', 3.21, 'Good Academic Standing', 'Deferred to Next Installment', 'dr.ahmed.fathy@guc.edu.eg', false),
+  student('Kareem Hossam Nabil', 'kareem.hossam@student.guc.edu.eg', '61-2311', 'normal', 'CS', 4, '4th Semester - Group 1', 3.18, 'Good Academic Standing', 'Swap Completed'),
+  student('Dina Sherif Maher', 'dina.sherif@student.guc.edu.eg', '61-2312', 'normal', 'DMET', 6, '6th Semester - Group 2', 2.43, 'Probation', 'Swap Withdrawn'),
+  student('Tamer Wael Samir', 'tamer.wael@student.guc.edu.eg', '61-2313', 'normal', 'CS', 8, '8th Semester - Group 1', 2.96, 'Good Academic Standing', 'Swap Expired'),
+  student('Hana Rami Youssef', 'hana.rami@student.guc.edu.eg', '61-2314', 'normal', 'DMET', 10, '10th Semester - Group 2', 3.81, 'Good Academic Standing', 'Schedule Assigned'),
+  student('Youssef Amin Farid', 'youssef.amin@student.guc.edu.eg', '61-2315', 'advising', 'CS', 8, '8th Semester - Group 2', 2.77, 'Good Academic Standing', 'Reopened', undefined, true, { pendingRequestType: 'Schedule' })
 ];
