@@ -64,7 +64,7 @@ module.exports = [
 
   student('Omar Hany Mahmoud', 'student@student.guc.edu.eg', '61-2001', 'normal', 'CS', 5, '5th Semester - Group 1', 3.1, 'Good Academic Standing', 'Schedule Assigned'),
   student('Heba Fathy Saleh', 'heba.fathy@student.guc.edu.eg', '61-2002', 'normal', 'DMET', 5, '5th Semester - Group 2', 2.82, 'Good Academic Standing', 'Schedule Assigned'),
-  student('Mazen Adel Mostafa', 'mazen.adel@student.guc.edu.eg', '61-2003', 'normal', 'CS', 5, '5th Semester - Group 1', 2.67, 'Good Academic Standing', 'Swap Request Open'),
+  student('Mazen Adel Mostafa', 'mazen.adel@student.guc.edu.eg', '61-2003', 'normal', 'CS', 5, '5th Semester - Group 2', 2.67, 'Good Academic Standing', 'Swap Request Open'),
   student('Nour Ahmed Samir', 'inactive@student.guc.edu.eg', '61-2004', 'normal', 'DMET', 5, '5th Semester - Group 2', 2.51, 'Good Academic Standing', 'Schedule Assigned', undefined, false),
 
   // Lifecycle and search/filter fixtures across every semester and both even/odd terms.

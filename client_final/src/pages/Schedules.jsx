@@ -59,6 +59,9 @@ export default function Schedules({ user }) {
   const [assignStudyGroup, setAssignStudyGroup] = useState('');
   const [schedule, setSchedule] = useState(null);
   const [swapOptions, setSwapOptions] = useState(null);
+  const [swapRequests, setSwapRequests] = useState([]);
+  const [openSwapRequests, setOpenSwapRequests] = useState([]);
+  const [selectedSwapGroups, setSelectedSwapGroups] = useState([]);
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -145,10 +148,53 @@ export default function Schedules({ user }) {
       const { data } = await studentsApi.get(`/${encodeURIComponent(studentId)}/schedule`);
       setSchedule(data.schedule); setMessage(`${data.student.fullName} · ${data.schedule.term?.name || ''} · ${data.schedule.status}`);
       if (isNormalStudent) {
-        try { const { data: swapData } = await studentsApi.get(`/${encodeURIComponent(studentId)}/schedule/swap-options`, { params: { termId: data.schedule.term?._id } }); setSwapOptions(swapData); }
-        catch { setSwapOptions(null); }
+        try {
+          const path = `/${encodeURIComponent(studentId)}/schedule`;
+          const [optionsResult, historyResult, openResult] = await Promise.all([
+            studentsApi.get(`${path}/swap-options`, { params: { termId: data.schedule.term?._id } }),
+            studentsApi.get(`${path}/swap-requests`),
+            studentsApi.get(`${path}/swap-requests/open`, { params: { termId: data.schedule.term?._id } })
+          ]);
+          setSwapOptions(optionsResult.data);
+          setSwapRequests(historyResult.data.requests || []);
+          setOpenSwapRequests(openResult.data.requests || []);
+          setSelectedSwapGroups([]);
+        } catch { setSwapOptions(null); setSwapRequests([]); setOpenSwapRequests([]); }
       }
     } catch (error) { setMessage(error.response?.data?.message || 'Unable to load this schedule.'); }
+  };
+
+  const refreshSwapRequests = async () => {
+    if (!isNormalStudent || !studentId) return;
+    const path = `/${encodeURIComponent(studentId)}/schedule`;
+    const [historyResult, openResult] = await Promise.all([
+      studentsApi.get(`${path}/swap-requests`),
+      studentsApi.get(`${path}/swap-requests/open`, { params: { termId: schedule?.term?._id } })
+    ]);
+    setSwapRequests(historyResult.data.requests || []);
+    setOpenSwapRequests(openResult.data.requests || []);
+  };
+
+  const submitSwapRequest = async () => {
+    if (!selectedSwapGroups.length || !schedule?.term?._id) return;
+    setBusy(true); setMessage('');
+    try {
+      await studentsApi.post(`/${encodeURIComponent(studentId)}/schedule/swap-requests`, { termId: schedule.term._id, desiredGroups: selectedSwapGroups });
+      setMessage('Whole-schedule swap request submitted.');
+      setSelectedSwapGroups([]);
+      await refreshSwapRequests();
+    } catch (error) { setMessage(error.response?.data?.message || 'Unable to submit the swap request.'); }
+    finally { setBusy(false); }
+  };
+
+  const completeSwapRequest = async (requestId) => {
+    setBusy(true); setMessage('');
+    try {
+      await studentsApi.post(`/${encodeURIComponent(studentId)}/schedule/swap-requests/${requestId}/complete`);
+      setMessage('Whole-schedule swap completed.');
+      await viewSchedule();
+    } catch (error) { setMessage(error.response?.data?.message || 'Unable to complete the swap request.'); }
+    finally { setBusy(false); }
   };
 
   const downloadSchedule = async () => {
@@ -201,7 +247,30 @@ export default function Schedules({ user }) {
       <WeeklyCalendar schedule={schedule} />
       <RegisteredCourseDetails schedule={schedule} />
       {schedule && isStudent && <div className="schedule-actions"><button type="button" className="admin-secondary" onClick={downloadSchedule}>Download processed schedule</button><button type="button" className="admin-secondary" onClick={() => window.print()}>Print schedule</button></div>}
-      {schedule && isNormalStudent && swapOptions && <div className="admin-card swap-options"><h3>Eligible whole-schedule swap groups</h3><p>Only groups with the exact same subject set are shown.</p>{swapOptions.options.length ? swapOptions.options.map((option) => <article key={option.templateId}><strong>{option.destinationGroupNumber}</strong><span>{option.entries.map((entry) => `${entry.courseCode} ${entry.slot.type} ${entry.slot.groupNumber} · ${entry.slot.day} ${entry.slot.startTime}–${entry.slot.endTime}`).join(' | ')}</span></article>) : <p>No eligible destination group is available for this term.</p>}</div>}
+      {schedule && isNormalStudent && swapOptions && <div className="admin-card swap-options">
+        <h3>Whole-schedule swap</h3>
+        <p>Select one or more eligible destination groups, then submit one active request.</p>
+        {swapOptions.options.length ? <>
+          {swapOptions.options.map((option) => <label className="admin-field" key={option.templateId}>
+            <span><input type="checkbox" checked={selectedSwapGroups.includes(option.destinationGroupNumber)} onChange={(event) => setSelectedSwapGroups((current) => event.target.checked ? [...current, option.destinationGroupNumber] : current.filter((group) => group !== option.destinationGroupNumber))} /> {option.destinationGroupNumber}</span>
+            <small>{option.entries.map((entry) => `${entry.courseCode} ${entry.slot.type} ${entry.slot.groupNumber} · ${entry.slot.day} ${entry.slot.startTime}–${entry.slot.endTime} · ${entry.slot.room}`).join(' | ')}</small>
+          </label>)}
+          <button type="button" className="admin-primary" disabled={busy || !selectedSwapGroups.length} onClick={submitSwapRequest}>Submit swap request</button>
+        </> : <p>No eligible destination group is available for this term.</p>}
+      </div>}
+      {schedule && isNormalStudent && <div className="admin-card swap-options">
+        <h3>Eligible open swap requests</h3>
+        {openSwapRequests.length ? openSwapRequests.map((request) => <article key={request.id}>
+          <strong>Current group: {request.currentGroup}</strong>
+          <span>Desired groups: {request.desiredGroups.join(', ')}</span>
+          <small>{request.currentSchedule.map((entry) => `${entry.courseCode} ${entry.slot.type} ${entry.slot.groupNumber} · ${entry.slot.day} ${entry.slot.startTime}–${entry.slot.endTime} · ${entry.slot.room}`).join(' | ')}</small>
+          <button type="button" className="admin-primary" disabled={busy} onClick={() => completeSwapRequest(request.id)}>Complete this swap</button>
+        </article>) : <p>No open swap request matches your current group and exact course set.</p>}
+      </div>}
+      {schedule && isNormalStudent && <div className="admin-card swap-options">
+        <h3>My swap requests</h3>
+        {swapRequests.length ? <div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Current group</th><th>Desired groups</th><th>Term</th><th>Status</th></tr></thead><tbody>{swapRequests.map((request) => <tr key={request.id}><td>{request.currentGroup}</td><td>{request.desiredGroups.join(', ')}</td><td>{request.term?.name}</td><td>{request.status}</td></tr>)}</tbody></table></div> : <p>You have not submitted a swap request.</p>}
+      </div>}
     </form>
     {isCoordinator && <form className="admin-card admin-form" onSubmit={assignTemplate}>
       <h3>Assign a standard schedule</h3><p>Choose a normal student to create or replace their processed schedule from the published template for their major, semester and study group.</p>
