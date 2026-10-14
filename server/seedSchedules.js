@@ -103,7 +103,18 @@ async function seedSchedules() {
   const schedules = await StudentSchedule.find({ student: student._id, term: term._id, scheduleType: 'standard', status: 'processed' }).sort({ updatedAt: -1 });
   if (schedules.length > 1) await StudentSchedule.deleteMany({ _id: { $in: schedules.slice(1).map((schedule) => schedule._id) } });
 
-  console.log(`Seeded alternate ${SWAP_GROUP} and kept ${Math.min(schedules.length, 1)} processed schedule for ${student.studentId}.`);
+  const swapPartner = await User.findOne({ email: 'mazen.adel@student.guc.edu.eg', role: 'normalStudent' });
+  if (swapPartner) {
+    swapPartner.studyGroup = SWAP_GROUP;
+    await swapPartner.save();
+    await StudentSchedule.findOneAndUpdate(
+      { student: swapPartner._id, term: term._id, scheduleType: 'standard' },
+      { $set: { status: 'processed', entries: groupTwoEntries, blockingIssues: [], reviewedBy: 'nour.elmasry@guc.edu.eg', reviewedAt: new Date() } },
+      { upsert: true, new: true, setDefaultsOnInsert: true }
+    );
+  }
+
+  console.log(`Seeded alternate ${SWAP_GROUP}, kept ${Math.min(schedules.length, 1)} processed schedule for ${student.studentId}, and prepared the swap partner.`);
 }
 
 seedSchedules()

@@ -445,6 +445,17 @@ Normal and advising students can download a processed schedule as CSV with `GET 
 
 **Postman checks:** Log in as `student@student.guc.edu.eg` with password `password123`, then call `GET http://localhost:5001/api/students/61-2001/schedule/swap-options` and `GET http://localhost:5001/api/students/61-2001/schedule/export`. The export should return `200 OK` with `Content-Type: text/csv`. An empty swap `options` array means no matching alternative template exists in the database.
 
+## Requirements 35–38 — Whole-schedule swap requests
+
+The normal-student schedule page supports submitting a swap request, viewing anonymous eligible open requests, completing an eligible request, and viewing the student's own request history. The request APIs are:
+
+- `POST /api/students/:studentId/schedule/swap-requests` with `{"termId":"TERM_ID","desiredGroups":["5th Semester - Group 2"]}` — Req 35.
+- `GET /api/students/:studentId/schedule/swap-requests/open` — Req 36; only matching requests are returned and the requester identity is hidden.
+- `POST /api/students/:studentId/schedule/swap-requests/:requestId/complete` — Req 37; exchanges both processed schedules and group assignments in a transaction.
+- `GET /api/students/:studentId/schedule/swap-requests` — Req 38; returns the logged-in student's own request history.
+
+For the seeded example, run `npm run seed:users` and `npm run seed:schedules`. Omar Hany Mahmoud (`61-2001`) is Group 1 and Mazen Adel Mostafa (`61-2003`) is Group 2. Both have the same CS Semester 5 course set, so Omar can submit a request for Group 2 and Mazen can complete it.
+
 ## Requirement 52 — Advisor student filters
 
 Advisors can use `GET /api/advisor/advising-students` with any combination of `advisor`, `major`, `advisingReason`, `scheduleStatus`, and `pendingRequestType`. Use `advisor=me` for **My assigned students**. The response includes the matched student's advisor, advising reason, schedule status, and pending request type.

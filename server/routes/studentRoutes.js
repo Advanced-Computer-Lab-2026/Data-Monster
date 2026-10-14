@@ -5,6 +5,7 @@ const {
   getAcademicHistory
 } = require('../controllers/studentController');
 const { getStudentSchedule, getScheduleExport, getWholeScheduleSwapOptions } = require('../controllers/scheduleController');
+const { createSwapRequest, listOpenSwapRequests, completeSwapRequest, listMySwapRequests } = require('../controllers/swapRequestController');
 const {
   getTranscript,
   downloadTranscriptPdf,
@@ -71,5 +72,9 @@ router.get(
 
 router.get('/:studentId/schedule/export', protect, allowRoles('normalStudent', 'advisingStudent'), getScheduleExport);
 router.get('/:studentId/schedule/swap-options', protect, allowRoles('normalStudent'), getWholeScheduleSwapOptions);
+router.post('/:studentId/schedule/swap-requests', protect, allowRoles('normalStudent'), createSwapRequest);
+router.get('/:studentId/schedule/swap-requests/open', protect, allowRoles('normalStudent'), listOpenSwapRequests);
+router.post('/:studentId/schedule/swap-requests/:requestId/complete', protect, allowRoles('normalStudent'), completeSwapRequest);
+router.get('/:studentId/schedule/swap-requests', protect, allowRoles('normalStudent'), listMySwapRequests);
 
 module.exports = router;
