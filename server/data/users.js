@@ -82,5 +82,11 @@ module.exports = [
   student('Dina Sherif Maher', 'dina.sherif@student.guc.edu.eg', '61-2312', 'normal', 'DMET', 6, '6th Semester - Group 2', 2.43, 'Probation', 'Swap Withdrawn'),
   student('Tamer Wael Samir', 'tamer.wael@student.guc.edu.eg', '61-2313', 'normal', 'CS', 8, '8th Semester - Group 1', 2.96, 'Good Academic Standing', 'Swap Expired'),
   student('Hana Rami Youssef', 'hana.rami@student.guc.edu.eg', '61-2314', 'normal', 'DMET', 10, '10th Semester - Group 2', 3.81, 'Good Academic Standing', 'Schedule Assigned'),
-  student('Youssef Amin Farid', 'youssef.amin@student.guc.edu.eg', '61-2315', 'advising', 'CS', 8, '8th Semester - Group 2', 2.77, 'Good Academic Standing', 'Reopened', undefined, true, { pendingRequestType: 'Schedule' })
+  student('Youssef Amin Farid', 'youssef.amin@student.guc.edu.eg', '61-2315', 'advising', 'CS', 8, '8th Semester - Group 2', 2.77, 'Good Academic Standing', 'Reopened', undefined, true, { pendingRequestType: 'Schedule' }),
+
+  // Normal-looking advising students for bachelor-project and credit-limit evaluation cases.
+  student('Farida Hassan Mostafa', 'farida.hassan@student.guc.edu.eg', '61-2401', 'advising', 'CS', 8, '8th Semester - Group 1', 2.86, 'Good Academic Standing', 'Not Started', 'advisor@guc.edu.eg'),
+  student('Yassin Omar Samy', 'yassin.omar@student.guc.edu.eg', '61-2402', 'advising', 'CS', 5, '5th Semester - Group 1', 2.91, 'Good Academic Standing', 'Not Started', 'advisor@guc.edu.eg'),
+  student('Lina Tarek Adel', 'lina.tarek@student.guc.edu.eg', '61-2403', 'advising', 'CS', 8, '8th Semester - Group 2', 2.35, 'Good Academic Standing', 'Not Started', 'advisor@guc.edu.eg'),
+  student('Hassan Sherif Nabil', 'hassan.sherif@student.guc.edu.eg', '61-2404', 'advising', 'CS', 5, '5th Semester - Group 2', 2.64, 'Good Academic Standing', 'Not Started', 'advisor@guc.edu.eg')
 ];

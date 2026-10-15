@@ -548,16 +548,36 @@ Advisors and coordinators save or replace a student's schedule draft using `PUT 
 
 The dashboard's **Weekly schedule** page provides the calendar view for every role and the template editor for coordinators. Use the student's record ID or student ID when looking up another student's schedule. The Vite proxy targets the backend at `http://localhost:5000`; update `client_final/vite.config.js` if you change that backend port.
 
+### Requirements 24, 60, 62 and 63
+
+- Requirement 24: an administrator can copy a source academic year and season into a selected target term with `POST /api/admin/offerings/duplicate`. Copies are unpublished, start with zero assigned students, skip courses already offered in the target term, and report room or instructor conflicts for review.
+- Requirements 62 and 63: advisors and coordinators can load advising draft details from `GET /api/schedules/advising/:studentId/options?termId=...` and save an open draft with `PUT /api/schedules/advising/:studentId/draft`. The options include the student's latest preferences when present, the semester credit-hour allowance, bachelor-project eligibility and failed/unattended mandatory courses. A draft can be saved without preferences and stays hidden from the advising student until it is review-ready.
+- Requirement 60: the advising draft accepts Winter or Spring for an eligible student's bachelor project and up to two core plus two eligible humanities courses. These additional courses are recorded as pending; the separate extra-hours approval/payment workflow is not implemented in this branch, so pending additions cannot proceed to student review or processing.
+
+#### Repeatable backend evaluation data and API checks
+
+The requirement fixtures follow the existing seed conventions: fictional student accounts in `server/data/users.js` and clearly named `TEST ###` courses. They are persistent, ordinary database records intended for evaluation. Do not run this against a production database.
+
+From `server/`, on a database that already has the normal users, curriculum, and Winter/Spring 2027 terms:
+
+```powershell
+npm run seed:requirements
+npm run test:reqs
+```
+
+Keep the backend running on port 5000 while running the API checks. If the database is empty, run `npm run seed:all` first, then `npm run seed:requirements` and `npm run test:reqs`. The API checker uses `http://localhost:5000/api` by default; set `API_BASE_URL` to override it.
+
+The requirements seed is repeatable and does not clear data. It adds four fictional advising students (`61-2401` through `61-2404`), the `TEST 994` through `TEST 999` course fixtures, evaluation offerings, transcripts, and one preference record. All four accounts use `password123`; each is assigned to `advisor@guc.edu.eg`. The test run intentionally leaves created schedule drafts and copied offerings in the database for inspection. It checks Requirement 24, Requirement 60, Requirement 62, Requirement 63, plus the preference, eligibility, mandatory-retake, and offering dependencies used by those flows. Re-run the seed before each evaluation to restore the fixture inputs.
+
 ## Development Notes and Limitations
 
 - The current seed data is fictional and intended for testing.
 - Passwords are currently stored in plaintext and must be hashed before production use.
 - OTP delivery is mocked through the server terminal.
 - The access-token helper is a development implementation. Use a production JWT/session strategy and a strong secret before deployment.
-- No automated backend test suite has been added yet.
 - The backend package currently uses `node index.js` directly rather than a dedicated `start` script.
 - The frontend Axios base URL is configured in `client_final/src/services/api.js`; update it if the backend port changes.
-- API verification after merging `main` passed 76 of 76 status/guard checks plus 18 of 18 Newman assertions (Newman runs Postman collections) against seeded data in a disposable in-memory MongoDB. Coverage included authentication, student queries and access control, coordinator advisor-roster and assignment history, course/term listing and creation, CSV import, and offering/slot create, update, publish, conflict, capacity, and delete behavior. Advisor email delivery was not tested; test requests were directed to a local-only SMTP endpoint. No test files or test dependencies were added to the project.
+- Earlier API verification after merging `main` passed 76 of 76 status/guard checks plus 18 of 18 Newman assertions against seeded data.
 
 ## License
 
