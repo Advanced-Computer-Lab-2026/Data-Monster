@@ -4,6 +4,7 @@ const StandardScheduleTemplate = require('../models/StandardScheduleTemplate');
 const StudentSchedule = require('../models/StudentSchedule');
 const User = require('../models/User');
 const WholeScheduleSwapRequest = require('../models/WholeScheduleSwapRequest');
+const { notifyUser } = require('../services/notifications');
 
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const dayIndex = (day) => DAYS.indexOf(day);
@@ -85,6 +86,15 @@ exports.createSwapRequest = async (req, res) => {
       status: 'Open',
       expiresAt: deadline || new Date(Date.now() + 30 * 24 * 60 * 60 * 1000)
     });
+    const possibleStudents = await User.find({ role: 'normalStudent', major: student.major, currentSemester: student.currentSemester, studyGroup: { $in: validGroups }, _id: { $ne: student._id } }).select('_id major currentSemester studyGroup');
+    const eligibleStudents = (await Promise.all(possibleStudents.map(async (candidate) => {
+      const candidateSchedule = await latestProcessed(candidate, schedule.term._id);
+      return candidateSchedule && exactCodes(request.subjectCodes, courseCodes(candidateSchedule.entries)) ? candidate : null;
+    }))).filter(Boolean);
+    await Promise.all([
+      notifyUser(student, 'Schedule swap request open', `Your schedule swap request for ${validGroups.join(', ')} is open.`),
+      ...eligibleStudents.map((recipient) => notifyUser(recipient, 'Schedule swap opportunity', `${student.fullName} opened a schedule swap request for your group.`))
+    ]);
     res.status(201).json({ message: 'Whole-schedule swap request submitted', request: { id: request._id, currentGroup: request.currentGroup, desiredGroups: request.desiredGroups, status: request.status, expiresAt: request.expiresAt } });
   } catch (error) { handleError(res, error, 'Unable to submit whole-schedule swap request'); }
 };
@@ -148,6 +158,13 @@ exports.completeSwapRequest = async (req, res) => {
       await request.save({ session });
       result = { requester: requester.studentId, completedBy: student.studentId, requesterGroup: requester.studyGroup, completedByGroup: student.studyGroup };
     });
+    const [requesterUser, completingUser] = await Promise.all([
+      User.findOne({ studentId: result.requester, role: 'normalStudent' }), User.findOne({ studentId: result.completedBy, role: 'normalStudent' })
+    ]);
+    await Promise.all([
+      notifyUser(requesterUser, 'Schedule swap completed', `${completingUser.fullName} completed your schedule swap request.`),
+      notifyUser(completingUser, 'Schedule swap completed', `Your schedule swap with ${requesterUser.fullName} is complete.`)
+    ]);
     res.json({ message: 'Whole-schedule swap completed', swap: result });
   } catch (error) { handleError(res, error, 'Unable to complete whole-schedule swap'); }
   finally { await session.endSession(); }

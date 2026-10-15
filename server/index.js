@@ -9,6 +9,7 @@ const coordinatorRoutes = require('./routes/coordinatorRoutes');
 const advisorRoutes = require('./routes/advisorRoutes');
 const scheduleRoutes = require('./routes/scheduleRoutes');
 const preferenceRoutes = require('./routes/preferenceRoutes');
+const calendarRoutes = require('./routes/calendarRoutes');
 
 dotenv.config();
 connectDB();
@@ -35,6 +36,7 @@ app.use('/api/admin', adminRoutes);
 app.use('/api/schedules', scheduleRoutes);
 app.use('/api/coordinator', coordinatorRoutes);
 app.use('/api/preferences', preferenceRoutes);
+app.use('/api/calendar', calendarRoutes);
 app.use('/api/advisor', advisorRoutes);
 app.use('/api/advising', advisorRoutes);
 

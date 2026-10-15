@@ -11,6 +11,7 @@ const StudentScheduleSchema = new mongoose.Schema({
   term: { type: mongoose.Schema.Types.ObjectId, ref: 'AcademicTerm', required: true },
   scheduleType: { type: String, enum: ['standard', 'advising'], required: true },
   status: { type: String, enum: ['draft', 'readyForStudentReview', 'processed'], default: 'draft' },
+  version: { type: Number, min: 1, default: 1 },
   pendingRequestType: { type: String, trim: true },
   entries: { type: [ScheduleEntrySchema], default: [] },
   mandatoryCourses: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Course' }],

@@ -1261,6 +1261,12 @@
 .admin-tabs button { border: 0; border-bottom: 2px solid transparent; padding: 12px 16px; background: transparent; color: var(--text-muted); cursor: pointer; font: inherit; }
 .admin-tabs button.active { border-color: var(--success-glow); color: var(--text-bright); }
 .admin-message { border: 1px solid var(--glass-border); border-radius: 10px; padding: 12px 16px; margin-bottom: 16px; color: var(--text-bright); }
+.calendar-feedback { display: flex; align-items: center; gap: 10px; }
+.calendar-feedback.success { border-color: #3f9b70; color: #d5f4e4; background: rgba(31, 119, 78, 0.16); }
+.calendar-feedback.error { border-color: #bd5960; color: #ffe0e2; background: rgba(150, 39, 48, 0.16); }
+.calendar-feedback.info { border-color: #6485b5; color: #dfebff; background: rgba(55, 95, 151, 0.16); }
+.calendar-spinner { width: 15px; height: 15px; flex: 0 0 15px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: calendar-spin 0.8s linear infinite; }
+@keyframes calendar-spin { to { transform: rotate(360deg); } }
 .admin-columns { display: grid; grid-template-columns: minmax(340px, .85fr) minmax(420px, 1.15fr); align-items: start; gap: 18px; }
 .admin-card { min-width: 0; border: 1px solid var(--glass-border); border-radius: 16px; padding: 22px; background: rgba(255,255,255,.035); }
 .admin-card h3 { margin: 0 0 6px; font-size: 19px; }
