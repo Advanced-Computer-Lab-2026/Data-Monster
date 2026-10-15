@@ -97,7 +97,7 @@ const UserSchema = new mongoose.Schema({
       academicYear: { type: String, trim: true, match: /^\d{4}\/\d{4}$/ },
       season: { type: String, enum: ['Winter', 'Spring', 'Summer'] },
       attempt: { type: String, enum: ['regular', 'firstMakeup', 'secondMakeup'], default: 'regular' },
-      status: { type: String, enum: ['completed', 'current'], default: 'completed' },
+      status: { type: String, enum: ['completed', 'current', 'unattended'], default: 'completed' },
       completionDate: { type: Date }
     }
   ],

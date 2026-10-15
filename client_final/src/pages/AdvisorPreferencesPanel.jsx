@@ -29,7 +29,18 @@ export default function AdvisorPreferencesPanel() {
       setResult(data);
     } catch (error) { setResult(null); setMessage(error.response?.data?.message || 'Unable to load preferences.'); }
   }, [studentKey, termId]);
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    load();
+    const refreshWhenVisible = () => { if (document.visibilityState === 'visible') load(); };
+    const interval = window.setInterval(refreshWhenVisible, 5000);
+    window.addEventListener('focus', refreshWhenVisible);
+    document.addEventListener('visibilitychange', refreshWhenVisible);
+    return () => {
+      window.clearInterval(interval);
+      window.removeEventListener('focus', refreshWhenVisible);
+      document.removeEventListener('visibilitychange', refreshWhenVisible);
+    };
+  }, [load]);
 
   return <section className="admin-card">
     <h3>Student scheduling preferences</h3>
