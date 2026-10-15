@@ -1,5 +1,21 @@
 # University Schedule Management System
 
+### Calendar sync, coordinator workflows, notifications, and schedule audit
+
+Students can connect Google Calendar from **Weekly schedule**. The OAuth consent requests only the Google Calendar events scope; the application never requests or stores a calendar password. Calendar refresh tokens are encrypted in MongoDB using `CALENDAR_TOKEN_ENCRYPTION_KEY`. Configure a Google OAuth web client with the callback URI from `server/.env.example`. Sync creates or updates weekly recurring events from the processed schedule for the term's teaching period using `UNIVERSITY_TIMEZONE` (default `Africa/Cairo`), and removes stale events for that term. Events include course code/name, slot type, time, room, and listed instructor.
+add to .env:
+```
+GOOGLE_OAUTH_CLIENT_ID=819661556769-e54e6krr0eecjbnqbbgh1hj4gas588vs.apps.googleusercontent.com
+GOOGLE_OAUTH_CLIENT_SECRET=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
+GOOGLE_CALENDAR_REDIRECT_URI=http://localhost:5000/api/calendar/google/callback
+CALENDAR_TOKEN_ENCRYPTION_KEY=370cd096da39cdf4ab951e92dc143ceeed6a54fc64826b4328711694ab4347a9
+UNIVERSITY_TIMEZONE=Africa/Cairo
+```
+
+Student action requests are submitted and listed at `POST/GET /api/students/action-requests/me`. Request `type` may be `graduationPlan`, `exitExam`, `mandatoryCourseRemoval`, `extraHours`, `financialReversal`, `deferredCharge`, or `slotChange`. Graduation-plan, exit-exam, mandatory-course-removal, extra-hours, financial-reversal, and deferred-charge submissions create coordinator in-app notifications. Slot-change requests notify the student's assigned advisor and can be decided at `/api/advisor/slot-change-requests/:requestId/decision`. Coordinators resolve their action queue at `/api/coordinator/action-requests/:requestId/decision`. Students receive in-app notifications for decisions, relevant group-swap openings/completions, schedule review/processing/reopening, and wallet payments/refunds. Deferred charges and financial reversals become settled only after their matching wallet payment/refund is recorded.
+
+The coordinator **Workflow dashboard** shows open/completed normal-student group swaps and advising-student schedule/request/settlement states. These states are derived from schedule, action-request, and wallet records; advisors have no endpoint to manually set workflow states. Schedule processing and reopening actions are recorded automatically with student ID, schedule version, staff name/email/role, timestamp, and reopening reason. Coordinators and administrators can view all advising-student history from **Schedule history** or view one advising student's history in the student directory. APIs are `GET /api/schedules/history` and `GET /api/students/:studentId/schedule-history`.
+
 A MERN-stack application for managing GUC students, advisors, curriculum data, and university scheduling workflows.
 
 ## Current Scope
@@ -274,7 +290,7 @@ npm run seed:all
 
 This upserts the role accounts and MET/DMET curriculum, adds 10 real elective catalogue entries plus two disposable course-validation fixtures, creates open Winter/Spring/Summer 2027 terms and a closed Winter 2026 term, and prepares published/draft offerings and two-group standard templates for both majors wherever the loaded curriculum has course requirements. Semester 8 has a bachelor-project requirement but no schedulable catalogue course in this branch. The seeder also adds processed normal-student schedules, ready/draft/processed advising schedules, transcript history, all six preference types, read and unread notifications, refund/payment wallet history, and advisor assignment/roster audit examples. It never clears collections; the named demo records are refreshed, and unrelated records are retained.
 
-All fixture logins use `password123`. Seed data covers the relevant database-backed flows in this branch. The requirements workbook also describes swap-request creation/completion, slot-change requests, extra-hours/payment gateway flows, graduation plans, calendar OAuth, and schedule activity history; those features do not have implemented routes or data models in this branch, so this seeder cannot create operational fixtures for them.
+All fixture logins use `password123`. Seed data covers the existing database-backed flows. The seeder does not create action-request fixtures, Google OAuth tokens, or schedule-history rows; submit requests through the student **My requests** page, create schedule activity through processing/reopening actions, and configure Google OAuth credentials before connecting a calendar.
 
 Start the backend:
 

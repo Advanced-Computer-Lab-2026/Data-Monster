@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { schedulesApi, studentsApi } from '../services/api.js';
+import { calendarApi, schedulesApi, studentsApi } from '../services/api.js';
 import AdvisorPreferencesPanel from './AdvisorPreferencesPanel.jsx';
 
 const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -64,6 +64,8 @@ export default function Schedules({ user }) {
   const [selectedSwapGroups, setSelectedSwapGroups] = useState([]);
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
+  const [calendarBusy, setCalendarBusy] = useState(false);
+  const [calendarFeedback, setCalendarFeedback] = useState(null);
 
   const loadOptions = useCallback(async () => {
     if (!isCoordinator) return;
@@ -204,6 +206,58 @@ export default function Schedules({ user }) {
     } catch (error) { setMessage(error.response?.data?.message || 'Unable to download the processed schedule.'); }
   };
 
+  const connectCalendar = async () => {
+    setCalendarBusy(true);
+    const popup = window.open('about:blank', 'google-calendar-oauth', 'width=600,height=700');
+    setCalendarFeedback({ tone: 'info', text: 'Connecting to Google Calendar… complete the authorization in the Google window.' });
+    try {
+      const { data } = await calendarApi.get('/google/connect');
+      if (!popup) {
+        setCalendarFeedback({ tone: 'error', text: 'The Google sign-in window was blocked. Allow popups for this site, then try again.' });
+        setCalendarBusy(false);
+        return;
+      }
+      const callbackOrigin = new URL(new URL(data.authorizationUrl).searchParams.get('redirect_uri')).origin;
+      popup.location = data.authorizationUrl;
+      let settled = false;
+      let closeTimer;
+      const finish = (feedback) => {
+        if (settled) return;
+        settled = true;
+        window.removeEventListener('message', onMessage);
+        window.clearInterval(closeTimer);
+        setCalendarFeedback(feedback);
+        setCalendarBusy(false);
+      };
+      const onMessage = (event) => {
+        if (event.source !== popup || event.origin !== callbackOrigin || event.data?.type !== 'google-calendar-oauth') return;
+        if (event.data.status === 'success') finish({ tone: 'success', text: 'Google Calendar connected. Click “Sync processed schedule” to add your classes.' });
+        else if (event.data.status === 'cancelled') finish({ tone: 'error', text: 'Google Calendar connection was cancelled.' });
+        else finish({ tone: 'error', text: 'Google Calendar could not connect. Check the server log and try again.' });
+      };
+      window.addEventListener('message', onMessage);
+      closeTimer = window.setInterval(() => {
+        if (popup.closed) {
+          window.setTimeout(() => finish({ tone: 'error', text: 'Google Calendar authorization window closed before the connection completed.' }), 300);
+        }
+      }, 500);
+    } catch (error) {
+      popup?.close();
+      setCalendarFeedback({ tone: 'error', text: error.response?.data?.message || 'Unable to start Google Calendar connection.' });
+      setCalendarBusy(false);
+    }
+  };
+  const syncCalendar = async () => {
+    setCalendarBusy(true);
+    setCalendarFeedback({ tone: 'info', text: 'Syncing your processed schedule to Google Calendar…' });
+    try {
+      const { data } = await calendarApi.post('/google/sync', { termId: schedule?.term?._id });
+      setCalendarFeedback({ tone: 'success', text: `${data.eventsSynced} recurring ${data.eventsSynced === 1 ? 'event' : 'events'} synced for ${data.term} (${data.timezone}).`, link: data.firstEventUrl });
+    }
+    catch (error) { setCalendarFeedback({ tone: 'error', text: error.response?.data?.message || 'Unable to sync Google Calendar.' }); }
+    finally { setCalendarBusy(false); }
+  };
+
   const changeEntry = (index, field, value) => setEntries((current) => current.map((entry, i) => {
     if (index !== i) return entry;
     const next = { ...entry, [field]: value };
@@ -246,7 +300,7 @@ export default function Schedules({ user }) {
       <h3>View a student's schedule</h3><div className="schedule-viewer-controls"><label className="admin-field">Student ID (not database ID)<input value={studentId} onChange={(e) => setStudentId(e.target.value)} required inputMode="numeric" pattern="[0-9]{2}-[0-9]{4,5}" title="Enter the student number, for example 61-20001." placeholder="e.g. 61-20001" /></label><button className="admin-primary" type="submit">View schedule</button></div>
       <WeeklyCalendar schedule={schedule} />
       <RegisteredCourseDetails schedule={schedule} />
-      {schedule && isStudent && <div className="schedule-actions"><button type="button" className="admin-secondary" onClick={downloadSchedule}>Download processed schedule</button><button type="button" className="admin-secondary" onClick={() => window.print()}>Print schedule</button></div>}
+      {schedule && isStudent && <>{schedule.status === 'processed' && calendarFeedback && <div className={`admin-message calendar-feedback ${calendarFeedback.tone}`} role={calendarFeedback.tone === 'error' ? 'alert' : 'status'} aria-live="polite">{calendarBusy && <span className="calendar-spinner" aria-hidden="true" />}{calendarFeedback.text}{calendarFeedback.link && <a href={calendarFeedback.link} target="_blank" rel="noreferrer">Open first event in Google Calendar</a>}</div>}<div className="schedule-actions"><button type="button" className="admin-secondary" onClick={downloadSchedule}>Download processed schedule</button><button type="button" className="admin-secondary" onClick={() => window.print()}>Print schedule</button>{schedule.status === 'processed' && <><button type="button" className="admin-secondary" disabled={calendarBusy} onClick={connectCalendar}>{calendarBusy && calendarFeedback?.text.startsWith('Connecting') ? 'Connecting…' : 'Connect Google Calendar'}</button><button type="button" className="admin-primary" disabled={calendarBusy} onClick={syncCalendar}>{calendarBusy && calendarFeedback?.text.startsWith('Syncing') ? 'Syncing…' : 'Sync processed schedule'}</button></>}</div></>}
       {schedule && isNormalStudent && swapOptions && <div className="admin-card swap-options">
         <h3>Whole-schedule swap</h3>
         <p>Select one or more eligible destination groups, then submit one active request.</p>

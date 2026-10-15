@@ -4,10 +4,12 @@ const {
   getScheduleOptions, listTemplates, saveTemplate, saveStudentSchedule,
   markReadyForReview, processSchedule, assignStandardTemplate
 } = require('../controllers/scheduleController');
+const { listGlobalScheduleHistory } = require('../controllers/scheduleHistoryController');
 
 const router = express.Router();
 router.use(protect);
 router.get('/options', allowRoles('coordinator'), getScheduleOptions);
+router.get('/history', allowRoles('coordinator', 'administrator'), listGlobalScheduleHistory);
 router.get('/templates', allowRoles('coordinator'), listTemplates);
 router.put('/templates', allowRoles('coordinator'), saveTemplate);
 router.put('/students/:studentId', allowRoles('advisor', 'coordinator'), saveStudentSchedule);

@@ -122,7 +122,7 @@ exports.getStudentDetails = async (req, res) => {
       role: { $in: ['normalStudent', 'advisingStudent'] }
     })
       .select(
-        'fullName email studentId studentType faculty major currentSemester studyGroup gpa academicStanding assignedAdvisorEmail workflowStatus blockingStep updatedAt createdAt isActive'
+        'fullName email studentId role studentType faculty major currentSemester studyGroup gpa academicStanding assignedAdvisorEmail workflowStatus blockingStep updatedAt createdAt isActive'
       )
       .lean();
 
@@ -145,6 +145,7 @@ exports.getStudentDetails = async (req, res) => {
         fullName: student.fullName,
         email: student.email,
         studentId: student.studentId,
+        role: student.role,
         studentType: student.studentType,
         faculty: student.faculty || 'MET',
         major: student.major,

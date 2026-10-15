@@ -15,6 +15,10 @@ import Schedules from './pages/Schedules.jsx';
 import Transcript from './pages/Transcript.jsx';
 import SchedulingPreferences from './pages/SchedulingPreferences.jsx';
 import AdvisorStudents from './pages/AdvisorStudents.jsx';
+import CoordinatorWorkflows from './pages/CoordinatorWorkflows.jsx';
+import ScheduleHistory from './pages/ScheduleHistory.jsx';
+import StudentRequests from './pages/StudentRequests.jsx';
+import AdvisorSlotChanges from './pages/AdvisorSlotChanges.jsx';
 
 const seasons = ['Winter', 'Spring', 'Summer'];
 const dateFields = [
@@ -204,10 +208,18 @@ const Dashboard = () => {
     workspace = <SchedulingPreferences />;
   } else if (page === 'students' && canManageStudents) {
     workspace = <StudentDirectory />;
+  } else if (page === 'workflows' && user.role === 'coordinator') {
+    workspace = <CoordinatorWorkflows />;
+  } else if (page === 'schedule-history' && canManageStudents) {
+    workspace = <ScheduleHistory />;
+  } else if (page === 'requests' && ['normalStudent', 'advisingStudent'].includes(user.role)) {
+    workspace = <StudentRequests user={user} />;
   } else if (page === 'advisors' && user.role === 'coordinator') {
     workspace = <AdvisorManagement />;
   } else if (page === 'advisor-students' && user.role === 'advisor') {
     workspace = <AdvisorStudents />;
+  } else if (page === 'slot-change-requests' && user.role === 'advisor') {
+    workspace = <AdvisorSlotChanges />;
   } else if (page === 'profile') {
     workspace = <ProfilePage />;
   } else if (page === 'notifications') {
@@ -271,11 +283,15 @@ const Dashboard = () => {
 
           {canManageStudents &&
             navButton('students', 'Student directory')}
+          {user.role === 'coordinator' && navButton('workflows', 'Workflow dashboard')}
+          {canManageStudents && navButton('schedule-history', 'Schedule history')}
+          {['normalStudent', 'advisingStudent'].includes(user.role) && navButton('requests', 'My requests')}
 
           {user.role === 'coordinator' &&
             navButton('advisors', 'Advisor management')}
           {user.role === 'advisor' &&
             navButton('advisor-students', 'My advising students')}
+          {user.role === 'advisor' && navButton('slot-change-requests', 'Slot-change requests')}
           {navButton('profile', 'My profile')}
           {navButton('notifications', 'Notifications')}
           {user.role === 'advisingStudent' && navButton('wallet', 'Wallet')}

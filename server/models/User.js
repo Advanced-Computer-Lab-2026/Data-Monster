@@ -106,6 +106,10 @@ const UserSchema = new mongoose.Schema({
   },
   otpExpires: { 
     type: Date 
+  },
+  googleCalendar: {
+    refreshToken: { type: String, select: false },
+    connectedAt: Date
   }
 }, { timestamps: true });
 

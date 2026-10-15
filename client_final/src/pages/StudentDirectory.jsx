@@ -26,6 +26,9 @@ export default function StudentDirectory() {
   const [loading, setLoading] = useState(false);
   const [detailsLoading, setDetailsLoading] = useState(false);
   const [message, setMessage] = useState('');
+  const [scheduleAudit, setScheduleAudit] = useState(null);
+  const [auditBusy, setAuditBusy] = useState(false);
+  const [auditMessage, setAuditMessage] = useState('');
 
   const loadStudents = useCallback(async () => {
     setLoading(true);
@@ -90,7 +93,17 @@ export default function StudentDirectory() {
   const selectStudent = (student) => {
     setSelectedId(student.id);
     setStudentDetails(null);
+    setScheduleAudit(null);
+    setAuditMessage('');
     setDetailsLoading(true);
+  };
+
+  const loadScheduleAudit = async () => {
+    if (!studentDetails?.studentId) return;
+    setAuditBusy(true); setAuditMessage('');
+    try { const { data } = await studentsApi.get(`/${encodeURIComponent(studentDetails.studentId)}/schedule-history`); setScheduleAudit(data.history || []); }
+    catch (error) { setAuditMessage(error.response?.data?.message || 'Unable to load schedule history.'); }
+    finally { setAuditBusy(false); }
   };
 
   const updateFilter = (key, value) => {
@@ -376,7 +389,10 @@ export default function StudentDirectory() {
                   <button className="admin-primary" onClick={() => setSelectedId('history')}>
                     View Academic History
                   </button>
+                  {studentDetails.role === 'advisingStudent' && <button className="admin-secondary" disabled={auditBusy} onClick={loadScheduleAudit}>{auditBusy ? 'Loading…' : 'View Schedule History'}</button>}
                 </div>
+                {auditMessage && <div className="admin-message" role="status">{auditMessage}</div>}
+                {scheduleAudit && <div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Action</th><th>Version</th><th>Staff</th><th>Role</th><th>Date and time</th><th>Reopening reason</th></tr></thead><tbody>{scheduleAudit.map((entry) => <tr key={entry._id}><td>{entry.action}</td><td>{entry.scheduleVersion}</td><td>{entry.staffName}<br />{entry.staffEmail}</td><td>{entry.staffRole}</td><td>{formatDate(entry.occurredAt)}</td><td>{entry.reopeningReason || '—'}</td></tr>)}{!scheduleAudit.length && <tr><td colSpan="6">No schedule processing or reopening actions are recorded.</td></tr>}</tbody></table></div>}
               </>
             )}
 

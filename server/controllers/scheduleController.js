@@ -6,6 +6,8 @@ const CurriculumRequirement = require('../models/CurriculumRequirement');
 const StandardScheduleTemplate = require('../models/StandardScheduleTemplate');
 const StudentSchedule = require('../models/StudentSchedule');
 const User = require('../models/User');
+const { recordScheduleAction } = require('../services/scheduleHistory');
+const { notifyUser } = require('../services/notifications');
 
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const dayIndex = (day) => DAYS.indexOf(day);
@@ -230,6 +232,7 @@ exports.assignStandardTemplate = async (req, res) => {
     const template = await StandardScheduleTemplate.findOne({ major: student.major, semester: student.currentSemester, studyGroup, term: termId }).lean();
     if (!template) return res.status(404).json({ message: 'No standard schedule template exists for this student group and term' });
     const previous = await StudentSchedule.findOne({ student: student._id, term: termId, scheduleType: 'standard', status: 'processed' }).sort({ updatedAt: -1 });
+    const latestSchedule = await StudentSchedule.findOne({ student: student._id, term: termId }).sort({ updatedAt: -1 }).select('version').lean();
     const previousKeys = new Set((previous?.entries || []).map((entry) => `${entry.offering}:${entry.slot}`));
     const nextKeys = new Set(template.entries.map((entry) => `${entry.offering}:${entry.slot}`));
     for (const entry of template.entries) {
@@ -246,7 +249,7 @@ exports.assignStandardTemplate = async (req, res) => {
       if (!update.modifiedCount) throw Object.assign(new Error('A teaching group in the standard schedule has no remaining capacity'), { status: 409 });
       reserved.push(entry);
     }
-    createdSchedule = await StudentSchedule.create({ student: student._id, term: termId, scheduleType: 'standard', status: 'processed', entries: template.entries, blockingIssues: [], reviewedBy: req.user.email, reviewedAt: new Date() });
+    createdSchedule = await StudentSchedule.create({ student: student._id, term: termId, scheduleType: 'standard', status: 'processed', version: (latestSchedule?.version || 0) + 1, entries: template.entries, blockingIssues: [], reviewedBy: req.user.email, reviewedAt: new Date() });
     for (const entry of previous?.entries || []) {
       const key = `${entry.offering}:${entry.slot}`;
       if (nextKeys.has(key)) continue;
@@ -255,6 +258,8 @@ exports.assignStandardTemplate = async (req, res) => {
     }
     student.studyGroup = studyGroup;
     await student.save();
+    await recordScheduleAction({ student, schedule: createdSchedule, action: 'processed', staff: req.user });
+    await notifyUser(student, 'Schedule processed', 'Your standard schedule has been processed and is available in your weekly schedule.');
     res.json({ message: previous ? 'Student reassigned to the standard schedule group' : 'Student assigned to the standard schedule group', schedule: { id: createdSchedule._id, status: createdSchedule.status, term: createdSchedule.term }, studyGroup });
   } catch (error) {
     if (createdSchedule) await StudentSchedule.deleteOne({ _id: createdSchedule._id });
@@ -279,6 +284,7 @@ exports.saveStudentSchedule = async (req, res) => {
     const issues = await calculateBlockingIssues(resolved, student.major, student.currentSemester, student.studentType || (scheduleType === 'standard' ? 'normal' : 'advising'));
     const previous = await StudentSchedule.findOne({ student: student._id, term: termId, status: { $ne: 'processed' } }).sort({ updatedAt: -1 });
     const lastProcessed = await StudentSchedule.findOne({ student: student._id, term: termId, status: 'processed' }).sort({ updatedAt: -1 });
+    const reopening = Boolean(lastProcessed && !previous) || previous?.status === 'readyForStudentReview';
     const key = (entry) => `${entry.offering}:${entry.slot}`;
     const previousKeys = new Set((previous?.entries || []).map(key));
     const processedKeys = new Set((lastProcessed?.entries || []).map(key));
@@ -291,9 +297,14 @@ exports.saveStudentSchedule = async (req, res) => {
       if (!slot || slot.remainingCapacity < 1) return res.status(409).json({ message: 'A selected teaching group has no remaining capacity' });
     }
     const updateFilter = previous ? { _id: previous._id } : { student: student._id, term: termId, status: { $ne: 'processed' } };
-    const schedule = await StudentSchedule.findOneAndUpdate(updateFilter, { $set: { student: student._id, term: termId, scheduleType, entries: resolved, blockingIssues: issues, status: 'draft', reviewedBy: null, reviewedAt: null } }, { upsert: !previous, returnDocument: 'after', runValidators: true });
+    const scheduleVersion = (previous?.version || lastProcessed?.version || 0) + 1;
+    const schedule = await StudentSchedule.findOneAndUpdate(updateFilter, { $set: { student: student._id, term: termId, scheduleType, version: scheduleVersion, entries: resolved, blockingIssues: issues, status: 'draft', reviewedBy: null, reviewedAt: null } }, { upsert: !previous, returnDocument: 'after', runValidators: true });
     for (const entry of removed) await CourseOffering.updateOne({ _id: entry.offering }, { $inc: { 'slots.$[slot].assignedStudentCount': -1 } }, { arrayFilters: [{ 'slot._id': entry.slot, 'slot.assignedStudentCount': { $gt: 0 } }] });
     for (const entry of added) await CourseOffering.updateOne({ _id: entry.offering }, { $inc: { 'slots.$[slot].assignedStudentCount': 1 } }, { arrayFilters: [{ 'slot._id': entry.slot }] });
+    if (reopening) {
+      await recordScheduleAction({ student, schedule, action: 'reopened', staff: req.user, reopeningReason: req.body.reopeningReason });
+      await notifyUser(student, 'Schedule reopened', 'Your schedule was reopened for changes and is now a draft for review.');
+    }
     res.json({ schedule: { id: schedule._id, status: schedule.status, blockingIssues: issues }, message: 'Schedule draft saved' });
   } catch (error) { handleError(res, error, 'Unable to save schedule draft'); }
 };
@@ -309,7 +320,9 @@ exports.markReadyForReview = async (req, res) => {
     if (schedule.blockingIssues.length) return res.status(409).json({ message: 'Resolve all blocking issues before marking the draft ready', blockingIssues: schedule.blockingIssues });
     const issues = await calculateBlockingIssues(schedule.entries, student.major, student.currentSemester, 'advising');
     if (issues.length) return res.status(409).json({ message: 'The draft is incomplete', blockingIssues: issues });
+    const wasReadyForReview = schedule.status === 'readyForStudentReview';
     schedule.status = 'readyForStudentReview'; schedule.reviewedBy = req.user.email; schedule.reviewedAt = new Date(); await schedule.save();
+    if (!wasReadyForReview) await notifyUser(student, 'Schedule ready for review', 'Your advisor has submitted a schedule for your review.');
     res.json({ message: 'Schedule marked Ready for Student Review', status: schedule.status });
   } catch (error) { handleError(res, error, 'Unable to mark schedule ready for review'); }
 };
@@ -325,6 +338,8 @@ exports.processSchedule = async (req, res) => {
     if (issues.length) return res.status(409).json({ message: 'The schedule is incomplete', blockingIssues: issues });
     const previousProcessed = await StudentSchedule.findOne({ student: student._id, term: schedule.term, status: 'processed' }).sort({ updatedAt: -1 });
     schedule.status = 'processed'; schedule.reviewedBy = req.user.email; schedule.reviewedAt = new Date(); await schedule.save();
+    await recordScheduleAction({ student, schedule, action: 'processed', staff: req.user });
+    await notifyUser(student, 'Schedule processed', 'Your schedule has been processed and is available in your weekly schedule.');
     if (previousProcessed) {
       const retainedKeys = new Set(schedule.entries.map((entry) => `${entry.offering}:${entry.slot}`));
       const decremented = new Set();
