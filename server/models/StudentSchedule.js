@@ -13,6 +13,10 @@ const StudentScheduleSchema = new mongoose.Schema({
   status: { type: String, enum: ['draft', 'readyForStudentReview', 'processed'], default: 'draft' },
   pendingRequestType: { type: String, trim: true },
   entries: { type: [ScheduleEntrySchema], default: [] },
+  mandatoryCourses: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Course' }],
+  bachelorProjectSeason: { type: String, enum: ['Winter', 'Spring'] },
+  additionalCourseIds: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Course' }],
+  additionalCoursesApprovalStatus: { type: String, enum: ['notRequired', 'pending', 'approved', 'rejected'], default: 'notRequired' },
   blockingIssues: [{ type: String, trim: true }],
   reviewedBy: { type: String, trim: true },
   reviewedAt: Date

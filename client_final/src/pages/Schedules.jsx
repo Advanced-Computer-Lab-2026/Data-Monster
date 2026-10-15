@@ -1,6 +1,7 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { schedulesApi, studentsApi } from '../services/api.js';
 import AdvisorPreferencesPanel from './AdvisorPreferencesPanel.jsx';
+import AdvisingDraftPanel from './AdvisingDraftPanel.jsx';
 
 const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const emptyEntry = () => ({ courseId: '', offeringId: '', slotId: '' });
@@ -32,6 +33,8 @@ function RegisteredCourseDetails({ schedule }) {
   const sections = schedule.entries.filter((entry) => entry.courseCode === selectedCode);
   return <div className="registered-course-details">
     <h4>Registered courses · {schedule.totalCreditHours} total credit hours</h4>
+    {schedule.bachelorProjectSeason && <p>Bachelor project · {schedule.bachelorProjectSeason}</p>}
+    {schedule.additionalCourses?.length > 0 && <p>Additional courses: {schedule.additionalCourses.map((course) => course.code).join(', ')} · {schedule.additionalCoursesApprovalStatus === 'pending' ? 'extra-hours approval and payment pending' : schedule.additionalCoursesApprovalStatus}</p>}
     <div className="admin-form-grid">
       <label className="admin-field">Course<select value={selectedCode} onChange={(event) => setSelectedCode(event.target.value)}><option value="">Select a registered course</option>{courses.map((entry) => <option key={entry.courseCode} value={entry.courseCode}>{entry.courseCode} · {entry.courseName} · {entry.creditHours} credits</option>)}</select></label>
       {selected && <p className="admin-field">{selected.courseName}<strong>{selected.creditHours} credit hours</strong></p>}
@@ -53,11 +56,14 @@ export default function Schedules({ user }) {
   const [studyGroup, setStudyGroup] = useState('');
   const [entries, setEntries] = useState([emptyEntry()]);
   const [studentId, setStudentId] = useState(user.studentId || '');
+  const [viewableStudents, setViewableStudents] = useState([]);
+  const [viewStudentSearch, setViewStudentSearch] = useState('');
   const [students, setStudents] = useState([]);
   const [assignStudentId, setAssignStudentId] = useState('');
   const [assignmentGroups, setAssignmentGroups] = useState([]);
   const [assignStudyGroup, setAssignStudyGroup] = useState('');
   const [schedule, setSchedule] = useState(null);
+  const scheduleViewerRef = useRef(null);
   const [swapOptions, setSwapOptions] = useState(null);
   const [swapRequests, setSwapRequests] = useState([]);
   const [openSwapRequests, setOpenSwapRequests] = useState([]);
@@ -84,6 +90,61 @@ export default function Schedules({ user }) {
     } catch (error) { setMessage(error.response?.data?.message || 'Unable to load schedule options.'); }
   }, [isCoordinator]);
   useEffect(() => { loadOptions(); }, [loadOptions]);
+
+  useEffect(() => {
+    if (user.role !== 'advisingStudent' || !user.studentId) return undefined;
+    let active = true;
+    const refreshOwnSchedule = async () => {
+      try {
+        const { data } = await studentsApi.get(`/${encodeURIComponent(user.studentId)}/schedule`);
+        if (!active) return;
+        setStudentId(user.studentId);
+        setSchedule(data.schedule);
+        setMessage(`${data.student.fullName} · ${data.schedule.term?.name || ''} · ${data.schedule.status}`);
+      } catch (error) {
+        if (!active) return;
+        setSchedule(null);
+        if (error.response?.status === 404) setMessage('Your schedule will appear here when your advisor marks it ready for student review. This page checks for updates automatically.');
+        else setMessage(error.response?.data?.message || 'Unable to load your schedule.');
+      }
+    };
+    const refreshWhenVisible = () => { if (document.visibilityState === 'visible') refreshOwnSchedule(); };
+    refreshOwnSchedule();
+    const interval = window.setInterval(refreshWhenVisible, 5000);
+    window.addEventListener('focus', refreshWhenVisible);
+    document.addEventListener('visibilitychange', refreshWhenVisible);
+    return () => {
+      active = false;
+      window.clearInterval(interval);
+      window.removeEventListener('focus', refreshWhenVisible);
+      document.removeEventListener('visibilitychange', refreshWhenVisible);
+    };
+  }, [user.role, user.studentId]);
+
+  useEffect(() => {
+    if (!['advisor', 'coordinator'].includes(user.role)) return;
+    const rosterRequest = user.role === 'coordinator'
+      ? studentsApi.get('/', { params: { accountStatus: 'active' } })
+      : studentsApi.get('/advising-roster');
+    rosterRequest
+      .then(({ data }) => setViewableStudents((data.students || []).map((student) => ({
+        ...student,
+        id: String(student.id),
+        studentId: student.studentId || '',
+        studentType: student.studentType || 'advising'
+      }))))
+      .catch(() => setViewableStudents([]));
+  }, [user.role]);
+
+  const showUpdatedStudentSchedule = useCallback(async (studentRecordId, selectedTermId) => {
+    const selected = viewableStudents.find((student) => String(student.id) === String(studentRecordId));
+    const identifier = selected?.studentId || studentRecordId;
+    const { data } = await studentsApi.get(`/${encodeURIComponent(identifier)}/schedule`, { params: { termId: selectedTermId } });
+    setStudentId(identifier);
+    setSchedule(data.schedule);
+    setMessage(`${data.student.fullName} · ${data.schedule.term?.name || ''} · ${data.schedule.status}`);
+    window.requestAnimationFrame(() => scheduleViewerRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+  }, [viewableStudents]);
 
   useEffect(() => {
     if (!isCoordinator || !assignStudentId || !termId) { setAssignmentGroups([]); setAssignStudyGroup(''); return undefined; }
@@ -218,7 +279,7 @@ export default function Schedules({ user }) {
   return <section className="schedule-workspace">
     <div className="admin-heading"><div><span className="admin-eyebrow">WEEKLY SCHEDULE</span><h2>Student schedule</h2><p>View the current schedule as a weekly calendar, including days off.</p></div></div>
     {message && <div className="admin-message" role="status">{message}</div>}
-    {['advisor', 'coordinator'].includes(user.role) && <AdvisorPreferencesPanel />}
+    {['advisor', 'coordinator'].includes(user.role) && <><AdvisingDraftPanel onScheduleUpdated={showUpdatedStudentSchedule} /><AdvisorPreferencesPanel /></>}
     {isCoordinator && <form className="admin-card admin-form admin-template" onSubmit={saveTemplate}>
       <h3>Standard schedule templates</h3><p>Create or update the standard student timetable for a major, semester, study group and term. Published offerings only.</p>
       <div className="admin-form-grid">
@@ -242,8 +303,12 @@ export default function Schedules({ user }) {
       <button className="admin-primary" disabled={busy || !entries.length}>Save template</button>
       {templates.length > 0 && <p>Existing template loaded.</p>}
     </form>}
-    <form className="admin-card schedule-viewer" onSubmit={viewSchedule}>
-      <h3>View a student's schedule</h3><div className="schedule-viewer-controls"><label className="admin-field">Student ID (not database ID)<input value={studentId} onChange={(e) => setStudentId(e.target.value)} required inputMode="numeric" pattern="[0-9]{2}-[0-9]{4,5}" title="Enter the student number, for example 61-20001." placeholder="e.g. 61-20001" /></label><button className="admin-primary" type="submit">View schedule</button></div>
+    <form className="admin-card schedule-viewer" ref={scheduleViewerRef} onSubmit={viewSchedule}>
+      <h3>View a student's schedule</h3><div className="schedule-viewer-controls">{['advisor', 'coordinator'].includes(user.role) && <label className="admin-field">Find student<input value={viewStudentSearch} onChange={(event) => setViewStudentSearch(event.target.value)} placeholder="Search name or ID, e.g. Farida or 61-2401" /></label>}<label className="admin-field">{['advisor', 'coordinator'].includes(user.role) ? 'Student' : 'Student ID'}{['advisor', 'coordinator'].includes(user.role) ? <select value={viewableStudents.find((student) => student.studentId === studentId)?.id || ''} onChange={(event) => {
+        const selected = viewableStudents.find((student) => student.id === event.target.value);
+        setStudentId(selected?.studentId || ''); setSchedule(null); setMessage('');
+      }} required><option value="">Select a student</option>{viewableStudents.filter((student) => `${student.fullName} ${student.studentId}`.toLowerCase().includes(viewStudentSearch.trim().toLowerCase())).map((student) => <option key={student.id} value={student.id}>{student.fullName} · {student.studentId}{user.role === 'coordinator' ? ` · ${student.studentType === 'normal' ? 'Normal' : 'Advising'}` : ''}</option>)}</select> : <input value={studentId} onChange={(e) => setStudentId(e.target.value)} required inputMode="numeric" pattern="[0-9]{2}-[0-9]{4,5}" title="Enter the student number, for example 61-20001." placeholder="e.g. 61-20001" />}</label><button className="admin-primary" type="submit">View schedule</button></div>
+      {schedule && <p><strong>Schedule status:</strong> {schedule.status} · {schedule.type === 'advising' ? 'Advising draft' : 'Standard schedule'}{schedule.term?.name ? ` · ${schedule.term.name}` : ''}</p>}
       <WeeklyCalendar schedule={schedule} />
       <RegisteredCourseDetails schedule={schedule} />
       {schedule && isStudent && <div className="schedule-actions"><button type="button" className="admin-secondary" onClick={downloadSchedule}>Download processed schedule</button><button type="button" className="admin-secondary" onClick={() => window.print()}>Print schedule</button></div>}

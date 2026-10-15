@@ -98,6 +98,62 @@ exports.createOffering = asyncHandler(async (req, res) => {
   res.status(201).json({ offering });
 });
 
+// Req 24: copy a previous term's offering structure as unpublished drafts.
+exports.duplicateOfferings = asyncHandler(async (req, res) => {
+  const { sourceAcademicYear, sourceSeason, targetTermId } = req.body;
+  if (!String(sourceAcademicYear || '').trim() || !['Winter', 'Spring', 'Summer'].includes(sourceSeason) || !targetTermId) {
+    return res.status(400).json({ message: 'sourceAcademicYear, sourceSeason and targetTermId are required' });
+  }
+  const target = await AcademicTerm.findById(targetTermId);
+  if (!target) return res.status(404).json({ message: 'Target academic term was not found' });
+  if (target.academicYear === String(sourceAcademicYear).trim() && target.season === sourceSeason) {
+    return res.status(400).json({ message: 'Choose a target term different from the source term' });
+  }
+  const source = await AcademicTerm.findOne({ academicYear: String(sourceAcademicYear).trim(), season: sourceSeason });
+  if (!source) return res.status(404).json({ message: 'Source academic term was not found' });
+  const [sourceOfferings, existing] = await Promise.all([
+    CourseOffering.find({ term: source._id }).populate('course', 'code').lean(),
+    CourseOffering.find({ term: target._id }).select('course instructors slots').populate('course', 'code').lean()
+  ]);
+  const existingCodes = new Set(existing.map((item) => item.course?.code).filter(Boolean));
+  const created = [];
+  const skipped = [];
+  const conflicts = [];
+  const targetBusy = [...existing];
+  for (const original of sourceOfferings) {
+    const code = original.course?.code;
+    if (!code) { skipped.push({ offeringId: original._id, reason: 'Course record is missing' }); continue; }
+    if (existingCodes.has(code)) { skipped.push({ courseCode: code, reason: 'An offering already exists in the target term' }); continue; }
+    const slots = (original.slots || []).map((slot) => ({
+      type: slot.type, groupNumber: slot.groupNumber, day: slot.day, startTime: slot.startTime,
+      endTime: slot.endTime, room: slot.room, maximumCapacity: slot.maximumCapacity, assignedStudentCount: 0
+    }));
+    const issues = [];
+    for (let index = 0; index < slots.length; index += 1) {
+      for (const otherSlot of slots.slice(index + 1)) {
+        if (overlaps(slots[index], otherSlot)) issues.push({ courseCode: code, conflictingCourseCode: code, day: slots[index].day, startTime: slots[index].startTime, endTime: slots[index].endTime, conflict: String(slots[index].room || '').trim() && String(slots[index].room || '').trim().toLowerCase() === String(otherSlot.room || '').trim().toLowerCase() ? 'room' : 'instructor', withinOffering: true });
+      }
+    }
+    for (const slot of slots) {
+      for (const other of targetBusy) {
+        const sharedInstructor = (original.instructors || []).some((name) => (other.instructors || []).some((otherName) => otherName.trim().toLowerCase() === name.trim().toLowerCase()));
+        for (const otherSlot of other.slots || []) {
+          if (!overlaps(slot, otherSlot)) continue;
+          const room = String(slot.room || '').trim().toLowerCase();
+          const sameRoom = Boolean(room) && room === String(otherSlot.room || '').trim().toLowerCase();
+          if (sameRoom || sharedInstructor) issues.push({ courseCode: code, conflictingCourseCode: other.course?.code, day: slot.day, startTime: slot.startTime, endTime: slot.endTime, conflict: sameRoom ? 'room' : 'instructor' });
+        }
+      }
+    }
+    const copy = await CourseOffering.create({ course: original.course._id, term: target._id, instructors: original.instructors || [], eligibleMajors: original.eligibleMajors || [], eligibleSemesters: original.eligibleSemesters || [], published: false, slots });
+    created.push(copy);
+    existingCodes.add(code);
+    targetBusy.push({ ...copy.toObject(), course: original.course });
+    conflicts.push(...issues);
+  }
+  res.status(201).json({ message: 'Offerings copied as unpublished drafts', sourceTerm: { academicYear: source.academicYear, season: source.season }, targetTerm: { id: target._id, name: target.name, academicYear: target.academicYear, season: target.season }, createdCount: created.length, skippedCount: skipped.length, conflictCount: conflicts.length, created: created.map((item) => item._id), skipped, conflicts });
+});
+
 exports.updateOffering = asyncHandler(async (req, res) => {
   const offering = await CourseOffering.findById(req.params.offeringId);
   if (!offering) return res.status(404).json({ message: 'Course offering was not found' });
