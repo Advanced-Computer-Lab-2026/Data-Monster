@@ -126,7 +126,13 @@ exports.removeAdvisor = async (req, res) => {
 // the change is appended to the AdvisorAssignment history.
 exports.assignAdvisor = async (req, res) => {
   try {
-    const student = await User.findOne({ studentId: req.params.studentId?.trim() });
+    const studentId = String(req.params.studentId ?? '').trim();
+    if (!studentId) return res.status(400).json({ message: 'A student ID is required' });
+
+    const advisorEmail = typeof req.body?.advisorEmail === 'string' ? normalizeEmail(req.body.advisorEmail) : '';
+    if (!advisorEmail) return res.status(400).json({ message: 'A valid advisorEmail is required' });
+
+    const student = await User.findOne({ studentId });
     if (!student || !['normalStudent', 'advisingStudent'].includes(student.role)) {
       return res.status(404).json({ message: 'No student exists with this student ID' });
     }
@@ -134,13 +140,14 @@ exports.assignAdvisor = async (req, res) => {
       return res.status(400).json({ message: 'Advisors can only be assigned to advising students' });
     }
 
-    const found = await findAdvisorByEmail(req.body.advisorEmail);
+    const found = await findAdvisorByEmail(advisorEmail);
     if (!found.advisor) return res.status(found.status).json({ message: found.message });
     const advisor = found.advisor;
     if (!advisor.isActive) return res.status(409).json({ message: 'This advisor account is deactivated' });
     if (!inSystem(advisor)) return res.status(409).json({ message: 'This advisor has been removed from the advising system' });
 
-    const previousEmail = student.assignedAdvisorEmail || null;
+    const previousStoredEmail = student.assignedAdvisorEmail || null;
+    const previousEmail = normalizeEmail(previousStoredEmail) || null;
     if (previousEmail === advisor.email) {
       return res.status(409).json({ message: `${advisor.fullName} is already assigned to this student` });
     }
@@ -148,28 +155,51 @@ exports.assignAdvisor = async (req, res) => {
 
     // Guard against a concurrent change: only update if the advisor is still the one we read.
     const updated = await User.findOneAndUpdate(
-      { _id: student._id, assignedAdvisorEmail: previousEmail },
+      { _id: student._id, assignedAdvisorEmail: previousStoredEmail },
       { $set: { assignedAdvisorEmail: advisor.email } },
       { returnDocument: 'after' }
     );
     if (!updated) return res.status(409).json({ message: "The student's advisor changed while you were working. Refresh and try again." });
 
-    const reason = typeof req.body.reason === 'string' ? req.body.reason.trim().slice(0, 500) : '';
-    await AdvisorAssignment.create({
-      student: student._id, studentId: student.studentId,
-      action: previousEmail ? 'reassigned' : 'assigned',
-      advisorEmail: advisor.email, advisorName: advisor.fullName,
-      ...(previousEmail ? { previousAdvisorEmail: previousEmail, previousAdvisorName: previous?.fullName } : {}),
-      ...(reason ? { reason } : {}), ...actor(req.user)
-    });
+    const reason = typeof req.body?.reason === 'string' ? req.body.reason.trim().slice(0, 500) : '';
+    try {
+      await AdvisorAssignment.create({
+        student: student._id, studentId: student.studentId,
+        action: previousEmail ? 'reassigned' : 'assigned',
+        advisorEmail: advisor.email, advisorName: advisor.fullName,
+        ...(previousEmail ? { previousAdvisorEmail: previousEmail, previousAdvisorName: previous?.fullName } : {}),
+        ...(reason ? { reason } : {}), ...actor(req.user)
+      });
+    } catch (error) {
+      const rollbackUpdate = previousStoredEmail
+        ? { $set: { assignedAdvisorEmail: previousStoredEmail } }
+        : { $unset: { assignedAdvisorEmail: '' } };
+      try {
+        const rolledBack = await User.findOneAndUpdate(
+          { _id: student._id, assignedAdvisorEmail: advisor.email },
+          rollbackUpdate,
+          { returnDocument: 'after' }
+        );
+        if (!rolledBack) console.error('Unable to roll back advisor assignment after history write failed');
+      } catch (rollbackError) {
+        console.error('Unable to roll back advisor assignment:', rollbackError.message);
+      }
+      throw error;
+    }
 
     await notifyUser(advisor, 'Advising student assigned', `${student.fullName} (${student.studentId}) has been assigned to you.`);
 
     res.status(200).json({
       message: previousEmail ? `Student reassigned to ${advisor.fullName}` : `${advisor.fullName} assigned to the student`,
-      student: { id: student._id, studentId: student.studentId, fullName: student.fullName, assignedAdvisor: { fullName: advisor.fullName, email: advisor.email } }
+      student: {
+        id: student._id,
+        studentId: student.studentId,
+        fullName: student.fullName,
+        assignedAdvisor: { fullName: advisor.fullName, email: updated.assignedAdvisorEmail || advisor.email }
+      }
     });
-  } catch {
+  } catch (error) {
+    console.error('Unable to assign advisor:', error.message);
     res.status(500).json({ message: 'Unable to assign the advisor' });
   }
 };

@@ -6,7 +6,7 @@ const emailPattern = /^[^\s@]+@guc\.edu\.eg$/i;
 
 const errorText = (error, fallback) => error.response?.data?.message || fallback;
 const emailNote = (status) => status === 'sent' ? 'A notification email was sent to the advisor.'
-  : status === 'logged' ? 'Email delivery is not configured, so the notification was printed in the server terminal.'
+  : status === 'logged' ? 'No email was sent because SMTP delivery was not configured.'
   : 'The change was saved, but the notification email could not be sent.';
 
 function AdvisorRoster({ onChanged }) {
@@ -90,6 +90,7 @@ function AdvisorAssignment({ refreshKey }) {
       const [studentResult, advisorResult] = await Promise.all([coordinatorApi.get('/advising-students'), coordinatorApi.get('/advisors')]);
       setStudents(studentResult.data.students);
       setAdvisors(advisorResult.data.advisors.filter((advisor) => advisor.inAdvisingSystem && advisor.accountStatus === 'Active'));
+      setChoice({});
     } catch (error) { setMessage(errorText(error, 'Unable to load advising students.')); }
   }, []);
   useEffect(() => { load(); }, [load, refreshKey]);
@@ -101,9 +102,17 @@ function AdvisorAssignment({ refreshKey }) {
   };
 
   const assign = async (student) => {
+    const advisorEmail = choice[student.studentId] ?? student.assignedAdvisor?.email ?? '';
+    if (!advisorEmail || advisorEmail === student.assignedAdvisor?.email) {
+      setMessage(student.assignedAdvisor
+        ? 'Choose a different advisor before reassigning this student.'
+        : 'Choose an advisor before assigning this student.');
+      return;
+    }
+
     setBusy(true); setMessage('');
     try {
-      const { data } = await coordinatorApi.put(`/students/${student.studentId}/advisor`, { advisorEmail: choice[student.studentId] });
+      const { data } = await coordinatorApi.put(`/students/${encodeURIComponent(student.studentId)}/advisor`, { advisorEmail });
       setMessage(data.message);
       await load();
       if (selected?.studentId === student.studentId) await loadHistory(student);
@@ -115,21 +124,44 @@ function AdvisorAssignment({ refreshKey }) {
     <div className="admin-card">
       <div className="admin-card-title"><div><h3>Advising students</h3><p>Choose an advisor and assign or reassign. Schedules, requests and plans are kept.</p></div></div>
       {message && <div className="admin-message" role="status">{message}</div>}
-      <div className="admin-course-list" style={{ maxHeight: 520 }}>{students.map((student) => <div key={student.id} className={`admin-course-row ${selected?.studentId === student.studentId ? 'selected' : ''}`} style={{ cursor: 'default', gap: 12 }}>
-        <span><strong>{student.studentId} · {student.fullName}</strong><small>{student.major} · Semester {student.currentSemester} · {student.assignedAdvisor ? `Advisor: ${student.assignedAdvisor.fullName}` : 'No advisor assigned'}</small></span>
-  <span style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-    <button className="admin-secondary" onClick={() => { setViewMode('advisor'); loadHistory(student); }}>
-      Advisor History
-    </button> 
-    <button className="admin-primary" onClick={() => { setViewMode('academic'); setSelected(student); }}>
-      Academic History
-    </button>
-    <button className="admin-primary" disabled={busy || !choice[student.studentId]} onClick={() =>
-  assign(student)}>
-      {student.assignedAdvisor ? 'Reassign' : 'Assign'}
-    </button>
-  </span>
-      </div>)}{!students.length && <p>No advising students found.</p>}</div>
+      <div className="admin-course-list" style={{ maxHeight: 520 }}>{students.map((student) => {
+        const currentAdvisorEmail = student.assignedAdvisor?.email || '';
+        const selectedAdvisorEmail = choice[student.studentId] ?? currentAdvisorEmail;
+        const canAssign = Boolean(selectedAdvisorEmail) && selectedAdvisorEmail !== currentAdvisorEmail;
+        const currentAdvisorIsAvailable = advisors.some((advisor) => advisor.email === currentAdvisorEmail);
+        return <div key={student.id} className={`admin-course-row ${selected?.studentId === student.studentId ? 'selected' : ''}`} style={{ cursor: 'default', gap: 12, flexWrap: 'wrap' }}>
+          <span style={{ flex: '1 1 180px' }}><strong>{student.studentId} · {student.fullName}</strong><small>{student.major} · Semester {student.currentSemester} · {student.assignedAdvisor ? `Advisor: ${student.assignedAdvisor.fullName}` : 'No advisor assigned'}</small></span>
+          <span style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', justifyContent: 'flex-end' }}>
+            <label className="admin-field" style={{ minWidth: 190 }}>
+              <span>Assign advisor</span>
+              <select
+                aria-label={`Advisor for ${student.fullName}`}
+                disabled={busy || !advisors.length}
+                value={selectedAdvisorEmail}
+                onChange={(event) => {
+                  setChoice((current) => ({ ...current, [student.studentId]: event.target.value }));
+                  setMessage('');
+                }}
+              >
+                <option value="">Choose an advisor</option>
+                {student.assignedAdvisor && !currentAdvisorIsAvailable && (
+                  <option value={currentAdvisorEmail} disabled>{student.assignedAdvisor.fullName} (inactive or removed)</option>
+                )}
+                {advisors.map((advisor) => <option key={advisor.id} value={advisor.email}>{advisor.fullName} · {advisor.email}</option>)}
+              </select>
+            </label>
+            <button className="admin-secondary" onClick={() => { setViewMode('advisor'); loadHistory(student); }}>
+              Advisor History
+            </button>
+            <button className="admin-primary" onClick={() => { setViewMode('academic'); setSelected(student); }}>
+              Academic History
+            </button>
+            <button className="admin-primary" disabled={busy || !canAssign} onClick={() => assign(student)}>
+              {student.assignedAdvisor ? 'Reassign' : 'Assign'}
+            </button>
+          </span>
+        </div>;
+      })}{!students.length && <p>No advising students found.</p>}</div>
     </div>
   {viewMode === 'advisor' ? (
     <div className="admin-card">
