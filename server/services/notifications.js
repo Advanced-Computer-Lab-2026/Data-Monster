@@ -7,6 +7,17 @@ exports.notifyUser = async (user, title, message) => {
   catch (error) { console.error('Unable to create in-app notification:', error.message); }
 };
 
+exports.notifyUserOnce = async (user, title, message, dedupeKey) => {
+  if (!user?._id || !dedupeKey) return;
+  try {
+    await Notification.updateOne(
+      { user: user._id, dedupeKey },
+      { $setOnInsert: { user: user._id, title, message, dedupeKey } },
+      { upsert: true }
+    );
+  } catch (error) { console.error('Unable to create one-time notification:', error.message); }
+};
+
 exports.notifyCoordinators = async (title, message) => {
   try {
     const coordinators = await User.find({ role: 'coordinator', isActive: true }).select('_id').lean();

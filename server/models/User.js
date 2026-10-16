@@ -62,6 +62,11 @@ const UserSchema = new mongoose.Schema({
     type: String,
     enum: ['Good Academic Standing', 'Probation']
   },
+  academicStandingHistory: [{
+    term: { type: mongoose.Schema.Types.ObjectId, ref: 'AcademicTerm', required: true },
+    standing: { type: String, enum: ['Good Academic Standing', 'Probation'], required: true },
+    warningSentAt: Date
+  }],
   assignedAdvisorEmail: {
     type: String,
     trim: true,
