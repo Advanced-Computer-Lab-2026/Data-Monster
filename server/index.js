@@ -10,9 +10,10 @@ const advisorRoutes = require('./routes/advisorRoutes');
 const scheduleRoutes = require('./routes/scheduleRoutes');
 const preferenceRoutes = require('./routes/preferenceRoutes');
 const calendarRoutes = require('./routes/calendarRoutes');
+const { startAdvisingDeadlineReminders } = require('./services/advisingDeadlineReminders');
 
 dotenv.config();
-connectDB();
+connectDB().then(() => startAdvisingDeadlineReminders());
 
 const app = express();
 

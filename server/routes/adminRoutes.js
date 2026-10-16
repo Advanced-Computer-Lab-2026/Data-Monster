@@ -12,11 +12,13 @@ const {
   updateStudentNotification,
   deleteStudentNotification
 } = require('../controllers/studentDataController');
+const { recordAcademicStanding } = require('../controllers/advisingRequirementController');
 
 const router = express.Router();
 router.use(protect, allowRoles('administrator'));
 router.patch('/users/:userId/status', updateUserAccountStatus);
 router.patch('/students/:studentId/profile', updateStudentProfile);
+router.put('/students/:studentId/academic-standing', recordAcademicStanding);
 router.get('/students/:studentId/wallet', listStudentWallet);
 router.post('/students/:studentId/wallet/transactions', addStudentWalletTransaction);
 router.get('/students/:studentId/notifications', listStudentNotifications);

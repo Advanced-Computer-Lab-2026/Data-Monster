@@ -6,7 +6,7 @@ const {
 } = require('../controllers/studentController');
 const { getStudentSchedule, getScheduleExport, getWholeScheduleSwapOptions } = require('../controllers/scheduleController');
 const { createSwapRequest, listOpenSwapRequests, completeSwapRequest, listMySwapRequests } = require('../controllers/swapRequestController');
-const { submitActionRequest, listMyActionRequests } = require('../controllers/actionRequestController');
+const { submitActionRequest, listMyActionRequests, withdrawSlotChangeRequest } = require('../controllers/actionRequestController');
 const { listStudentScheduleHistory } = require('../controllers/scheduleHistoryController');
 const {
   getTranscript,
@@ -52,6 +52,7 @@ router.get(
 router.get('/:studentId/schedule-history', protect, allowRoles('coordinator', 'administrator'), listStudentScheduleHistory);
 router.post('/action-requests/me', protect, allowRoles('normalStudent', 'advisingStudent'), submitActionRequest);
 router.get('/action-requests/me', protect, allowRoles('normalStudent', 'advisingStudent'), listMyActionRequests);
+router.patch('/action-requests/me/:requestId/withdraw', protect, allowRoles('advisingStudent'), withdrawSlotChangeRequest);
 
 // Req 55 - view the transcript for an attended academic year
 router.get(

@@ -33,6 +33,25 @@ exports.listMyActionRequests = async (req, res) => {
   } catch { res.status(500).json({ message: 'Unable to retrieve requests' }); }
 };
 
+exports.withdrawSlotChangeRequest = async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.requestId)) return res.status(400).json({ message: 'A valid request ID is required' });
+  try {
+    const request = await StudentActionRequest.findOneAndUpdate(
+      { _id: req.params.requestId, student: req.user._id, type: 'slotChange', status: 'requiresAction' },
+      { $set: { status: 'withdrawn', decidedAt: new Date() } },
+      { new: true }
+    );
+    if (!request) return res.status(404).json({ message: 'Open slot-change request not found' });
+    const advisor = req.user.assignedAdvisorEmail
+      ? await User.findOne({ email: req.user.assignedAdvisorEmail, role: 'advisor', isActive: true })
+      : null;
+    if (advisor) {
+      await notifyUser(advisor, 'Slot-change request withdrawn', `${req.user.fullName} (${req.user.studentId}) withdrew a slot-change request.`);
+    }
+    res.json({ message: 'Slot-change request withdrawn', request });
+  } catch { res.status(500).json({ message: 'Unable to withdraw request' }); }
+};
+
 exports.decideCoordinatorRequest = async (req, res) => {
   const { decision, note } = req.body || {};
   if (!['approved', 'rejected'].includes(decision)) return res.status(400).json({ message: 'decision must be approved or rejected' });

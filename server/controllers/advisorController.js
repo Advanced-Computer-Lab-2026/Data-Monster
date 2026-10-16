@@ -1,4 +1,5 @@
 const User = require('../models/User');
+const { notifyUser } = require('../services/notifications');
 const mongoose = require('mongoose');
 const AdvisorAssignment = require('../models/AdvisorAssignment');
 const AdvisorRosterEvent = require('../models/AdvisorRosterEvent');
@@ -161,6 +162,8 @@ exports.assignAdvisor = async (req, res) => {
       ...(previousEmail ? { previousAdvisorEmail: previousEmail, previousAdvisorName: previous?.fullName } : {}),
       ...(reason ? { reason } : {}), ...actor(req.user)
     });
+
+    await notifyUser(advisor, 'Advising student assigned', `${student.fullName} (${student.studentId}) has been assigned to you.`);
 
     res.status(200).json({
       message: previousEmail ? `Student reassigned to ${advisor.fullName}` : `${advisor.fullName} assigned to the student`,
