@@ -224,6 +224,42 @@ async function seedSchedules(templates, winter) {
   }
 }
 
+async function seedBachelorProjectEligibilityFixture(winter) {
+  const student = await User.findOne({ studentId: '61-2401' });
+  if (!student) throw new Error('Bachelor-project eligibility fixture account is missing');
+
+  const matchesMajor = (course) => String(course.major || '').split('/').map((major) => major.trim()).includes(student.major) || !['CS', 'DMET'].includes(course.major);
+  const coursesForCheck = await Course.find({}).select('code name major recommendedSemester').lean();
+  const required = coursesForCheck.filter((course) => matchesMajor(course) && course.recommendedSemester >= 1 && course.recommendedSemester <= 6);
+  const english = coursesForCheck.filter((course) => matchesMajor(course) && /english|\beng\b|rpw/i.test(`${course.code} ${course.name}`));
+  const completedCodes = [...new Set([...required, ...english].map((course) => course.code))];
+  const completedSet = new Set(completedCodes);
+  if (required.some((course) => !completedSet.has(course.code)) || english.some((course) => !completedSet.has(course.code))) {
+    throw new Error('Bachelor-project fixture transcript does not satisfy the eligibility rules');
+  }
+
+  student.transcript = completedCodes.map((courseCode) => {
+    const course = coursesForCheck.find((item) => item.code === courseCode);
+    const semesterTaken = course.recommendedSemester >= 1 && course.recommendedSemester <= 6 ? course.recommendedSemester : 1;
+    return {
+      courseCode,
+      grade: '3.0',
+      semesterTaken,
+      academicYear: `${2020 + semesterTaken}/${2021 + semesterTaken}`,
+      season: semesterTaken % 2 === 0 ? 'Spring' : 'Winter',
+      attempt: 'regular',
+      status: 'completed'
+    };
+  });
+  await student.save();
+
+  await StudentSchedule.findOneAndUpdate(
+    { student: student._id, term: winter._id, scheduleType: 'advising' },
+    { $set: { status: 'draft', entries: [], blockingIssues: [], slotChangeRequests: [] }, $unset: { bachelorProjectSeason: 1 } },
+    { upsert: true, returnDocument: 'after', runValidators: true, setDefaultsOnInsert: true }
+  );
+}
+
 async function seedProfilesAndAudit(termsByName, winter) {
   const completed = [
     { courseCode: 'CSEN 102', grade: '3.7', semesterTaken: 1, academicYear: '2023/2024', season: 'Winter', attempt: 'regular', status: 'completed' },
@@ -343,6 +379,7 @@ async function main() {
   const { templates, winter } = await seedOfferingsAndTemplates(terms);
   await seedSchedules(templates, winter);
   await seedProfilesAndAudit(terms, winter);
+  await seedBachelorProjectEligibilityFixture(terms.get('Winter 2027'));
   const verified = await verifyFixtures(terms);
   const counts = await Promise.all([User.countDocuments(), Course.countDocuments(), CurriculumRequirement.countDocuments(), AcademicTerm.countDocuments(), CourseOffering.countDocuments(), StandardScheduleTemplate.countDocuments(), StudentSchedule.countDocuments()]);
   console.log(`Full test fixtures upserted and verified: ${JSON.stringify(verified)}. Database totals: users=${counts[0]}, courses=${counts[1]}, requirements=${counts[2]}, terms=${counts[3]}, offerings=${counts[4]}, templates=${counts[5]}, schedules=${counts[6]}.`);

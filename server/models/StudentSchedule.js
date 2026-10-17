@@ -6,13 +6,26 @@ const ScheduleEntrySchema = new mongoose.Schema({
   slot: { type: mongoose.Schema.Types.ObjectId, required: true }
 }, { _id: false });
 
+const SlotChangeRequestSchema = new mongoose.Schema({
+  course: { type: mongoose.Schema.Types.ObjectId, ref: 'Course', required: true },
+  offering: { type: mongoose.Schema.Types.ObjectId, ref: 'CourseOffering', required: true },
+  slot: { type: mongoose.Schema.Types.ObjectId, required: true },
+  componentType: { type: String, enum: ['lecture', 'tutorial', 'lab'], required: true },
+  preferenceNote: { type: String, trim: true, maxlength: 500 },
+  status: { type: String, enum: ['pending', 'approved', 'rejected'], default: 'pending' },
+  requestedAt: { type: Date, default: Date.now }
+}, { timestamps: true });
+
 const StudentScheduleSchema = new mongoose.Schema({
   student: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
   term: { type: mongoose.Schema.Types.ObjectId, ref: 'AcademicTerm', required: true },
   scheduleType: { type: String, enum: ['standard', 'advising'], required: true },
+  bachelorProjectSeason: { type: String, enum: ['Winter', 'Spring'] },
+  bachelorProjectEligibilityCheckedAt: Date,
   status: { type: String, enum: ['draft', 'readyForStudentReview', 'processed'], default: 'draft' },
   pendingRequestType: { type: String, trim: true },
   entries: { type: [ScheduleEntrySchema], default: [] },
+  slotChangeRequests: { type: [SlotChangeRequestSchema], default: [] },
   blockingIssues: [{ type: String, trim: true }],
   reviewedBy: { type: String, trim: true },
   reviewedAt: Date

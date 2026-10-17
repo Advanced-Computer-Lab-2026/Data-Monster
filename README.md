@@ -274,6 +274,8 @@ npm run seed:all
 
 This upserts the role accounts and MET/DMET curriculum, adds 10 real elective catalogue entries plus two disposable course-validation fixtures, creates open Winter/Spring/Summer 2027 terms and a closed Winter 2026 term, and prepares published/draft offerings and two-group standard templates for both majors wherever the loaded curriculum has course requirements. Semester 8 has a bachelor-project requirement but no schedulable catalogue course in this branch. The seeder also adds processed normal-student schedules, ready/draft/processed advising schedules, transcript history, all six preference types, read and unread notifications, refund/payment wallet history, and advisor assignment/roster audit examples. It never clears collections; the named demo records are refreshed, and unrelated records are retained.
 
+The full fixture seeder also creates an advising student eligible for the bachelor project: student ID **61-2401** (`bachelor.project.fixture@student.guc.edu.eg`). Sign in as a coordinator, open **Student schedule**, enter `61-2401`, then view the schedule to test Requirement 60. The fixture has a Winter 2027 draft schedule and a passing transcript covering the courses used by the eligibility check.
+
 All fixture logins use `password123`. Seed data covers the relevant database-backed flows in this branch. The requirements workbook also describes swap-request creation/completion, slot-change requests, extra-hours/payment gateway flows, graduation plans, calendar OAuth, and schedule activity history; those features do not have implemented routes or data models in this branch, so this seeder cannot create operational fixtures for them.
 
 Start the backend:
@@ -298,6 +300,7 @@ All fictional test accounts use `password123`.
 | Role | Email | Status |
 | --- | --- | --- |
 | Advising student | `mariam.adel@student.guc.edu.eg` | Active |
+| Bachelor-project eligible advising student | `bachelor.project.fixture@student.guc.edu.eg` (`61-2401`) | Active |
 | Normal student | `student@student.guc.edu.eg` | Active |
 | Advisor | `advisor@guc.edu.eg` | Active |
 | Coordinator | `nour.elmasry@guc.edu.eg` | Active |
