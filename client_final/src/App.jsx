@@ -217,7 +217,7 @@ const Dashboard = () => {
   } else if (page === 'advisors' && user.role === 'coordinator') {
     workspace = <AdvisorManagement />;
   } else if (page === 'advisor-students' && user.role === 'advisor') {
-    workspace = <AdvisorStudents />;
+    workspace = <AdvisorStudents user={user} />;
   } else if (page === 'slot-change-requests' && user.role === 'advisor') {
     workspace = <AdvisorSlotChanges />;
   } else if (page === 'profile') {

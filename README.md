@@ -133,6 +133,12 @@ Students, advisors, and coordinators can view a student's academic history, orga
 2. **GET** `http://localhost:5001/api/students/:studentId/history` (where `:studentId` can be the MongoDB `_id`, GUC ID, or email).
 3. Verify the response contains `completed`, `current`, and `remaining` arrays.
 
+### Requirement 103 — Advisor graduation plans
+
+An advisor opens one of their assigned students from **My advising students → Open → Graduation plan**. The editor loads remaining required courses from the student's latest transcript and applicable `CurriculumRequirement` rows, excluding courses already passed or currently in progress. It also loads future academic terms, course offering seasons, prerequisites, the standard credit-hour allowance, and any clearly stated approved extra-hours amount. An approved exit-exam request replaces a failed required course only when its `relatedId` is that course code and it is the student's single failed required course. Save requires every remaining course exactly once, an offering season match, completed or earlier-term prerequisites, and term totals within the applicable allowance. Plans persist by student and reload in the editor.
+
+The advisor API is `GET /api/advisor/graduation-plans/:studentId` to load options and the saved plan, and `PUT /api/advisor/graduation-plans/:studentId` with `{"assignments":[{"courseId":"COURSE_ID","termId":"TERM_ID"}]}` to save. Only the assigned advisor can load or change a student's plan.
+
 
 ### Requirement 22 — Create course offerings and teaching slots
 

@@ -9,6 +9,7 @@ const User = require('../models/User');
 
 const { recordScheduleAction } = require('../services/scheduleHistory');
 const { notifyUser } = require('../services/notifications');
+const { gradeIsFailed, mandatoryTranscriptCodes, studentHourAllowance } = require('../utils/advisingRules');
 
 const SchedulingPreference = require('../models/SchedulingPreference');
 
@@ -317,28 +318,6 @@ exports.saveStudentSchedule = async (req, res) => {
     res.json({ schedule: { id: schedule._id, status: schedule.status, blockingIssues: issues }, message: 'Schedule draft saved' });
   } catch (error) { handleError(res, error, 'Unable to save schedule draft'); }
 };
-
-function gradeIsFailed(grade) {
-  const value = String(grade || '').trim().toUpperCase();
-  if (['F', 'FAIL', 'FAILED'].includes(value)) return true;
-  const numeric = Number(value);
-  return value !== '' && Number.isFinite(numeric) && numeric < 2;
-}
-
-function mandatoryTranscriptCodes(student) {
-  const latestByCode = new Map();
-  for (const item of student.transcript || []) latestByCode.set(item.courseCode, item);
-  return [...latestByCode.entries()]
-    .filter(([, item]) => item.status === 'unattended' || (item.status === 'completed' && gradeIsFailed(item.grade)))
-    .map(([code]) => code);
-}
-
-function studentHourAllowance(student) {
-  const base = student.currentSemester <= 4 ? 34 : student.currentSemester <= 6 ? 30 : student.currentSemester === 7 ? 28 : 24;
-  return student.academicStanding === 'Probation' && Number(student.gpa) >= 3.7
-    ? Math.ceil(base * 0.75)
-    : base;
-}
 
 async function bachelorProjectEligibility(student) {
   const semesterOneToSix = await CurriculumRequirement.find({ major: { $in: [student.major, 'ALL'] }, semester: { $lte: 6 }, kind: 'course', courseCode: { $exists: true, $ne: '' }, appliesTo: { $in: ['all', 'advisingStudent'] } }).select('courseCode').lean();
