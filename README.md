@@ -1,5 +1,29 @@
 # University Schedule Management System
 
+### Calendar sync, coordinator workflows, notifications, and schedule audit
+
+Students can connect Google Calendar from **Weekly schedule**. The OAuth consent requests only the Google Calendar events scope; the application never requests or stores a calendar password. Calendar refresh tokens are encrypted in MongoDB using `CALENDAR_TOKEN_ENCRYPTION_KEY`. Configure a Google OAuth web client with the callback URI from `server/.env.example`. Sync creates or updates weekly recurring events from the processed schedule for the term's teaching period using `UNIVERSITY_TIMEZONE` (default `Africa/Cairo`), and removes stale events for that term. Events include course code/name, slot type, time, room, and listed instructor.
+add to .env:
+```
+GOOGLE_OAUTH_CLIENT_ID=819661556769-e54e6krr0eecjbnqbbgh1hj4gas588vs.apps.googleusercontent.com
+GOOGLE_OAUTH_CLIENT_SECRET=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
+GOOGLE_CALENDAR_REDIRECT_URI=http://localhost:5000/api/calendar/google/callback
+CALENDAR_TOKEN_ENCRYPTION_KEY=370cd096da39cdf4ab951e92dc143ceeed6a54fc64826b4328711694ab4347a9
+UNIVERSITY_TIMEZONE=Africa/Cairo
+```
+
+Student action requests are submitted and listed at `POST/GET /api/students/action-requests/me`. Request `type` may be `graduationPlan`, `exitExam`, `mandatoryCourseRemoval`, `extraHours`, `financialReversal`, `deferredCharge`, or `slotChange`. Graduation-plan, exit-exam, mandatory-course-removal, extra-hours, financial-reversal, and deferred-charge submissions create coordinator in-app notifications. Slot-change requests notify the student's assigned advisor and can be decided at `/api/advisor/slot-change-requests/:requestId/decision`. Coordinators resolve their action queue at `/api/coordinator/action-requests/:requestId/decision`. Students receive in-app notifications for decisions, relevant group-swap openings/completions, schedule review/processing/reopening, and wallet payments/refunds. Deferred charges and financial reversals become settled only after their matching wallet payment/refund is recorded.
+
+## Requirements 118, 119, and 121 — Advising notifications and reminders
+
+- **Requirement 118:** Administrators record a student's academic standing for a specific term with `PUT /api/admin/students/:studentId/academic-standing` and JSON `{"termId":"TERM_ID","academicStanding":"Probation"}` (or `Good Academic Standing`). If the current and immediately previous academic terms are both recorded as Probation, the student receives one warning email for the current term. The email warns that continued probation in the following semester may expose the student to termination. Configure `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, and `MAIL_FROM` for email delivery; without SMTP configuration the message is written to the server terminal.
+- **Requirement 119:** Advisors receive an in-app notification when an advising student is assigned or reassigned to them, submits a slot-change request, or withdraws an open slot-change request. Students can withdraw their own open slot-change request from **My requests**; the API is `PATCH /api/students/action-requests/me/:requestId/withdraw`.
+- **Requirement 121:** A background check runs every six hours. During the seven days before an academic term's advising deadline, it sends one in-app reminder for each open advising student schedule to that student's assigned advisor and to coordinators. A schedule is open until it is processed. Reminders are deduplicated by recipient, student, and term.
+
+To record standing, log in with an administrator token, find a term ID using `GET /api/admin/terms`, then call `PUT /api/admin/students/:studentId/academic-standing`. To check Requirement 119, assign an advising student, submit a slot-change request as that student, and withdraw it while it is still open; verify the advisor's notifications. Requirement 121 reminders are generated automatically when a term enters the seven-day window and has unprocessed advising schedules.
+
+The coordinator **Workflow dashboard** shows open/completed normal-student group swaps and advising-student schedule/request/settlement states. These states are derived from schedule, action-request, and wallet records; advisors have no endpoint to manually set workflow states. Schedule processing and reopening actions are recorded automatically with student ID, schedule version, staff name/email/role, timestamp, and reopening reason. Coordinators and administrators can view all advising-student history from **Schedule history** or view one advising student's history in the student directory. APIs are `GET /api/schedules/history` and `GET /api/students/:studentId/schedule-history`.
+
 A MERN-stack application for managing GUC students, advisors, curriculum data, and university scheduling workflows.
 
 ## Current Scope
@@ -109,6 +133,12 @@ Students, advisors, and coordinators can view a student's academic history, orga
 2. **GET** `http://localhost:5001/api/students/:studentId/history` (where `:studentId` can be the MongoDB `_id`, GUC ID, or email).
 3. Verify the response contains `completed`, `current`, and `remaining` arrays.
 
+### Requirement 103 — Advisor graduation plans
+
+An advisor opens one of their assigned students from **My advising students → Open → Graduation plan**. The editor loads remaining required courses from the student's latest transcript and applicable `CurriculumRequirement` rows, excluding courses already passed or currently in progress. It also loads future academic terms, course offering seasons, prerequisites, the standard credit-hour allowance, and any clearly stated approved extra-hours amount. An approved exit-exam request replaces a failed required course only when its `relatedId` is that course code and it is the student's single failed required course. Save requires every remaining course exactly once, an offering season match, completed or earlier-term prerequisites, and term totals within the applicable allowance. Plans persist by student and reload in the editor.
+
+The advisor API is `GET /api/advisor/graduation-plans/:studentId` to load options and the saved plan, and `PUT /api/advisor/graduation-plans/:studentId` with `{"assignments":[{"courseId":"COURSE_ID","termId":"TERM_ID"}]}` to save. Only the assigned advisor can load or change a student's plan.
+
 
 ### Requirement 22 — Create course offerings and teaching slots
 
@@ -137,7 +167,7 @@ The API rejects invalid slot times, non-positive capacity, capacity below the gr
 
 **Postman checks:** With an administrator token and an offering created as described for Requirement 22, send `PATCH /api/admin/offerings/:offeringId` with `{"published":true,"eligibleMajors":["CS","DMET"]}`. Then send `PUT /api/admin/offerings/:offeringId/slots/:slotId` with `{"maximumCapacity":35}` and verify the returned slot's `remainingCapacity`. Try a time/room overlap and a capacity below the assigned-student count; expect `409` for a timetable conflict and `400` for an invalid capacity. Delete an unassigned group with `DELETE .../slots/:slotId`, then delete the offering with `DELETE /api/admin/offerings/:offeringId`. Requests to remove assigned groups/offers or unpublish an offer with assigned students return `409`.
 
-Graduation planning and slot-change request APIs are not implemented yet. Student schedule drafts and templates can use published offerings only. The current admin offerings list intentionally includes drafts so administrators can manage them.
+Graduation-plan workflow is not implemented yet. Student schedule drafts and templates can use published offerings only. The current admin offerings list intentionally includes drafts so administrators can manage them.
 
 ### Requirement 128 — Import multiple catalogue courses from CSV
 
@@ -274,9 +304,9 @@ npm run seed:all
 
 This upserts the role accounts and MET/DMET curriculum, adds 10 real elective catalogue entries plus two disposable course-validation fixtures, creates open Winter/Spring/Summer 2027 terms and a closed Winter 2026 term, and prepares published/draft offerings and two-group standard templates for both majors wherever the loaded curriculum has course requirements. Semester 8 has a bachelor-project requirement but no schedulable catalogue course in this branch. The seeder also adds processed normal-student schedules, ready/draft/processed advising schedules, transcript history, all six preference types, read and unread notifications, refund/payment wallet history, and advisor assignment/roster audit examples. It never clears collections; the named demo records are refreshed, and unrelated records are retained.
 
-The full fixture seeder also creates an advising student eligible for the bachelor project: student ID **61-2401** (`bachelor.project.fixture@student.guc.edu.eg`). Sign in as a coordinator, open **Student schedule**, enter `61-2401`, then view the schedule to test Requirement 60. The fixture has a Winter 2027 draft schedule and a passing transcript covering the courses used by the eligibility check.
+The full fixture seeder creates an advising student eligible for the bachelor project: student ID **61-2405** (`bachelor.project.fixture@student.guc.edu.eg`). Sign in as a coordinator, open **Student schedule**, enter `61-2405`, then view the schedule to test Requirement 60. The fixture has a Winter 2027 draft schedule and a passing transcript covering the courses used by the eligibility check.
 
-All fixture logins use `password123`. Seed data covers the relevant database-backed flows in this branch. The requirements workbook also describes swap-request creation/completion, slot-change requests, extra-hours/payment gateway flows, graduation plans, calendar OAuth, and schedule activity history; those features do not have implemented routes or data models in this branch, so this seeder cannot create operational fixtures for them.
+All fixture logins use `password123`. The full seed includes the database-backed advising, schedule, swap request, calendar, action request, and schedule-history flows. It does not create Google OAuth tokens; configure Google OAuth credentials before connecting a calendar.
 
 Start the backend:
 
@@ -300,7 +330,7 @@ All fictional test accounts use `password123`.
 | Role | Email | Status |
 | --- | --- | --- |
 | Advising student | `mariam.adel@student.guc.edu.eg` | Active |
-| Bachelor-project eligible advising student | `bachelor.project.fixture@student.guc.edu.eg` (`61-2401`) | Active |
+| Bachelor-project eligible advising student | `bachelor.project.fixture@student.guc.edu.eg` (`61-2405`) | Active |
 | Normal student | `student@student.guc.edu.eg` | Active |
 | Advisor | `advisor@guc.edu.eg` | Active |
 | Coordinator | `nour.elmasry@guc.edu.eg` | Active |
@@ -448,6 +478,17 @@ Normal and advising students can download a processed schedule as CSV with `GET 
 
 **Postman checks:** Log in as `student@student.guc.edu.eg` with password `password123`, then call `GET http://localhost:5001/api/students/61-2001/schedule/swap-options` and `GET http://localhost:5001/api/students/61-2001/schedule/export`. The export should return `200 OK` with `Content-Type: text/csv`. An empty swap `options` array means no matching alternative template exists in the database.
 
+## Requirements 35–38 — Whole-schedule swap requests
+
+The normal-student schedule page supports submitting a swap request, viewing anonymous eligible open requests, completing an eligible request, and viewing the student's own request history. The request APIs are:
+
+- `POST /api/students/:studentId/schedule/swap-requests` with `{"termId":"TERM_ID","desiredGroups":["5th Semester - Group 2"]}` — Req 35.
+- `GET /api/students/:studentId/schedule/swap-requests/open` — Req 36; only matching requests are returned and the requester identity is hidden.
+- `POST /api/students/:studentId/schedule/swap-requests/:requestId/complete` — Req 37; exchanges both processed schedules and group assignments in a transaction.
+- `GET /api/students/:studentId/schedule/swap-requests` — Req 38; returns the logged-in student's own request history.
+
+For the seeded example, run `npm run seed:users` and `npm run seed:schedules`. Omar Hany Mahmoud (`61-2001`) is Group 1 and Mazen Adel Mostafa (`61-2003`) is Group 2. Both have the same CS Semester 5 course set, so Omar can submit a request for Group 2 and Mazen can complete it.
+
 ## Requirement 52 — Advisor student filters
 
 Advisors can use `GET /api/advisor/advising-students` with any combination of `advisor`, `major`, `advisingReason`, `scheduleStatus`, and `pendingRequestType`. Use `advisor=me` for **My assigned students**. The response includes the matched student's advisor, advising reason, schedule status, and pending request type.
@@ -540,16 +581,36 @@ Advisors and coordinators save or replace a student's schedule draft using `PUT 
 
 The dashboard's **Weekly schedule** page provides the calendar view for every role and the template editor for coordinators. Use the student's record ID or student ID when looking up another student's schedule. The Vite proxy targets the backend at `http://localhost:5000`; update `client_final/vite.config.js` if you change that backend port.
 
+### Requirements 24, 60, 62 and 63
+
+- Requirement 24: an administrator can copy a source academic year and season into a selected target term with `POST /api/admin/offerings/duplicate`. Copies are unpublished, start with zero assigned students, skip courses already offered in the target term, and report room or instructor conflicts for review.
+- Requirements 62 and 63: advisors and coordinators can load advising draft details from `GET /api/schedules/advising/:studentId/options?termId=...` and save an open draft with `PUT /api/schedules/advising/:studentId/draft`. The options include the student's latest preferences when present, the semester credit-hour allowance, bachelor-project eligibility and failed/unattended mandatory courses. A draft can be saved without preferences and stays hidden from the advising student until it is review-ready.
+- Requirement 60: the advising draft accepts Winter or Spring for an eligible student's bachelor project and up to two core plus two eligible humanities courses. These additional courses are recorded as pending; the separate extra-hours approval/payment workflow is not implemented in this branch, so pending additions cannot proceed to student review or processing.
+
+#### Repeatable backend evaluation data and API checks
+
+The requirement fixtures follow the existing seed conventions: fictional student accounts in `server/data/users.js` and clearly named `TEST ###` courses. They are persistent, ordinary database records intended for evaluation. Do not run this against a production database.
+
+From `server/`, on a database that already has the normal users, curriculum, and Winter/Spring 2027 terms:
+
+```powershell
+npm run seed:requirements
+npm run test:reqs
+```
+
+Keep the backend running on port 5000 while running the API checks. If the database is empty, run `npm run seed:all` first, then `npm run seed:requirements` and `npm run test:reqs`. The API checker uses `http://localhost:5000/api` by default; set `API_BASE_URL` to override it.
+
+The requirements seed is repeatable and does not clear data. It adds four fictional advising students (`61-2401` through `61-2404`), the `TEST 994` through `TEST 999` course fixtures, evaluation offerings, transcripts, and one preference record. All four accounts use `password123`; each is assigned to `advisor@guc.edu.eg`. The test run intentionally leaves created schedule drafts and copied offerings in the database for inspection. It checks Requirement 24, Requirement 60, Requirement 62, Requirement 63, plus the preference, eligibility, mandatory-retake, and offering dependencies used by those flows. Re-run the seed before each evaluation to restore the fixture inputs.
+
 ## Development Notes and Limitations
 
 - The current seed data is fictional and intended for testing.
 - Passwords are currently stored in plaintext and must be hashed before production use.
 - OTP delivery is mocked through the server terminal.
 - The access-token helper is a development implementation. Use a production JWT/session strategy and a strong secret before deployment.
-- No automated backend test suite has been added yet.
 - The backend package currently uses `node index.js` directly rather than a dedicated `start` script.
 - The frontend Axios base URL is configured in `client_final/src/services/api.js`; update it if the backend port changes.
-- API verification after merging `main` passed 76 of 76 status/guard checks plus 18 of 18 Newman assertions (Newman runs Postman collections) against seeded data in a disposable in-memory MongoDB. Coverage included authentication, student queries and access control, coordinator advisor-roster and assignment history, course/term listing and creation, CSV import, and offering/slot create, update, publish, conflict, capacity, and delete behavior. Advisor email delivery was not tested; test requests were directed to a local-only SMTP endpoint. No test files or test dependencies were added to the project.
+- Earlier API verification after merging `main` passed 76 of 76 status/guard checks plus 18 of 18 Newman assertions against seeded data.
 
 ## License
 

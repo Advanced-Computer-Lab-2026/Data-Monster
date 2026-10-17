@@ -9,6 +9,8 @@ export default function CourseOfferings() {
   const [courses, setCourses] = useState([]);
   const [offerings, setOfferings] = useState([]);
   const [termId, setTermId] = useState('');
+  const [sourceTermId, setSourceTermId] = useState('');
+  const [copyResult, setCopyResult] = useState(null);
   const [selected, setSelected] = useState(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
@@ -24,6 +26,7 @@ export default function CourseOfferings() {
       setTerms(termResult.data.terms);
       setCourses(courseResult.data.courses);
       setTermId((current) => current || termResult.data.terms[0]?._id || '');
+      setSourceTermId((current) => current || termResult.data.terms.find((term) => term._id !== termResult.data.terms[0]?._id)?._id || '');
     } catch (error) { setMessage(error.response?.data?.message || 'Unable to load terms and courses.'); }
   }, []);
 
@@ -96,10 +99,23 @@ export default function CourseOfferings() {
     catch (error) { setMessage(error.response?.data?.message || 'Unable to delete this offering.'); }
     finally { setBusy(false); }
   };
+  const duplicateTermOfferings = async () => {
+    const source = terms.find((term) => term._id === sourceTermId);
+    if (!source || !termId) return;
+    setBusy(true); setMessage(''); setCopyResult(null);
+    try {
+      const { data } = await adminApi.post('/offerings/duplicate', { sourceAcademicYear: source.academicYear, sourceSeason: source.season, targetTermId: termId });
+      setCopyResult(data);
+      setMessage(`${data.message}: ${data.createdCount} created, ${data.skippedCount} skipped, ${data.conflictCount} conflicts flagged.`);
+      await loadOfferings();
+    } catch (error) { setMessage(error.response?.data?.message || 'Unable to copy offerings.'); }
+    finally { setBusy(false); }
+  };
 
   return <div className="admin-offerings">
     {message && <div className="admin-message" role="status">{message}</div>}
-    <div className="admin-term-picker"><label className="admin-field">Academic term<select value={termId} onChange={(event) => { setTermId(event.target.value); setSelected(null); }}>{terms.map((term) => <option key={term._id} value={term._id}>{term.name} · {term.academicYear} · {term.season}</option>)}</select></label><span>{offerings.length} course offerings</span></div>
+    <div className="admin-term-picker"><label className="admin-field">Academic term<select value={termId} onChange={(event) => { const nextTermId = event.target.value; setTermId(nextTermId); setSourceTermId((current) => current === nextTermId ? terms.find((term) => term._id !== nextTermId)?._id || '' : current); setSelected(null); setCopyResult(null); }}>{terms.map((term) => <option key={term._id} value={term._id}>{term.name} · {term.academicYear} · {term.season}</option>)}</select></label><span>{offerings.length} course offerings</span></div>
+    {terms.length > 1 && <div className="admin-card admin-form"><h3>Duplicate offerings from a previous term</h3><p>Copies course groups and eligibility into the selected term as unpublished drafts. Existing target offerings are skipped.</p><div className="schedule-viewer-controls"><label className="admin-field">Source term<select value={sourceTermId} onChange={(event) => setSourceTermId(event.target.value)}>{terms.filter((term) => term._id !== termId).map((term) => <option key={term._id} value={term._id}>{term.name} · {term.academicYear} · {term.season}</option>)}</select></label><button type="button" className="admin-primary" disabled={busy || !sourceTermId || !termId || sourceTermId === termId} onClick={duplicateTermOfferings}>Copy as drafts</button></div>{copyResult?.conflicts?.length > 0 && <div className="admin-message" role="status"><strong>Review flagged timetable conflicts before publishing:</strong><ul>{copyResult.conflicts.map((conflict, index) => <li key={`${conflict.courseCode}-${index}`}>{conflict.courseCode} conflicts with {conflict.conflictingCourseCode || 'an existing offering'} ({conflict.conflict}) on {conflict.day} {conflict.startTime}–{conflict.endTime}.</li>)}</ul></div>}{copyResult?.skipped?.length > 0 && <p>Skipped: {copyResult.skipped.map((item) => `${item.courseCode || item.offeringId} — ${item.reason}`).join('; ')}</p>}</div>}
     {!terms.length && <div className="admin-card"><p>Create an academic term first to manage course offerings.</p></div>}
     {terms.length > 0 && <div className="admin-columns">
       <form className="admin-card admin-form" onSubmit={submit}>

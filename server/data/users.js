@@ -64,7 +64,7 @@ module.exports = [
 
   student('Omar Hany Mahmoud', 'student@student.guc.edu.eg', '61-2001', 'normal', 'CS', 5, '5th Semester - Group 1', 3.1, 'Good Academic Standing', 'Schedule Assigned'),
   student('Heba Fathy Saleh', 'heba.fathy@student.guc.edu.eg', '61-2002', 'normal', 'DMET', 5, '5th Semester - Group 2', 2.82, 'Good Academic Standing', 'Schedule Assigned'),
-  student('Mazen Adel Mostafa', 'mazen.adel@student.guc.edu.eg', '61-2003', 'normal', 'CS', 5, '5th Semester - Group 1', 2.67, 'Good Academic Standing', 'Swap Request Open'),
+  student('Mazen Adel Mostafa', 'mazen.adel@student.guc.edu.eg', '61-2003', 'normal', 'CS', 5, '5th Semester - Group 2', 2.67, 'Good Academic Standing', 'Swap Request Open'),
   student('Nour Ahmed Samir', 'inactive@student.guc.edu.eg', '61-2004', 'normal', 'DMET', 5, '5th Semester - Group 2', 2.51, 'Good Academic Standing', 'Schedule Assigned', undefined, false),
 
   // Lifecycle and search/filter fixtures across every semester and both even/odd terms.
@@ -83,5 +83,12 @@ module.exports = [
   student('Tamer Wael Samir', 'tamer.wael@student.guc.edu.eg', '61-2313', 'normal', 'CS', 8, '8th Semester - Group 1', 2.96, 'Good Academic Standing', 'Swap Expired'),
   student('Hana Rami Youssef', 'hana.rami@student.guc.edu.eg', '61-2314', 'normal', 'DMET', 10, '10th Semester - Group 2', 3.81, 'Good Academic Standing', 'Schedule Assigned'),
   student('Youssef Amin Farid', 'youssef.amin@student.guc.edu.eg', '61-2315', 'advising', 'CS', 8, '8th Semester - Group 2', 2.77, 'Good Academic Standing', 'Reopened', undefined, true, { pendingRequestType: 'Schedule' }),
-  student('Bachelor Project Eligibility Fixture', 'bachelor.project.fixture@student.guc.edu.eg', '61-2401', 'advising', 'CS', 7, '7th Semester - Group 1', 3.2, 'Good Academic Standing', 'Draft', 'advisor@guc.edu.eg')
+  // Dedicated fixture account; requirement evaluation students use IDs 61-2401 through 61-2404.
+  student('Bachelor Project Eligibility Fixture', 'bachelor.project.fixture@student.guc.edu.eg', '61-2405', 'advising', 'CS', 7, '7th Semester - Group 1', 3.2, 'Good Academic Standing', 'Draft', 'advisor@guc.edu.eg'),
+
+  // Normal-looking advising students for bachelor-project and credit-limit evaluation cases.
+  student('Farida Hassan Mostafa', 'farida.hassan@student.guc.edu.eg', '61-2401', 'advising', 'CS', 8, '8th Semester - Group 1', 2.86, 'Good Academic Standing', 'Not Started', 'advisor@guc.edu.eg'),
+  student('Yassin Omar Samy', 'yassin.omar@student.guc.edu.eg', '61-2402', 'advising', 'CS', 5, '5th Semester - Group 1', 2.91, 'Good Academic Standing', 'Not Started', 'advisor@guc.edu.eg'),
+  student('Lina Tarek Adel', 'lina.tarek@student.guc.edu.eg', '61-2403', 'advising', 'CS', 8, '8th Semester - Group 2', 2.35, 'Good Academic Standing', 'Not Started', 'advisor@guc.edu.eg'),
+  student('Hassan Sherif Nabil', 'hassan.sherif@student.guc.edu.eg', '61-2404', 'advising', 'CS', 5, '5th Semester - Group 2', 2.64, 'Good Academic Standing', 'Not Started', 'advisor@guc.edu.eg')
 ];

@@ -1,6 +1,8 @@
 const mongoose = require('mongoose');
 const User = require('../models/User');
 const Notification = require('../models/Notification');
+const StudentActionRequest = require('../models/StudentActionRequest');
+const { notifyUser } = require('../services/notifications');
 const WalletTransaction = require('../models/WalletTransaction');
 
 const studentRoles = ['normalStudent', 'advisingStudent'];
@@ -69,6 +71,11 @@ exports.addStudentWalletTransaction = async (req, res) => {
     const balance = (latest?.balanceAfter || 0) + (type === 'refund' ? amount : -amount);
     if (balance < 0) return res.status(400).json({ message: 'Payment exceeds the current wallet balance' });
     const transaction = await WalletTransaction.create({ user: student._id, type, amount, relatedType, relatedId: String(relatedId).trim(), description, balanceAfter: balance });
+    if (relatedType === 'request') {
+      const requestType = type === 'payment' ? 'deferredCharge' : 'financialReversal';
+      await StudentActionRequest.updateOne({ _id: relatedId, student: student._id, type: requestType, status: 'approved' }, { $set: { status: 'settled' } });
+    }
+    await notifyUser(student, type === 'payment' ? 'Payment recorded' : 'Refund recorded', `${type === 'payment' ? 'A payment' : 'A refund'} of ${amount} was recorded. Your wallet balance is ${balance}.`);
     res.status(201).json({ message: 'Wallet transaction added', balance, transaction });
   } catch (error) {
     if (error.name === 'ValidationError' || error.name === 'CastError') return res.status(400).json({ message: error.message });

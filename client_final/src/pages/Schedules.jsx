@@ -1,6 +1,9 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { schedulesApi, studentsApi } from '../services/api.js';
+
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { calendarApi, schedulesApi, studentsApi } from '../services/api.js';
+
 import AdvisorPreferencesPanel from './AdvisorPreferencesPanel.jsx';
+import AdvisingDraftPanel from './AdvisingDraftPanel.jsx';
 
 const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const emptyEntry = () => ({ courseId: '', offeringId: '', slotId: '' });
@@ -32,6 +35,8 @@ function RegisteredCourseDetails({ schedule }) {
   const sections = schedule.entries.filter((entry) => entry.courseCode === selectedCode);
   return <div className="registered-course-details">
     <h4>Registered courses · {schedule.totalCreditHours} total credit hours</h4>
+    {schedule.bachelorProjectSeason && <p>Bachelor project · {schedule.bachelorProjectSeason}</p>}
+    {schedule.additionalCourses?.length > 0 && <p>Additional courses: {schedule.additionalCourses.map((course) => course.code).join(', ')} · {schedule.additionalCoursesApprovalStatus === 'pending' ? 'extra-hours approval and payment pending' : schedule.additionalCoursesApprovalStatus}</p>}
     <div className="admin-form-grid">
       <label className="admin-field">Course<select value={selectedCode} onChange={(event) => setSelectedCode(event.target.value)}><option value="">Select a registered course</option>{courses.map((entry) => <option key={entry.courseCode} value={entry.courseCode}>{entry.courseCode} · {entry.courseName} · {entry.creditHours} credits</option>)}</select></label>
       {selected && <p className="admin-field">{selected.courseName}<strong>{selected.creditHours} credit hours</strong></p>}
@@ -53,11 +58,14 @@ export default function Schedules({ user }) {
   const [studyGroup, setStudyGroup] = useState('');
   const [entries, setEntries] = useState([emptyEntry()]);
   const [studentId, setStudentId] = useState(user.studentId || '');
+  const [viewableStudents, setViewableStudents] = useState([]);
+  const [viewStudentSearch, setViewStudentSearch] = useState('');
   const [students, setStudents] = useState([]);
   const [assignStudentId, setAssignStudentId] = useState('');
   const [assignmentGroups, setAssignmentGroups] = useState([]);
   const [assignStudyGroup, setAssignStudyGroup] = useState('');
   const [schedule, setSchedule] = useState(null);
+  const scheduleViewerRef = useRef(null);
   const [swapOptions, setSwapOptions] = useState(null);
   const [preferenceNote, setPreferenceNote] = useState('');
   const [requestingEntry, setRequestingEntry] = useState('');
@@ -67,8 +75,13 @@ export default function Schedules({ user }) {
   const [selectedSlotByType, setSelectedSlotByType] = useState({});
   const [projectEligibility, setProjectEligibility] = useState(null);
   const [projectSeason, setProjectSeason] = useState('');
+  const [swapRequests, setSwapRequests] = useState([]);
+  const [openSwapRequests, setOpenSwapRequests] = useState([]);
+  const [selectedSwapGroups, setSelectedSwapGroups] = useState([]);
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
+  const [calendarBusy, setCalendarBusy] = useState(false);
+  const [calendarFeedback, setCalendarFeedback] = useState(null);
 
   const loadOptions = useCallback(async () => {
     if (!isCoordinator) return;
@@ -89,6 +102,61 @@ export default function Schedules({ user }) {
     } catch (error) { setMessage(error.response?.data?.message || 'Unable to load schedule options.'); }
   }, [isCoordinator]);
   useEffect(() => { loadOptions(); }, [loadOptions]);
+
+  useEffect(() => {
+    if (user.role !== 'advisingStudent' || !user.studentId) return undefined;
+    let active = true;
+    const refreshOwnSchedule = async () => {
+      try {
+        const { data } = await studentsApi.get(`/${encodeURIComponent(user.studentId)}/schedule`);
+        if (!active) return;
+        setStudentId(user.studentId);
+        setSchedule(data.schedule);
+        setMessage(`${data.student.fullName} · ${data.schedule.term?.name || ''} · ${data.schedule.status}`);
+      } catch (error) {
+        if (!active) return;
+        setSchedule(null);
+        if (error.response?.status === 404) setMessage('Your schedule will appear here when your advisor marks it ready for student review. This page checks for updates automatically.');
+        else setMessage(error.response?.data?.message || 'Unable to load your schedule.');
+      }
+    };
+    const refreshWhenVisible = () => { if (document.visibilityState === 'visible') refreshOwnSchedule(); };
+    refreshOwnSchedule();
+    const interval = window.setInterval(refreshWhenVisible, 5000);
+    window.addEventListener('focus', refreshWhenVisible);
+    document.addEventListener('visibilitychange', refreshWhenVisible);
+    return () => {
+      active = false;
+      window.clearInterval(interval);
+      window.removeEventListener('focus', refreshWhenVisible);
+      document.removeEventListener('visibilitychange', refreshWhenVisible);
+    };
+  }, [user.role, user.studentId]);
+
+  useEffect(() => {
+    if (!['advisor', 'coordinator'].includes(user.role)) return;
+    const rosterRequest = user.role === 'coordinator'
+      ? studentsApi.get('/', { params: { accountStatus: 'active' } })
+      : studentsApi.get('/advising-roster');
+    rosterRequest
+      .then(({ data }) => setViewableStudents((data.students || []).map((student) => ({
+        ...student,
+        id: String(student.id),
+        studentId: student.studentId || '',
+        studentType: student.studentType || 'advising'
+      }))))
+      .catch(() => setViewableStudents([]));
+  }, [user.role]);
+
+  const showUpdatedStudentSchedule = useCallback(async (studentRecordId, selectedTermId) => {
+    const selected = viewableStudents.find((student) => String(student.id) === String(studentRecordId));
+    const identifier = selected?.studentId || studentRecordId;
+    const { data } = await studentsApi.get(`/${encodeURIComponent(identifier)}/schedule`, { params: { termId: selectedTermId } });
+    setStudentId(identifier);
+    setSchedule(data.schedule);
+    setMessage(`${data.student.fullName} · ${data.schedule.term?.name || ''} · ${data.schedule.status}`);
+    window.requestAnimationFrame(() => scheduleViewerRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+  }, [viewableStudents]);
 
   useEffect(() => {
     if (!isCoordinator || !assignStudentId || !termId) { setAssignmentGroups([]); setAssignStudyGroup(''); return undefined; }
@@ -160,8 +228,18 @@ export default function Schedules({ user }) {
         setEligibleCourses(eligibleData.data.courses || []); setProjectEligibility(projectData.data);
       }
       if (isNormalStudent) {
-        try { const { data: swapData } = await studentsApi.get(`/${encodeURIComponent(studentId)}/schedule/swap-options`, { params: { termId: data.schedule.term?._id } }); setSwapOptions(swapData); }
-        catch { setSwapOptions(null); }
+        try {
+          const path = `/${encodeURIComponent(studentId)}/schedule`;
+          const [optionsResult, historyResult, openResult] = await Promise.all([
+            studentsApi.get(`${path}/swap-options`, { params: { termId: data.schedule.term?._id } }),
+            studentsApi.get(`${path}/swap-requests`),
+            studentsApi.get(`${path}/swap-requests/open`, { params: { termId: data.schedule.term?._id } })
+          ]);
+          setSwapOptions(optionsResult.data);
+          setSwapRequests(historyResult.data.requests || []);
+          setOpenSwapRequests(openResult.data.requests || []);
+          setSelectedSwapGroups([]);
+        } catch { setSwapOptions(null); setSwapRequests([]); setOpenSwapRequests([]); }
       }
     } catch (error) { setMessage(error.response?.data?.message || 'Unable to load this schedule.'); }
   };
@@ -204,11 +282,96 @@ export default function Schedules({ user }) {
     finally { setBusy(false); }
   };
 
+  const refreshSwapRequests = async () => {
+    if (!isNormalStudent || !studentId) return;
+    const path = `/${encodeURIComponent(studentId)}/schedule`;
+    const [historyResult, openResult] = await Promise.all([
+      studentsApi.get(`${path}/swap-requests`),
+      studentsApi.get(`${path}/swap-requests/open`, { params: { termId: schedule?.term?._id } })
+    ]);
+    setSwapRequests(historyResult.data.requests || []);
+    setOpenSwapRequests(openResult.data.requests || []);
+  };
+
+  const submitSwapRequest = async () => {
+    if (!selectedSwapGroups.length || !schedule?.term?._id) return;
+    setBusy(true); setMessage('');
+    try {
+      await studentsApi.post(`/${encodeURIComponent(studentId)}/schedule/swap-requests`, { termId: schedule.term._id, desiredGroups: selectedSwapGroups });
+      setMessage('Whole-schedule swap request submitted.');
+      setSelectedSwapGroups([]);
+      await refreshSwapRequests();
+    } catch (error) { setMessage(error.response?.data?.message || 'Unable to submit the swap request.'); }
+    finally { setBusy(false); }
+  };
+
+  const completeSwapRequest = async (requestId) => {
+    setBusy(true); setMessage('');
+    try {
+      await studentsApi.post(`/${encodeURIComponent(studentId)}/schedule/swap-requests/${requestId}/complete`);
+      setMessage('Whole-schedule swap completed.');
+      await viewSchedule();
+    } catch (error) { setMessage(error.response?.data?.message || 'Unable to complete the swap request.'); }
+    finally { setBusy(false); }
+  };
+
   const downloadSchedule = async () => {
     try {
       const response = await studentsApi.get(`/${encodeURIComponent(studentId)}/schedule/export`, { responseType: 'blob' });
       const url = URL.createObjectURL(response.data); const link = document.createElement('a'); link.href = url; link.download = `${user.studentId || 'student'}-processed-schedule.csv`; link.click(); URL.revokeObjectURL(url);
     } catch (error) { setMessage(error.response?.data?.message || 'Unable to download the processed schedule.'); }
+  };
+
+  const connectCalendar = async () => {
+    setCalendarBusy(true);
+    const popup = window.open('about:blank', 'google-calendar-oauth', 'width=600,height=700');
+    setCalendarFeedback({ tone: 'info', text: 'Connecting to Google Calendar… complete the authorization in the Google window.' });
+    try {
+      const { data } = await calendarApi.get('/google/connect');
+      if (!popup) {
+        setCalendarFeedback({ tone: 'error', text: 'The Google sign-in window was blocked. Allow popups for this site, then try again.' });
+        setCalendarBusy(false);
+        return;
+      }
+      const callbackOrigin = new URL(new URL(data.authorizationUrl).searchParams.get('redirect_uri')).origin;
+      popup.location = data.authorizationUrl;
+      let settled = false;
+      let closeTimer;
+      const finish = (feedback) => {
+        if (settled) return;
+        settled = true;
+        window.removeEventListener('message', onMessage);
+        window.clearInterval(closeTimer);
+        setCalendarFeedback(feedback);
+        setCalendarBusy(false);
+      };
+      const onMessage = (event) => {
+        if (event.source !== popup || event.origin !== callbackOrigin || event.data?.type !== 'google-calendar-oauth') return;
+        if (event.data.status === 'success') finish({ tone: 'success', text: 'Google Calendar connected. Click “Sync processed schedule” to add your classes.' });
+        else if (event.data.status === 'cancelled') finish({ tone: 'error', text: 'Google Calendar connection was cancelled.' });
+        else finish({ tone: 'error', text: 'Google Calendar could not connect. Check the server log and try again.' });
+      };
+      window.addEventListener('message', onMessage);
+      closeTimer = window.setInterval(() => {
+        if (popup.closed) {
+          window.setTimeout(() => finish({ tone: 'error', text: 'Google Calendar authorization window closed before the connection completed.' }), 300);
+        }
+      }, 500);
+    } catch (error) {
+      popup?.close();
+      setCalendarFeedback({ tone: 'error', text: error.response?.data?.message || 'Unable to start Google Calendar connection.' });
+      setCalendarBusy(false);
+    }
+  };
+  const syncCalendar = async () => {
+    setCalendarBusy(true);
+    setCalendarFeedback({ tone: 'info', text: 'Syncing your processed schedule to Google Calendar…' });
+    try {
+      const { data } = await calendarApi.post('/google/sync', { termId: schedule?.term?._id });
+      setCalendarFeedback({ tone: 'success', text: `${data.eventsSynced} recurring ${data.eventsSynced === 1 ? 'event' : 'events'} synced for ${data.term} (${data.timezone}).`, link: data.firstEventUrl });
+    }
+    catch (error) { setCalendarFeedback({ tone: 'error', text: error.response?.data?.message || 'Unable to sync Google Calendar.' }); }
+    finally { setCalendarBusy(false); }
   };
 
   const changeEntry = (index, field, value) => setEntries((current) => current.map((entry, i) => {
@@ -227,7 +390,7 @@ export default function Schedules({ user }) {
   return <section className="schedule-workspace">
     <div className="admin-heading"><div><span className="admin-eyebrow">WEEKLY SCHEDULE</span><h2>Student schedule</h2><p>View the current schedule as a weekly calendar, including days off.</p></div></div>
     {message && <div className="admin-message" role="status">{message}</div>}
-    {['advisor', 'coordinator'].includes(user.role) && <AdvisorPreferencesPanel />}
+    {['advisor', 'coordinator'].includes(user.role) && <><AdvisingDraftPanel onScheduleUpdated={showUpdatedStudentSchedule} /><AdvisorPreferencesPanel /></>}
     {isCoordinator && <form className="admin-card admin-form admin-template" onSubmit={saveTemplate}>
       <h3>Standard schedule templates</h3><p>Create or update the standard student timetable for a major, semester, study group and term. Published offerings only.</p>
       <div className="admin-form-grid">
@@ -251,8 +414,12 @@ export default function Schedules({ user }) {
       <button className="admin-primary" disabled={busy || !entries.length}>Save template</button>
       {templates.length > 0 && <p>Existing template loaded.</p>}
     </form>}
-    <form className="admin-card schedule-viewer" onSubmit={viewSchedule}>
-      <h3>View a student's schedule</h3><div className="schedule-viewer-controls"><label className="admin-field">Student ID (not database ID)<input value={studentId} onChange={(e) => setStudentId(e.target.value)} required inputMode="numeric" pattern="[0-9]{2}-[0-9]{4,5}" title="Enter the student number, for example 61-20001." placeholder="e.g. 61-20001" /></label><button className="admin-primary" type="submit">View schedule</button></div>
+    <form className="admin-card schedule-viewer" ref={scheduleViewerRef} onSubmit={viewSchedule}>
+      <h3>View a student's schedule</h3><div className="schedule-viewer-controls">{['advisor', 'coordinator'].includes(user.role) && <label className="admin-field">Find student<input value={viewStudentSearch} onChange={(event) => setViewStudentSearch(event.target.value)} placeholder="Search name or ID, e.g. Farida or 61-2401" /></label>}<label className="admin-field">{['advisor', 'coordinator'].includes(user.role) ? 'Student' : 'Student ID'}{['advisor', 'coordinator'].includes(user.role) ? <select value={viewableStudents.find((student) => student.studentId === studentId)?.id || ''} onChange={(event) => {
+        const selected = viewableStudents.find((student) => student.id === event.target.value);
+        setStudentId(selected?.studentId || ''); setSchedule(null); setMessage('');
+      }} required><option value="">Select a student</option>{viewableStudents.filter((student) => `${student.fullName} ${student.studentId}`.toLowerCase().includes(viewStudentSearch.trim().toLowerCase())).map((student) => <option key={student.id} value={student.id}>{student.fullName} · {student.studentId}{user.role === 'coordinator' ? ` · ${student.studentType === 'normal' ? 'Normal' : 'Advising'}` : ''}</option>)}</select> : <input value={studentId} onChange={(e) => setStudentId(e.target.value)} required inputMode="numeric" pattern="[0-9]{2}-[0-9]{4,5}" title="Enter the student number, for example 61-20001." placeholder="e.g. 61-20001" />}</label><button className="admin-primary" type="submit">View schedule</button></div>
+      {schedule && <p><strong>Schedule status:</strong> {schedule.status} · {schedule.type === 'advising' ? 'Advising draft' : 'Standard schedule'}{schedule.term?.name ? ` · ${schedule.term.name}` : ''}</p>}
       <WeeklyCalendar schedule={schedule} />
       <RegisteredCourseDetails schedule={schedule} />
       {schedule && ['advisor', 'coordinator'].includes(user.role) && schedule.type === 'advising' && <div className="admin-card">
@@ -290,8 +457,31 @@ export default function Schedules({ user }) {
         {projectEligibility.eligible && (['Winter', 'Spring'].includes(schedule.term?.season) ? <div className="admin-form-grid"><label className="admin-field">Project season<select value={projectSeasonValue} onChange={(event) => setProjectSeason(event.target.value)}><option value="">Choose season</option><option value="Winter">Winter</option><option value="Spring">Spring</option></select></label><button type="button" className="admin-primary" disabled={busy || !projectSeasonValue || projectSeasonValue !== schedule.term.season} onClick={addBachelorProject}>{schedule.bachelorProjectSeason ? 'Update project season' : 'Add bachelor project'}</button></div> : <p>The bachelor project can be added to a Winter or Spring term. This schedule is for {schedule.term?.season || 'an unspecified season'}.</p>)}
         <small>A bachelor student may take up to four additional courses with the project: at most two core courses and two humanities. Humanities include German courses, Seminar, Introduction to Management and Project Management. Additional courses follow the extra-hours approval and payment workflow.</small>
       </div>}
-      {schedule && isStudent && <div className="schedule-actions"><button type="button" className="admin-secondary" onClick={downloadSchedule}>Download processed schedule</button><button type="button" className="admin-secondary" onClick={() => window.print()}>Print schedule</button></div>}
-      {schedule && isNormalStudent && swapOptions && <div className="admin-card swap-options"><h3>Eligible whole-schedule swap groups</h3><p>Only groups with the exact same subject set are shown.</p>{swapOptions.options.length ? swapOptions.options.map((option) => <article key={option.templateId}><strong>{option.destinationGroupNumber}</strong><span>{option.entries.map((entry) => `${entry.courseCode} ${entry.slot.type} ${entry.slot.groupNumber} · ${entry.slot.day} ${entry.slot.startTime}–${entry.slot.endTime}`).join(' | ')}</span></article>) : <p>No eligible destination group is available for this term.</p>}</div>}
+      {schedule && isStudent && <>{schedule.status === 'processed' && calendarFeedback && <div className={`admin-message calendar-feedback ${calendarFeedback.tone}`} role={calendarFeedback.tone === 'error' ? 'alert' : 'status'} aria-live="polite">{calendarBusy && <span className="calendar-spinner" aria-hidden="true" />}{calendarFeedback.text}{calendarFeedback.link && <a href={calendarFeedback.link} target="_blank" rel="noreferrer">Open first event in Google Calendar</a>}</div>}<div className="schedule-actions"><button type="button" className="admin-secondary" onClick={downloadSchedule}>Download processed schedule</button><button type="button" className="admin-secondary" onClick={() => window.print()}>Print schedule</button>{schedule.status === 'processed' && <><button type="button" className="admin-secondary" disabled={calendarBusy} onClick={connectCalendar}>{calendarBusy && calendarFeedback?.text.startsWith('Connecting') ? 'Connecting…' : 'Connect Google Calendar'}</button><button type="button" className="admin-primary" disabled={calendarBusy} onClick={syncCalendar}>{calendarBusy && calendarFeedback?.text.startsWith('Syncing') ? 'Syncing…' : 'Sync processed schedule'}</button></>}</div></>}
+      {schedule && isNormalStudent && swapOptions && <div className="admin-card swap-options">
+        <h3>Whole-schedule swap</h3>
+        <p>Select one or more eligible destination groups, then submit one active request.</p>
+        {swapOptions.options.length ? <>
+          {swapOptions.options.map((option) => <label className="admin-field" key={option.templateId}>
+            <span><input type="checkbox" checked={selectedSwapGroups.includes(option.destinationGroupNumber)} onChange={(event) => setSelectedSwapGroups((current) => event.target.checked ? [...current, option.destinationGroupNumber] : current.filter((group) => group !== option.destinationGroupNumber))} /> {option.destinationGroupNumber}</span>
+            <small>{option.entries.map((entry) => `${entry.courseCode} ${entry.slot.type} ${entry.slot.groupNumber} · ${entry.slot.day} ${entry.slot.startTime}–${entry.slot.endTime} · ${entry.slot.room}`).join(' | ')}</small>
+          </label>)}
+          <button type="button" className="admin-primary" disabled={busy || !selectedSwapGroups.length} onClick={submitSwapRequest}>Submit swap request</button>
+        </> : <p>No eligible destination group is available for this term.</p>}
+      </div>}
+      {schedule && isNormalStudent && <div className="admin-card swap-options">
+        <h3>Eligible open swap requests</h3>
+        {openSwapRequests.length ? openSwapRequests.map((request) => <article key={request.id}>
+          <strong>Current group: {request.currentGroup}</strong>
+          <span>Desired groups: {request.desiredGroups.join(', ')}</span>
+          <small>{request.currentSchedule.map((entry) => `${entry.courseCode} ${entry.slot.type} ${entry.slot.groupNumber} · ${entry.slot.day} ${entry.slot.startTime}–${entry.slot.endTime} · ${entry.slot.room}`).join(' | ')}</small>
+          <button type="button" className="admin-primary" disabled={busy} onClick={() => completeSwapRequest(request.id)}>Complete this swap</button>
+        </article>) : <p>No open swap request matches your current group and exact course set.</p>}
+      </div>}
+      {schedule && isNormalStudent && <div className="admin-card swap-options">
+        <h3>My swap requests</h3>
+        {swapRequests.length ? <div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Current group</th><th>Desired groups</th><th>Term</th><th>Status</th></tr></thead><tbody>{swapRequests.map((request) => <tr key={request.id}><td>{request.currentGroup}</td><td>{request.desiredGroups.join(', ')}</td><td>{request.term?.name}</td><td>{request.status}</td></tr>)}</tbody></table></div> : <p>You have not submitted a swap request.</p>}
+      </div>}
     </form>
     {isCoordinator && <form className="admin-card admin-form" onSubmit={assignTemplate}>
       <h3>Assign a standard schedule</h3><p>Choose a normal student to create or replace their processed schedule from the published template for their major, semester and study group.</p>

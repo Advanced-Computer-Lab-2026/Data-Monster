@@ -62,6 +62,11 @@ const UserSchema = new mongoose.Schema({
     type: String,
     enum: ['Good Academic Standing', 'Probation']
   },
+  academicStandingHistory: [{
+    term: { type: mongoose.Schema.Types.ObjectId, ref: 'AcademicTerm', required: true },
+    standing: { type: String, enum: ['Good Academic Standing', 'Probation'], required: true },
+    warningSentAt: Date
+  }],
   assignedAdvisorEmail: {
     type: String,
     trim: true,
@@ -97,7 +102,7 @@ const UserSchema = new mongoose.Schema({
       academicYear: { type: String, trim: true, match: /^\d{4}\/\d{4}$/ },
       season: { type: String, enum: ['Winter', 'Spring', 'Summer'] },
       attempt: { type: String, enum: ['regular', 'firstMakeup', 'secondMakeup'], default: 'regular' },
-      status: { type: String, enum: ['completed', 'current'], default: 'completed' },
+      status: { type: String, enum: ['completed', 'current', 'unattended'], default: 'completed' },
       completionDate: { type: Date }
     }
   ],
@@ -106,6 +111,10 @@ const UserSchema = new mongoose.Schema({
   },
   otpExpires: { 
     type: Date 
+  },
+  googleCalendar: {
+    refreshToken: { type: String, select: false },
+    connectedAt: Date
   }
 }, { timestamps: true });
 

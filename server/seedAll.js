@@ -27,6 +27,16 @@ const termSpecs = [
   { name: 'Winter 2026', academicYear: '2025/2026', season: 'Winter', termStart: '2026-01-01', termEnd: '2026-03-01', teachingStart: '2026-01-10', teachingEnd: '2026-02-20', advisingDeadline: '2026-01-15', wholeScheduleSwapDeadline: '2026-02-10' }
 ];
 
+const requirementTestCourses = [
+  { code: 'TEST 999', name: 'Disposable Course CRUD Fixture', category: 'core', faculty: 'MET', major: 'CS', recommendedSemester: 10, offeringSeasons: ['Winter'], contactHours: { lecture: 2, tutorial: 0, lab: 0 }, creditHours: 1, prerequisiteCodes: [] },
+  { code: 'TEST 998', name: 'Spring-Only Offering Validation Fixture', category: 'core', faculty: 'MET', major: 'CS', recommendedSemester: 10, offeringSeasons: ['Spring'], contactHours: { lecture: 2, tutorial: 0, lab: 0 }, creditHours: 1, prerequisiteCodes: [] },
+  { code: 'TEST 997', name: 'Additional Course Credit Limit Fixture', category: 'core', faculty: 'MET', major: 'CS', recommendedSemester: 5, offeringSeasons: ['Spring'], contactHours: { lecture: 2, tutorial: 0, lab: 0 }, creditHours: 30, prerequisiteCodes: [] },
+  { code: 'TEST 996', name: 'Additional One Credit Course Fixture', category: 'core', faculty: 'MET', major: 'CS', recommendedSemester: 5, offeringSeasons: ['Spring'], contactHours: { lecture: 2, tutorial: 0, lab: 0 }, creditHours: 1, prerequisiteCodes: [] },
+  { code: 'TEST 995', name: 'Offering Copy Fixture', category: 'core', faculty: 'MET', major: 'CS', recommendedSemester: 5, offeringSeasons: ['Winter'], contactHours: { lecture: 2, tutorial: 0, lab: 0 }, creditHours: 1, prerequisiteCodes: [] },
+  { code: 'TEST 994', name: 'Offering Create Fixture', category: 'core', faculty: 'MET', major: 'CS', recommendedSemester: 5, offeringSeasons: ['Spring'], contactHours: { lecture: 2, tutorial: 0, lab: 0 }, creditHours: 1, prerequisiteCodes: [] }
+];
+const requirementTestStudentIds = new Set(['61-2401', '61-2402', '61-2403', '61-2404']);
+
 function timetablePositionMap(batches, typesByCode) {
   const neighbours = new Map();
   for (const { courseCodes } of batches) {
@@ -70,10 +80,7 @@ async function seedUsersAndCurriculum() {
   });
   await Course.bulkWrite(preparedCourses.map((item) => ({ updateOne: { filter: { code: item.code }, update: { $set: item }, upsert: true } })));
   await CurriculumRequirement.bulkWrite(requirements.map((item) => ({ updateOne: { filter: { key: item.key }, update: { $set: item }, upsert: true } })));
-  await Course.bulkWrite([
-    { updateOne: { filter: { code: 'TEST 999' }, update: { $set: { code: 'TEST 999', name: 'Disposable Course CRUD Fixture', category: 'core', faculty: 'MET', major: 'CS', recommendedSemester: 10, offeringSeasons: ['Winter'], contactHours: { lecture: 2, tutorial: 0, lab: 0 }, creditHours: 1, prerequisiteCodes: [] } }, upsert: true } },
-    { updateOne: { filter: { code: 'TEST 998' }, update: { $set: { code: 'TEST 998', name: 'Spring-Only Offering Validation Fixture', category: 'core', faculty: 'MET', major: 'CS', recommendedSemester: 10, offeringSeasons: ['Spring'], contactHours: { lecture: 2, tutorial: 0, lab: 0 }, creditHours: 1, prerequisiteCodes: [] } }, upsert: true } }
-  ]);
+  await Course.bulkWrite(requirementTestCourses.map((item) => ({ updateOne: { filter: { code: item.code }, update: { $set: item }, upsert: true } })));
 }
 
 async function seedTerms() {
@@ -88,6 +95,73 @@ async function seedTerms() {
     termsByName.set(spec.name, term);
   }
   return termsByName;
+}
+
+async function upsertEvaluationOffering(courseCode, term, slot, instructors, eligibleSemesters = [5]) {
+  const course = await Course.findOne({ code: courseCode });
+  if (!course) throw new Error(`Evaluation course ${courseCode} is missing`);
+  return CourseOffering.findOneAndUpdate(
+    { course: course._id, term: term._id },
+    { $setOnInsert: { course: course._id, term: term._id, instructors, eligibleMajors: ['CS'], eligibleSemesters, published: true, slots: [{ type: 'lecture', groupNumber: '1', ...slot, assignedStudentCount: 0 }] } },
+    { upsert: true, returnDocument: 'after', runValidators: true, setDefaultsOnInsert: true }
+  );
+}
+
+async function seedRequirementEvaluationData(termsByName) {
+  const fixtureStudents = users.filter((user) => requirementTestStudentIds.has(user.studentId));
+  await User.bulkWrite(fixtureStudents.map((user) => ({ updateOne: { filter: { email: user.email }, update: { $set: user }, upsert: true } })));
+  await Course.bulkWrite(requirementTestCourses.map((item) => ({ updateOne: { filter: { code: item.code }, update: { $set: item }, upsert: true } })));
+  // bulkWrite does not apply mongoose schema defaults; write the documented default
+  // so the seeded curriculum and the advising eligibility query use the same scope.
+  await CurriculumRequirement.bulkWrite(requirements.map((item) => {
+    const normalized = { ...item, appliesTo: item.appliesTo || 'all' };
+    return { updateOne: { filter: { key: item.key }, update: { $set: normalized }, upsert: true } };
+  }));
+
+  const source = termsByName?.get('Winter 2027') || await AcademicTerm.findOne({ name: 'Winter 2027' });
+  const target = termsByName?.get('Spring 2027') || await AcademicTerm.findOne({ name: 'Spring 2027' });
+  if (!source || !target) throw new Error('Run the normal term seed before the requirements evaluation fixtures');
+
+  await upsertEvaluationOffering('TEST 999', source, { day: 'Sunday', startTime: '22:00', endTime: '23:00', room: 'TEST-SHARED-ROOM', maximumCapacity: 18 }, ['Fixture Shared Instructor']);
+  await upsertEvaluationOffering('TEST 995', source, { day: 'Monday', startTime: '22:00', endTime: '23:00', room: 'TEST-CLEAN-ROOM', maximumCapacity: 16 }, ['Fixture Independent Instructor']);
+  await upsertEvaluationOffering('TEST 998', target, { day: 'Sunday', startTime: '22:00', endTime: '23:00', room: 'TEST-SHARED-ROOM', maximumCapacity: 20 }, ['Fixture Shared Instructor']);
+  await upsertEvaluationOffering('TEST 997', target, { day: 'Tuesday', startTime: '20:00', endTime: '21:00', room: 'TEST-MANDATORY-ROOM', maximumCapacity: 20 });
+  await upsertEvaluationOffering('TEST 996', target, { day: 'Wednesday', startTime: '20:00', endTime: '21:00', room: 'TEST-OTHER-ROOM', maximumCapacity: 20 });
+
+  const repeatCourse = await Course.findOne({ code: 'CSEN 102' });
+  const repeatOffering = await CourseOffering.findOne({ course: repeatCourse._id, term: target._id });
+  if (!repeatOffering) throw new Error('CSEN 102 has no Spring 2027 offering');
+  await CourseOffering.updateOne({ _id: repeatOffering._id }, { $addToSet: { eligibleSemesters: 8 } });
+
+  const applicableRequirements = await CurriculumRequirement.find({ major: { $in: ['CS', 'ALL'] }, semester: { $lte: 6 }, kind: 'course', courseCode: { $exists: true, $ne: '' }, appliesTo: { $in: ['all', 'advisingStudent'] } }).select('courseCode').lean();
+  const requiredCodes = [...new Set(applicableRequirements.map((row) => row.courseCode))];
+  if (requiredCodes.length < 3) throw new Error('At least three first-six-semester CS curriculum courses are needed for these fixtures');
+  const passedHistory = requiredCodes.map((courseCode, index) => ({ courseCode, grade: '3.0', semesterTaken: Math.min(6, Math.floor(index / 5) + 1), academicYear: '2023/2024', season: 'Winter', attempt: 'regular', status: 'completed' }));
+  passedHistory.push(
+    { courseCode: 'AS 102', grade: '3.0', semesterTaken: 3, academicYear: '2024/2025', season: 'Winter', status: 'completed' },
+    { courseCode: 'RPW 401', grade: '3.0', semesterTaken: 4, academicYear: '2024/2025', season: 'Spring', status: 'completed' }
+  );
+  const eligibleTranscript = [...passedHistory, { courseCode: 'CSEN 102', grade: '1.7', semesterTaken: 1, academicYear: '2023/2024', season: 'Winter', attempt: 'secondMakeup', status: 'completed' }];
+  const failedCodes = requiredCodes.slice(0, 3);
+  const ineligibleTranscript = [
+    ...passedHistory.filter((item) => !failedCodes.includes(item.courseCode)),
+    ...failedCodes.map((courseCode, index) => ({ courseCode, grade: '1.0', semesterTaken: 1, academicYear: '2023/2024', season: 'Winter', attempt: 'regular', status: 'completed', completionDate: new Date(`2023-12-${10 + index}T00:00:00Z`) }))
+  ];
+  await Promise.all([
+    User.updateOne({ studentId: '61-2401' }, { $set: { transcript: eligibleTranscript } }),
+    User.updateOne({ studentId: '61-2402' }, { $set: { transcript: [] } }),
+    User.updateOne({ studentId: '61-2403' }, { $set: { transcript: ineligibleTranscript } }),
+    User.updateOne({ studentId: '61-2404' }, { $set: { transcript: [{ courseCode: 'TEST 997', grade: 'F', semesterTaken: 5, academicYear: '2024/2025', season: 'Winter', status: 'completed' }] } })
+  ]);
+
+  const eligible = await User.findOne({ studentId: '61-2401' });
+  const noPreferences = await User.findOne({ studentId: '61-2402' });
+  await SchedulingPreference.findOneAndUpdate(
+    { student: eligible._id, term: target._id },
+    { $set: { items: [{ kind: 'preferredTime', startTime: '09:00', endTime: '13:00', priority: 1 }, { kind: 'preferredDay', day: 'Monday', priority: 2 }], note: 'Prefer morning classes and Monday where possible.' } },
+    { upsert: true, returnDocument: 'after', runValidators: true, setDefaultsOnInsert: true }
+  );
+  await SchedulingPreference.deleteMany({ student: noPreferences._id, term: target._id });
 }
 
 async function seedOfferingsAndTemplates(termsByName) {
@@ -225,7 +299,7 @@ async function seedSchedules(templates, winter) {
 }
 
 async function seedBachelorProjectEligibilityFixture(winter) {
-  const student = await User.findOne({ studentId: '61-2401' });
+  const student = await User.findOne({ studentId: '61-2405' });
   if (!student) throw new Error('Bachelor-project eligibility fixture account is missing');
 
   const matchesMajor = (course) => String(course.major || '').split('/').map((major) => major.trim()).includes(student.major) || !['CS', 'DMET'].includes(course.major);
@@ -374,12 +448,18 @@ async function verifyFixtures(terms) {
 async function main() {
   if (!process.env.MONGO_URI) throw new Error('MONGO_URI is missing from server/.env');
   await mongoose.connect(process.env.MONGO_URI);
+  if (process.argv.includes('--requirements-only')) {
+    await seedRequirementEvaluationData();
+    console.log('Requirements 24/60/62/63 evaluation fixtures upserted using the standard student, course, term, and offering patterns.');
+    return;
+  }
   await seedUsersAndCurriculum();
   const terms = await seedTerms();
   const { templates, winter } = await seedOfferingsAndTemplates(terms);
   await seedSchedules(templates, winter);
   await seedProfilesAndAudit(terms, winter);
   await seedBachelorProjectEligibilityFixture(terms.get('Winter 2027'));
+  await seedRequirementEvaluationData(terms);
   const verified = await verifyFixtures(terms);
   const counts = await Promise.all([User.countDocuments(), Course.countDocuments(), CurriculumRequirement.countDocuments(), AcademicTerm.countDocuments(), CourseOffering.countDocuments(), StandardScheduleTemplate.countDocuments(), StudentSchedule.countDocuments()]);
   console.log(`Full test fixtures upserted and verified: ${JSON.stringify(verified)}. Database totals: users=${counts[0]}, courses=${counts[1]}, requirements=${counts[2]}, terms=${counts[3]}, offerings=${counts[4]}, templates=${counts[5]}, schedules=${counts[6]}.`);

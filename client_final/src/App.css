@@ -1261,6 +1261,12 @@
 .admin-tabs button { border: 0; border-bottom: 2px solid transparent; padding: 12px 16px; background: transparent; color: var(--text-muted); cursor: pointer; font: inherit; }
 .admin-tabs button.active { border-color: var(--success-glow); color: var(--text-bright); }
 .admin-message { border: 1px solid var(--glass-border); border-radius: 10px; padding: 12px 16px; margin-bottom: 16px; color: var(--text-bright); }
+.calendar-feedback { display: flex; align-items: center; gap: 10px; }
+.calendar-feedback.success { border-color: #3f9b70; color: #d5f4e4; background: rgba(31, 119, 78, 0.16); }
+.calendar-feedback.error { border-color: #bd5960; color: #ffe0e2; background: rgba(150, 39, 48, 0.16); }
+.calendar-feedback.info { border-color: #6485b5; color: #dfebff; background: rgba(55, 95, 151, 0.16); }
+.calendar-spinner { width: 15px; height: 15px; flex: 0 0 15px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: calendar-spin 0.8s linear infinite; }
+@keyframes calendar-spin { to { transform: rotate(360deg); } }
 .admin-columns { display: grid; grid-template-columns: minmax(340px, .85fr) minmax(420px, 1.15fr); align-items: start; gap: 18px; }
 .admin-card { min-width: 0; border: 1px solid var(--glass-border); border-radius: 16px; padding: 22px; background: rgba(255,255,255,.035); }
 .admin-card h3 { margin: 0 0 6px; font-size: 19px; }
@@ -1317,6 +1323,8 @@
 .advisor-student-detail dl { display: grid; grid-template-columns: minmax(170px, 220px) 1fr; gap: 12px 18px; margin: 24px 0 0; }
 .advisor-student-detail dt { color: var(--text-muted); font-size: 12px; }
 .advisor-student-detail dd { margin: 0; overflow-wrap: anywhere; }
+.advisor-student-row { cursor: pointer; }
+.advisor-student-row:hover, .advisor-student-row:focus-visible { background: rgba(255,255,255,.07); outline: 2px solid var(--success-glow); outline-offset: -2px; }
 .admin-template { margin-bottom: 18px; }
 .admin-import-columns .admin-card > p { line-height: 1.5; }
 .admin-file-name { overflow-wrap: anywhere; }
@@ -1339,6 +1347,15 @@
 @media (max-width: 650px) { .week-calendar { grid-template-columns: repeat(2, minmax(150px, 1fr)); } .schedule-viewer-controls { align-items: stretch; flex-direction: column; } }
 @media (max-width: 1000px) { .admin-columns { grid-template-columns: 1fr; } }
 @media (max-width: 600px) { .admin-form-grid, .admin-course-detail dl, .admin-term-row dl { grid-template-columns: 1fr; } .admin-term-row > div:first-child { display: grid; } .admin-term-picker { align-items: stretch; flex-direction: column; } }
+
+.graduation-plan form { display: grid; gap: 16px; }
+.graduation-plan .admin-card > span { margin-left: 10px; color: var(--text-muted); }
+.graduation-course { display: grid; grid-template-columns: minmax(0, 1fr) minmax(220px, .45fr); align-items: center; gap: 14px; padding: 12px 0; border-bottom: 1px solid var(--glass-border); }
+.graduation-course > span { display: grid; gap: 5px; }
+.graduation-course small { color: var(--text-muted); line-height: 1.45; }
+.graduation-terms { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; }
+.graduation-terms .admin-card > div { padding: 5px 0; color: var(--text-muted); }
+@media (max-width: 650px) { .graduation-course { grid-template-columns: 1fr; } }
 
 /* Scheduling preferences / transcript */
 .admin-field textarea {

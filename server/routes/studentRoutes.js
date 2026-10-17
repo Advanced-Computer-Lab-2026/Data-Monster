@@ -6,6 +6,9 @@ const {
 } = require('../controllers/studentController');
 const { getStudentSchedule, getScheduleExport, getWholeScheduleSwapOptions } = require('../controllers/scheduleController');
 const { submitSlotChangeRequest } = require('../controllers/advisingScheduleController');
+const { createSwapRequest, listOpenSwapRequests, completeSwapRequest, listMySwapRequests } = require('../controllers/swapRequestController');
+const { submitActionRequest, listMyActionRequests, withdrawSlotChangeRequest } = require('../controllers/actionRequestController');
+const { listStudentScheduleHistory } = require('../controllers/scheduleHistoryController');
 const {
   getTranscript,
   downloadTranscriptPdf,
@@ -47,6 +50,11 @@ router.get(
   getAcademicHistory
 );
 
+router.get('/:studentId/schedule-history', protect, allowRoles('coordinator', 'administrator'), listStudentScheduleHistory);
+router.post('/action-requests/me', protect, allowRoles('normalStudent', 'advisingStudent'), submitActionRequest);
+router.get('/action-requests/me', protect, allowRoles('normalStudent', 'advisingStudent'), listMyActionRequests);
+router.patch('/action-requests/me/:requestId/withdraw', protect, allowRoles('advisingStudent'), withdrawSlotChangeRequest);
+
 // Req 55 - view the transcript for an attended academic year
 router.get(
   '/:studentId/transcript',
@@ -73,5 +81,9 @@ router.get(
 router.get('/:studentId/schedule/export', protect, allowRoles('normalStudent', 'advisingStudent'), getScheduleExport);
 router.get('/:studentId/schedule/swap-options', protect, allowRoles('normalStudent'), getWholeScheduleSwapOptions);
 router.post('/:studentId/schedule/slot-change-requests', protect, allowRoles('advisingStudent'), submitSlotChangeRequest);
+router.post('/:studentId/schedule/swap-requests', protect, allowRoles('normalStudent'), createSwapRequest);
+router.get('/:studentId/schedule/swap-requests/open', protect, allowRoles('normalStudent'), listOpenSwapRequests);
+router.post('/:studentId/schedule/swap-requests/:requestId/complete', protect, allowRoles('normalStudent'), completeSwapRequest);
+router.get('/:studentId/schedule/swap-requests', protect, allowRoles('normalStudent'), listMySwapRequests);
 
 module.exports = router;

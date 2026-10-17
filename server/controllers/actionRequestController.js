@@ -1,0 +1,83 @@
+const mongoose = require('mongoose');
+const User = require('../models/User');
+const StudentActionRequest = require('../models/StudentActionRequest');
+const { notifyCoordinators, notifyUser } = require('../services/notifications');
+
+const labels = { graduationPlan: 'graduation plan', exitExam: 'exit-exam', mandatoryCourseRemoval: 'mandatory-course removal', extraHours: 'extra-hours', financialReversal: 'financial-reversal', deferredCharge: 'deferred-charge', slotChange: 'slot-change' };
+const coordinatorKinds = ['graduationPlan', 'exitExam', 'mandatoryCourseRemoval', 'extraHours', 'financialReversal', 'deferredCharge'];
+
+exports.submitActionRequest = async (req, res) => {
+  const { type, details, relatedId } = req.body || {};
+  if (!StudentActionRequest.requestTypes.includes(type)) return res.status(400).json({ message: 'Unknown request type' });
+  if (type === 'slotChange' && req.user.role !== 'advisingStudent') return res.status(403).json({ message: 'Slot-change requests are available to advising students only' });
+  if (type === 'extraHours' && req.user.role !== 'advisingStudent') return res.status(403).json({ message: 'Extra-hours requests are available to advising students only' });
+  if (type === 'deferredCharge' && req.user.role !== 'advisingStudent') return res.status(403).json({ message: 'Deferred-charge requests are available to advising students only' });
+  try {
+    const advisor = type === 'slotChange' && req.user.assignedAdvisorEmail
+      ? await User.findOne({ email: req.user.assignedAdvisorEmail, role: 'advisor', isActive: true }) : null;
+    if (type === 'slotChange' && !advisor) return res.status(409).json({ message: 'An active assigned advisor is required for a slot-change request' });
+    const request = await StudentActionRequest.create({ student: req.user._id, studentId: req.user.studentId, type, details: String(details || '').trim(), relatedId: String(relatedId || '').trim() });
+    if (type === 'slotChange') {
+      await notifyUser(advisor, 'Slot-change request submitted', `${req.user.fullName} (${req.user.studentId}) submitted a slot-change request.`);
+    } else if (coordinatorKinds.includes(type)) {
+      await notifyCoordinators(`${labels[type]} request requires action`, `${req.user.fullName} (${req.user.studentId}) submitted a ${labels[type]} request.`);
+    }
+    res.status(201).json({ message: 'Request submitted', request });
+  } catch { res.status(500).json({ message: 'Unable to submit request' }); }
+};
+
+exports.listMyActionRequests = async (req, res) => {
+  try {
+    const requests = await StudentActionRequest.find({ student: req.user._id }).sort({ createdAt: -1 }).lean();
+    res.json({ count: requests.length, requests });
+  } catch { res.status(500).json({ message: 'Unable to retrieve requests' }); }
+};
+
+exports.withdrawSlotChangeRequest = async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.requestId)) return res.status(400).json({ message: 'A valid request ID is required' });
+  try {
+    const request = await StudentActionRequest.findOneAndUpdate(
+      { _id: req.params.requestId, student: req.user._id, type: 'slotChange', status: 'requiresAction' },
+      { $set: { status: 'withdrawn', decidedAt: new Date() } },
+      { new: true }
+    );
+    if (!request) return res.status(404).json({ message: 'Open slot-change request not found' });
+    const advisor = req.user.assignedAdvisorEmail
+      ? await User.findOne({ email: req.user.assignedAdvisorEmail, role: 'advisor', isActive: true })
+      : null;
+    if (advisor) {
+      await notifyUser(advisor, 'Slot-change request withdrawn', `${req.user.fullName} (${req.user.studentId}) withdrew a slot-change request.`);
+    }
+    res.json({ message: 'Slot-change request withdrawn', request });
+  } catch { res.status(500).json({ message: 'Unable to withdraw request' }); }
+};
+
+exports.decideCoordinatorRequest = async (req, res) => {
+  const { decision, note } = req.body || {};
+  if (!['approved', 'rejected'].includes(decision)) return res.status(400).json({ message: 'decision must be approved or rejected' });
+  if (!mongoose.isValidObjectId(req.params.requestId)) return res.status(400).json({ message: 'A valid request ID is required' });
+  try {
+    const request = await StudentActionRequest.findOne({ _id: req.params.requestId, type: { $in: coordinatorKinds }, status: 'requiresAction' }).populate('student', 'fullName studentId email');
+    if (!request) return res.status(404).json({ message: 'Open coordinator request not found' });
+    request.status = decision; request.decisionNote = String(note || '').trim(); request.decidedByName = req.user.fullName; request.decidedByEmail = req.user.email; request.decidedByRole = req.user.role; request.decidedAt = new Date();
+    await request.save();
+    await notifyUser(request.student, `${labels[request.type]} request ${decision}`, `Your ${labels[request.type]} request was ${decision}.${request.decisionNote ? ` Note: ${request.decisionNote}` : ''}`);
+    res.json({ message: 'Request decision saved', request });
+  } catch { res.status(500).json({ message: 'Unable to record request decision' }); }
+};
+
+exports.decideSlotChangeRequest = async (req, res) => {
+  const { decision, note } = req.body || {};
+  if (!['approved', 'rejected'].includes(decision)) return res.status(400).json({ message: 'decision must be approved or rejected' });
+  if (!mongoose.isValidObjectId(req.params.requestId)) return res.status(400).json({ message: 'A valid request ID is required' });
+  try {
+    const request = await StudentActionRequest.findOne({ _id: req.params.requestId, type: 'slotChange', status: 'requiresAction' }).populate('student', 'fullName studentId assignedAdvisorEmail');
+    if (!request) return res.status(404).json({ message: 'Open slot-change request not found' });
+    if (request.student.assignedAdvisorEmail !== req.user.email) return res.status(403).json({ message: 'You can decide only requests from your assigned students' });
+    request.status = decision; request.decisionNote = String(note || '').trim(); request.decidedByName = req.user.fullName; request.decidedByEmail = req.user.email; request.decidedByRole = req.user.role; request.decidedAt = new Date();
+    await request.save();
+    await notifyUser(request.student, `Slot-change request ${decision}`, `Your slot-change request was ${decision}.${request.decisionNote ? ` Note: ${request.decisionNote}` : ''}`);
+    res.json({ message: 'Slot-change decision saved', request });
+  } catch { res.status(500).json({ message: 'Unable to record slot-change decision' }); }
+};
+

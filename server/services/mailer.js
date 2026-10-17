@@ -2,36 +2,55 @@ const nodemailer = require('nodemailer');
 
 let cachedTransport;
 
-// SMTP is configured through SMTP_HOST / SMTP_PORT / SMTP_USER / SMTP_PASS / MAIL_FROM.
-// Without SMTP_HOST the message is printed to the server terminal instead (the same
-// development behaviour the password-reset OTP uses). Env is read lazily because
-// dotenv.config() runs after the modules are required.
+// Env is read lazily because dotenv.config() runs after the modules are required.
 const getTransport = () => {
-  if (!process.env.SMTP_HOST) return null;
+  const host = process.env.SMTP_HOST?.trim();
+  if (!host) throw new Error('SMTP_HOST is not configured');
+
+  const port = process.env.SMTP_PORT ? Number(process.env.SMTP_PORT) : 587;
+  if (!Number.isInteger(port) || port < 1 || port > 65535) {
+    throw new Error('SMTP_PORT must be an integer between 1 and 65535');
+  }
+
+  const user = process.env.SMTP_USER?.trim();
+  const pass = process.env.SMTP_PASS;
+  if (Boolean(user) !== Boolean(pass)) {
+    throw new Error('SMTP_USER and SMTP_PASS must both be configured when SMTP authentication is used');
+  }
+  if (!process.env.MAIL_FROM?.trim() && !user) {
+    throw new Error('MAIL_FROM is required when SMTP_USER is not configured');
+  }
+
   if (!cachedTransport) {
-    const port = Number(process.env.SMTP_PORT) || 587;
     cachedTransport = nodemailer.createTransport({
-      host: process.env.SMTP_HOST,
+      host,
       port,
       secure: port === 465,
-      ...(process.env.SMTP_USER ? { auth: { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS } } : {})
+      ...(user ? { auth: { user, pass } } : {})
     });
   }
   return cachedTransport;
 };
 
-// Never throws: returns 'sent', 'logged' (console fallback) or 'failed'.
+// Never throws: 'sent' means the SMTP server accepted the message. Email content
+// is never written to the server log.
 exports.sendMail = async ({ to, subject, text }) => {
-  const transport = getTransport();
-  if (!transport) {
-    console.log(`[DEV EMAIL] To: ${to}\nSubject: ${subject}\n${text}\n`);
-    return 'logged';
-  }
   try {
-    await transport.sendMail({ from: process.env.MAIL_FROM || 'GUC Advising <no-reply@guc.edu.eg>', to, subject, text });
+    if (typeof to !== 'string' || !to.trim()) throw new Error('A recipient email address is required');
+    if (typeof subject !== 'string' || !subject.trim()) throw new Error('An email subject is required');
+    if (typeof text !== 'string' || !text.trim()) throw new Error('Email text is required');
+
+    const transport = getTransport();
+    const info = await transport.sendMail({
+      from: process.env.MAIL_FROM?.trim() || process.env.SMTP_USER.trim(),
+      to: to.trim(),
+      subject,
+      text
+    });
+    if (!info.accepted?.length) throw new Error('SMTP server did not accept the recipient');
     return 'sent';
   } catch (error) {
-    console.error(`Unable to send email to ${to}:`, error.message);
+    console.error('Unable to send email:', error.message);
     return 'failed';
   }
 };
