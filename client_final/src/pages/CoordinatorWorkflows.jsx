@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { coordinatorApi } from '../services/api.js';
+import ExtraHoursRequests from './ExtraHoursRequests.jsx';
 
 const labels = { graduationPlan: 'Graduation plan', exitExam: 'Exit exam', mandatoryCourseRemoval: 'Mandatory-course removal', extraHours: 'Extra hours', financialReversal: 'Financial reversal', deferredCharge: 'Deferred charge', slotChange: 'Slot change' };
 const date = (value) => value ? new Date(value).toLocaleString() : '—';
@@ -116,5 +117,6 @@ export default function CoordinatorWorkflows() {
       {otherRequests.map((request) => <tr key={request._id}><td>{date(request.createdAt)}</td><td>{request.student?.fullName} · {request.student?.studentId}</td><td>{labels[request.type]}</td><td>{request.type === 'exitExam' ? <><strong>{request.exitExam?.courseCode || request.relatedId}</strong> · {request.exitExam?.course?.name || 'Course'}<br /><small>{request.exitExam?.reasonType === 'courseNotOffered' ? 'Course not offered' : 'No valid placement'} · {request.details}</small></> : request.details || request.relatedId || '—'}</td><td>{request.status}</td><td>{request.status === 'requiresAction' ? <span className="directory-actions"><button className="admin-primary" disabled={busyId === request._id} onClick={() => decide(request._id, 'approved')}>Approve</button><button className="admin-danger" disabled={busyId === request._id} onClick={() => decide(request._id, 'rejected')}>Reject</button></span> : `${request.decidedByName || 'System'} · ${date(request.decidedAt)}`}</td></tr>)}
       {!otherRequests.length && <tr><td colSpan="6">No other requests yet.</td></tr>}
     </tbody></table></div><p className="admin-help">Workflow states are derived from saved schedules, request decisions, and wallet transactions. Advisors cannot edit coordinator request status.</p></div>
+    <ExtraHoursRequests />
   </section>;
 }

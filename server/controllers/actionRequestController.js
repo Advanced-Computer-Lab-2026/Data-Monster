@@ -68,12 +68,14 @@ exports.decideCoordinatorRequest = async (req, res) => {
     }
     request.status = decision; request.decisionNote = decisionNote; request.decidedByName = req.user.fullName; request.decidedByEmail = req.user.email; request.decidedByRole = req.user.role; request.decidedAt = new Date();
     if (request.type === 'extraHours' && decision === 'approved') {
-      const amount = Number(approvedAmount);
+      const amount = Number(approvedAmount ?? request.extraHours?.requestedAmount);
       if (!Number.isFinite(amount) || amount <= 0) return res.status(400).json({ message: 'A positive approvedAmount is required when approving an extra-hours request' });
-      if (!Array.isArray(courses)) return res.status(400).json({ message: 'courses must be a list when approving an extra-hours request' });
+      const approvedCourses = req.body?.courses ?? request.extraHours?.courses;
+      if (!Array.isArray(approvedCourses)) return res.status(400).json({ message: 'courses must be a list when approving an extra-hours request' });
+      if (request.extraHours?.requestedAmount && amount > request.extraHours.requestedAmount) return res.status(400).json({ message: 'Approved hours cannot exceed the advisor-requested amount' });
       request.extraHours = request.extraHours || {};
       request.extraHours.amount = amount;
-      request.extraHours.courses = courses.map((course) => ({ course: course.courseId, courseCode: String(course.courseCode || '').trim(), creditHours: Number(course.creditHours || 0), pricePerHour: Number(course.pricePerHour || 0) }));
+      request.extraHours.courses = approvedCourses.map((course) => ({ course: course.courseId || course.course, courseCode: String(course.courseCode || '').trim(), creditHours: Number(course.creditHours || 0), pricePerHour: Number(course.pricePerHour || 0) }));
       request.extraHours.paymentStatus = 'Awaiting Payment Choice';
       request.extraHours.history = [...(request.extraHours.history || []), { status: 'Awaiting Payment Choice', at: new Date(), note: 'Coordinator approval recorded' }];
     }

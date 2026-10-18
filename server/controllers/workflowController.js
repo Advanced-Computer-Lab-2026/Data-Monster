@@ -14,6 +14,35 @@ exports.listCoordinatorActionRequests = async (_req, res) => {
   } catch { res.status(500).json({ message: 'Unable to retrieve coordinator requests' }); }
 };
 
+exports.listExtraHoursRequests = async (req, res) => {
+  const { search = '', advisor = '', decision = '', settlementOption = '', settlementStatus = '' } = req.query || {};
+  const text = String(search).trim();
+  if (text.length > 100) return res.status(400).json({ message: 'Student ID search must be 100 characters or fewer' });
+  const decisions = ['requiresAction', 'approved', 'rejected'];
+  const options = ['wallet', 'gateway', 'deferred'];
+  const settlements = ['Awaiting Payment Choice', 'Paid', 'Deferred to Next Installment', 'Failed', 'Cancelled', 'Refunded'];
+  if (decision && decision !== 'all' && !decisions.includes(String(decision))) return res.status(400).json({ message: 'Invalid Coordinator decision filter' });
+  if (settlementOption && settlementOption !== 'all' && !options.includes(String(settlementOption))) return res.status(400).json({ message: 'Invalid settlement option filter' });
+  if (settlementStatus && settlementStatus !== 'all' && !settlements.includes(String(settlementStatus))) return res.status(400).json({ message: 'Invalid settlement status filter' });
+  if (advisor && advisor !== 'all' && (String(advisor).length > 254 || !/^[^\s@]+@guc\.edu\.eg$/i.test(String(advisor).trim()))) return res.status(400).json({ message: 'Advisor filter must be a valid GUC email' });
+  try {
+    const filter = { type: 'extraHours' };
+    if (text) filter.studentId = new RegExp(text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+    if (advisor && advisor !== 'all') filter['requestedBy.email'] = String(advisor).trim().toLowerCase();
+    if (decision && decision !== 'all') filter.status = decision === 'approved' ? { $in: ['approved', 'settled'] } : String(decision);
+    if (settlementOption && settlementOption !== 'all') filter['extraHours.settlementOption'] = String(settlementOption);
+    if (settlementStatus && settlementStatus !== 'all') filter['extraHours.paymentStatus'] = String(settlementStatus);
+    const [requests, advisorRows] = await Promise.all([
+      StudentActionRequest.find(filter).populate('student', 'fullName studentId').populate('extraHours.courses.course', 'code name').sort({ createdAt: -1 }).lean(),
+      User.find({ role: 'advisor' }).select('fullName email').sort({ fullName: 1, email: 1 }).lean()
+    ]);
+    res.json({ count: requests.length, requests, advisors: advisorRows.map((item) => ({ name: item.fullName, email: item.email })) });
+  } catch (error) {
+    console.error('Unable to retrieve extra-hours requests:', error.message);
+    res.status(500).json({ message: 'Unable to retrieve extra-hours requests' });
+  }
+};
+
 exports.getWorkflowDashboard = async (_req, res) => {
   try {
     const [swaps, students, schedules, requests] = await Promise.all([
