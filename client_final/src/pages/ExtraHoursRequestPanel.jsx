@@ -1,0 +1,46 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import { advisorApi } from '../services/api.js';
+
+export default function ExtraHoursRequestPanel({ student }) {
+  const [options, setOptions] = useState(null);
+  const [selected, setSelected] = useState([]);
+  const [requestedAmount, setRequestedAmount] = useState('');
+  const [reason, setReason] = useState('');
+  const [message, setMessage] = useState('');
+  const [busy, setBusy] = useState(false);
+  const sid = student.id || student._id;
+  useEffect(() => {
+    let active = true;
+    advisorApi.get(`/advising-students/${encodeURIComponent(sid)}/extra-hours-options`)
+      .then(({ data }) => { if (active) setOptions(data); })
+      .catch((error) => { if (active) setMessage(error.response?.data?.message || 'Unable to load extra-hours options.'); });
+    return () => { active = false; };
+  }, [sid]);
+  const chosen = useMemo(() => (options?.courses || []).filter((course) => selected.includes(course._id)), [options, selected]);
+  const estimatedCost = chosen.reduce((sum, course) => sum + Number(course.creditHours || 0) * ((options?.repeatedCourseCodes || []).includes(course.code) ? 1000 : 800), 0);
+  const toggle = (id) => setSelected((current) => current.includes(id) ? current.filter((item) => item !== id) : [...current, id]);
+  const submit = async (event) => {
+    event.preventDefault(); setBusy(true); setMessage('');
+    try {
+      const { data } = await advisorApi.post(`/advising-students/${encodeURIComponent(sid)}/extra-hours-requests`, { requestedAmount: Number(requestedAmount), reason, courses: chosen.map((course) => ({ courseId: course._id })) });
+      setMessage(data.message); setSelected([]); setRequestedAmount(''); setReason('');
+    } catch (error) { setMessage(error.response?.data?.message || 'Unable to submit extra-hours request.'); }
+    finally { setBusy(false); }
+  };
+  return <div className="admin-card">
+    <h3>Request extra hours</h3>
+    <p>Choose the courses and requested hours. Repeated courses are priced at EGP 1,000 per hour; new courses at EGP 800 per hour.</p>
+    {message && <div className="admin-message" role="status">{message}</div>}
+    {!options ? <p>Loading request options…</p> : options.probation ? <p role="status">Students on probation cannot receive extra hours.</p> : <form className="admin-form" onSubmit={submit}>
+      <p>Standard allowance: {options.standardHours} hours. Maximum total: {options.maximumHours} hours.</p>
+      <label className="admin-field">Requested additional hours<input type="number" min="1" max={Math.max(0, options.maximumHours - options.standardHours)} step="1" value={requestedAmount} onChange={(event) => setRequestedAmount(event.target.value)} required /></label>
+      <fieldset className="admin-field"><legend>Courses</legend><div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Select</th><th>Course</th><th>Hours</th><th>Rate</th></tr></thead><tbody>
+        {options.courses.map((course) => { const repeated = options.repeatedCourseCodes.includes(course.code); return <tr key={course._id}><td><input type="checkbox" checked={selected.includes(course._id)} onChange={() => toggle(course._id)} aria-label={`Select ${course.code}`} /></td><td>{course.code} · {course.name}</td><td>{course.creditHours}</td><td>EGP {repeated ? '1,000' : '800'}/hour{repeated ? ' (repeated)' : ''}</td></tr>; })}
+        {!options.courses.length && <tr><td colSpan="4">No catalogue courses are available for this student.</td></tr>}
+      </tbody></table></div></fieldset>
+      <p>Selected course hours: {chosen.reduce((sum, course) => sum + Number(course.creditHours || 0), 0)} · Estimated cost: EGP {estimatedCost.toLocaleString()}</p>
+      <label className="admin-field">Reason<textarea rows={3} maxLength={3000} value={reason} onChange={(event) => setReason(event.target.value)} required /></label>
+      <button className="admin-primary" disabled={busy || !chosen.length}>{busy ? 'Submitting…' : 'Submit request'}</button>
+    </form>}
+  </div>;
+}

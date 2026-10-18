@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { advisorApi } from '../services/api.js';
 import GraduationPlan from './GraduationPlan.jsx';
+import ExtraHoursRequestPanel from './ExtraHoursRequestPanel.jsx';
 
 const emptyFilters = {
   advisor: '',
@@ -85,6 +86,7 @@ export default function AdvisorStudents({ user }) {
           <dt>Last updated</dt><dd>{formatDate(selectedStudent.updatedAt)}</dd>
         </dl>
       </div>
+      {isMyStudent && <ExtraHoursRequestPanel student={selectedStudent} />}
     </section>;
   }
 

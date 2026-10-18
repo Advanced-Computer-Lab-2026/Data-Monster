@@ -37,6 +37,7 @@ const StudentActionRequestSchema = new mongoose.Schema({
     reasonType: { type: String, enum: ['courseNotOffered', 'noValidPlacement'] }
   },
   extraHours: {
+    requestedAmount: { type: Number, min: 0 },
     amount: { type: Number, min: 0 },
     courses: [{ course: { type: mongoose.Schema.Types.ObjectId, ref: 'Course' }, courseCode: String, creditHours: Number, pricePerHour: Number }],
     paymentStatus: { type: String, enum: ['Awaiting Payment Choice', 'Paid', 'Deferred to Next Installment', 'Failed', 'Cancelled', 'Refunded'] },

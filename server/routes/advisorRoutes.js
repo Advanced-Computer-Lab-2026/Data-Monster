@@ -4,6 +4,7 @@ const { listAdvisingStudents, getAdvisingStudent } = require('../controllers/adv
 const { listAdvisorSlotChanges, decideSlotChange } = require('../controllers/workflowController');
 const { getGraduationPlanOptions, saveGraduationPlan, createExitExamRequest } = require('../controllers/graduationPlanController');
 const { createMandatoryRemovalRequest, listMandatoryRemovalRequests } = require('../controllers/mandatoryRemovalController');
+const { getExtraHoursOptions, createExtraHoursRequest } = require('../controllers/extraHoursRequestController');
 
 const router = express.Router();
 
@@ -18,5 +19,7 @@ router.get('/slot-change-requests', listAdvisorSlotChanges);
 router.patch('/slot-change-requests/:requestId/decision', decideSlotChange);
 router.post('/advising-students/:studentId/mandatory-course-removals', createMandatoryRemovalRequest);
 router.get('/mandatory-course-removals', listMandatoryRemovalRequests);
+router.get('/advising-students/:studentId/extra-hours-options', getExtraHoursOptions);
+router.post('/advising-students/:studentId/extra-hours-requests', createExtraHoursRequest);
 
 module.exports = router;
