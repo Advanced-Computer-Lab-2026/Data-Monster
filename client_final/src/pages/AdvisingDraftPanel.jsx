@@ -1,8 +1,8 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { preferencesApi, schedulesApi, studentsApi } from '../services/api.js';
+import { advisorApi, preferencesApi, schedulesApi, studentsApi } from '../services/api.js';
 import { KIND_LABELS, describeItem } from './SchedulingPreferences.jsx';
 
-export default function AdvisingDraftPanel({ onScheduleUpdated }) {
+export default function AdvisingDraftPanel({ onScheduleUpdated, canRequestMandatoryRemoval = false }) {
   const [students, setStudents] = useState([]);
   const [terms, setTerms] = useState([]);
   const [studentId, setStudentId] = useState('');
@@ -15,6 +15,9 @@ export default function AdvisingDraftPanel({ onScheduleUpdated }) {
   const [additionalIds, setAdditionalIds] = useState([]);
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
+  const [removalCourseId, setRemovalCourseId] = useState('');
+  const [removalReasonType, setRemovalReasonType] = useState('firstMakeup');
+  const [removalReason, setRemovalReason] = useState('');
 
   useEffect(() => {
     Promise.all([studentsApi.get('/advising-roster'), preferencesApi.get('/terms')])
@@ -126,6 +129,16 @@ export default function AdvisingDraftPanel({ onScheduleUpdated }) {
     } catch (error) { setMessage(error.response?.data?.message || 'Unable to mark this schedule ready for student review.'); }
     finally { setBusy(false); }
   };
+  const submitMandatoryRemoval = async (event) => {
+    event.preventDefault();
+    if (!studentId || !removalCourseId || !removalReason.trim()) return;
+    setBusy(true); setMessage('');
+    try {
+      const { data } = await advisorApi.post(`/advising-students/${encodeURIComponent(studentId)}/mandatory-course-removals`, { courseId: removalCourseId, reasonType: removalReasonType, reason: removalReason });
+      setMessage(data.message); setRemovalCourseId(''); setRemovalReason('');
+    } catch (error) { setMessage(error.response?.data?.message || 'Unable to submit the mandatory-course removal request.'); }
+    finally { setBusy(false); }
+  };
 
   const selectedCreditHours = [...new Map([
     ...options?.mandatoryCourses || [],
@@ -159,6 +172,7 @@ export default function AdvisingDraftPanel({ onScheduleUpdated }) {
           return <label className="admin-field" key={type}>{type} group<select value={selected?.slotId || ''} onChange={(event) => updateSelection(course, type, event.target.value)} required><option value="">Select a published group</option>{candidates.map(({ offering, slot }) => <option key={slot._id} value={slot._id}>{slot.groupNumber} · {slot.day} {slot.startTime}–{slot.endTime} · {slot.room}</option>)}</select></label>;
         }) : <p>No published offering exists for this mandatory course in the selected term.</p>}
       </fieldset>) : <p>No failed or unattended transcript courses are marked mandatory.</p>}
+      {canRequestMandatoryRemoval && options.mandatoryCourses.length > 0 && <form className="admin-card admin-form" onSubmit={submitMandatoryRemoval}><h4>Request mandatory-course removal</h4><p>Submit a reason for Coordinator review. The course remains mandatory until the request is approved.</p><div className="admin-form-grid"><label className="admin-field">Mandatory course<select value={removalCourseId} onChange={(event) => setRemovalCourseId(event.target.value)} required><option value="">Select course</option>{options.mandatoryCourses.map((course) => <option key={course._id} value={course._id}>{course.code} · {course.name}</option>)}</select></label><label className="admin-field">Reason type<select value={removalReasonType} onChange={(event) => setRemovalReasonType(event.target.value)}><option value="firstMakeup">First-makeup eligibility</option><option value="secondMakeup">Second-makeup eligibility</option><option value="over157Hours">More than 157 completed hours</option><option value="restrictedPair">Restricted CS, Math, or Physics course pair</option></select></label><label className="admin-field" style={{ gridColumn: '1 / -1' }}>Reason<textarea value={removalReason} onChange={(event) => setRemovalReason(event.target.value)} maxLength={3000} required /></label></div><button className="admin-secondary" disabled={busy}>Submit removal request</button></form>}
       <h4>Other courses in this draft</h4>
       <p>Add a published course and teaching group here to check the semester credit-hour allowance. For the credit-limit example, Hassan has a 30-credit mandatory course; add <strong>TEST 996 · Additional One Credit Course Fixture</strong> to see the draft exceed 30 hours.</p>
       {optionalSelections.map((selection, index) => {

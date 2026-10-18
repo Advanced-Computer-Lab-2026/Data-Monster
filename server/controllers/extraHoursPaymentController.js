@@ -1,0 +1,134 @@
+const crypto = require('crypto');
+const mongoose = require('mongoose');
+const StudentActionRequest = require('../models/StudentActionRequest');
+const StudentSchedule = require('../models/StudentSchedule');
+const WalletTransaction = require('../models/WalletTransaction');
+const { notifyUser } = require('../services/notifications');
+
+const PAYMENT_STATES = ['Awaiting Payment Choice', 'Paid', 'Deferred to Next Installment', 'Failed', 'Cancelled', 'Refunded'];
+const openPaymentStates = ['Awaiting Payment Choice', 'Failed', 'Cancelled'];
+
+function reference(prefix) {
+  return `${prefix}-${crypto.randomUUID().split('-')[0].toUpperCase()}`;
+}
+
+function amountFor(request) {
+  const amount = Number(request.extraHours?.amount);
+  return Number.isFinite(amount) && amount > 0 ? amount : null;
+}
+
+async function findPaymentRequest(requestId, studentId) {
+  if (!mongoose.isValidObjectId(requestId)) return null;
+  return StudentActionRequest.findOne({ _id: requestId, student: studentId, type: 'extraHours' });
+}
+
+async function activateApprovedCourses(request) {
+  // Bachelor-project extra courses are held on the draft until financial settlement.
+  await StudentSchedule.updateMany(
+    { student: request.student, scheduleType: 'advising', additionalCoursesApprovalStatus: 'pending', 'additionalCourseIds.0': { $exists: true } },
+    { $set: { additionalCoursesApprovalStatus: 'approved' } }
+  );
+}
+
+function addHistory(request, status, details = {}) {
+  request.extraHours.history.push({ status, at: new Date(), ...details });
+  request.extraHours.paymentStatus = status;
+  request.extraHours.confirmationDate = new Date();
+}
+
+exports.getPaymentOptions = async (req, res) => {
+  try {
+    const request = await findPaymentRequest(req.params.requestId, req.user._id);
+    if (!request) return res.status(404).json({ message: 'Extra-hours request not found' });
+    const amount = amountFor(request);
+    if (request.status !== 'approved' || !amount) return res.status(409).json({ message: 'A Coordinator-approved extra-hours request with an approved amount is required' });
+    const paymentStatus = request.extraHours?.paymentStatus || 'Awaiting Payment Choice';
+    res.json({ request: { id: request._id, amount, courses: request.extraHours.courses || [], paymentStatus, settlementOption: request.extraHours.settlementOption || null, canPay: openPaymentStates.includes(paymentStatus), canRetryGateway: ['Failed', 'Cancelled'].includes(paymentStatus) && request.extraHours.settlementOption === 'gateway' } });
+  } catch { res.status(500).json({ message: 'Unable to retrieve extra-hours payment options' }); }
+};
+
+exports.payExtraHours = async (req, res) => {
+  const { method, gatewayOutcome = 'success' } = req.body || {};
+  if (!['wallet', 'gateway'].includes(method)) return res.status(400).json({ message: 'Choose wallet or gateway payment' });
+  if (method === 'gateway' && !['success', 'failed', 'cancelled'].includes(gatewayOutcome)) return res.status(400).json({ message: 'Invalid sandbox gateway outcome' });
+  try {
+    const request = await findPaymentRequest(req.params.requestId, req.user._id);
+    if (!request) return res.status(404).json({ message: 'Extra-hours request not found' });
+    const amount = amountFor(request);
+    const currentStatus = request.extraHours?.paymentStatus || 'Awaiting Payment Choice';
+    if (request.status !== 'approved' || !amount || !openPaymentStates.includes(currentStatus)) return res.status(409).json({ message: 'This extra-hours request cannot be paid in its current state' });
+
+    request.extraHours = request.extraHours || {};
+    request.extraHours.settlementOption = method;
+    if (method === 'gateway' && gatewayOutcome !== 'success') {
+      addHistory(request, gatewayOutcome === 'failed' ? 'Failed' : 'Cancelled', { note: 'Sandbox gateway payment did not complete' });
+      await request.save();
+      return res.status(409).json({ message: `Gateway payment ${gatewayOutcome}. You can retry it.`, request });
+    }
+
+    const paymentReference = reference(method === 'wallet' ? 'WALLET' : 'GATEWAY');
+    if (method === 'wallet') {
+      const lastTransaction = await WalletTransaction.findOne({ user: req.user._id }).sort({ createdAt: -1, _id: -1 }).lean();
+      const balance = Number(lastTransaction?.balanceAfter || 0);
+      if (balance < amount) return res.status(409).json({ message: 'Your wallet balance is insufficient for this payment' });
+      await WalletTransaction.create({ user: req.user._id, type: 'payment', amount, relatedType: 'payment', relatedId: paymentReference, description: `Extra-hours request ${request._id}`, balanceAfter: balance - amount });
+    }
+    request.extraHours.transactionReference = paymentReference;
+    addHistory(request, 'Paid', { reference: paymentReference, note: `${method === 'wallet' ? 'Wallet' : 'Sandbox gateway'} payment completed` });
+    request.status = 'settled';
+    await request.save();
+    await activateApprovedCourses(request);
+    await notifyUser(req.user, 'Extra-hours payment received', `Your extra-hours payment of EGP ${amount.toFixed(2)} was successful. Reference: ${paymentReference}.`);
+    res.json({ message: 'Payment completed and approved extra hours are now active', paymentReference, request });
+  } catch { res.status(500).json({ message: 'Unable to process extra-hours payment' }); }
+};
+
+exports.deferExtraHours = async (req, res) => {
+  const { nextInstallment } = req.body || {};
+  if (!String(nextInstallment || '').trim()) return res.status(400).json({ message: 'The related next installment is required' });
+  try {
+    const request = await findPaymentRequest(req.params.requestId, req.user._id);
+    if (!request) return res.status(404).json({ message: 'Extra-hours request not found' });
+    const amount = amountFor(request);
+    const currentStatus = request.extraHours?.paymentStatus || 'Awaiting Payment Choice';
+    if (request.status !== 'approved' || !amount || !openPaymentStates.includes(currentStatus)) return res.status(409).json({ message: 'This extra-hours request cannot be deferred in its current state' });
+    request.extraHours = request.extraHours || {};
+    request.extraHours.settlementOption = 'deferred';
+    request.extraHours.nextInstallment = String(nextInstallment).trim();
+    request.extraHours.deferredChargeReference = reference('DEFERRED');
+    addHistory(request, 'Deferred to Next Installment', { reference: request.extraHours.deferredChargeReference, note: `Due with ${request.extraHours.nextInstallment}` });
+    request.status = 'settled';
+    await request.save();
+    await activateApprovedCourses(request);
+    await notifyUser(req.user, 'Extra-hours charge deferred', `EGP ${amount.toFixed(2)} was added to ${request.extraHours.nextInstallment}. Reference: ${request.extraHours.deferredChargeReference}.`);
+    res.json({ message: 'Deferred charge confirmed and approved extra hours are now active', deferredChargeReference: request.extraHours.deferredChargeReference, request });
+  } catch { res.status(500).json({ message: 'Unable to defer extra-hours charge' }); }
+};
+
+exports.retryGatewayPayment = async (req, res) => {
+  const request = await findPaymentRequest(req.params.requestId, req.user._id);
+  if (!request) return res.status(404).json({ message: 'Extra-hours request not found' });
+  if (!['Failed', 'Cancelled'].includes(request.extraHours?.paymentStatus) || request.extraHours?.settlementOption !== 'gateway') return res.status(409).json({ message: 'Only a failed or cancelled gateway payment can be retried' });
+  req.body = { ...(req.body || {}), method: 'gateway' };
+  return exports.payExtraHours(req, res);
+};
+
+exports.getExtraHoursHistory = async (req, res) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.requestId)) return res.status(400).json({ message: 'A valid request ID is required' });
+    const request = await StudentActionRequest.findOne({ _id: req.params.requestId, type: 'extraHours' }).populate('student', 'fullName studentId assignedAdvisorEmail').lean();
+    if (!request) return res.status(404).json({ message: 'Extra-hours request not found' });
+    const isStudent = String(request.student?._id) === String(req.user._id);
+    const isAssignedAdvisor = req.user.role === 'advisor' && request.student?.assignedAdvisorEmail === req.user.email;
+    if (!isStudent && !isAssignedAdvisor && !['coordinator', 'administrator'].includes(req.user.role)) return res.status(403).json({ message: 'You are not authorized to view this request history' });
+    const payment = request.extraHours || {};
+    const history = [
+      { status: 'Submitted', at: request.createdAt, note: request.details || '' },
+      ...(request.decidedAt ? [{ status: request.status === 'rejected' ? 'Rejected' : 'Coordinator Approved', at: request.decidedAt, note: request.decisionNote || '' }] : []),
+      ...(payment.history || [])
+    ];
+    res.json({ request: { id: request._id, student: request.student, amount: payment.amount || null, decision: request.status, paymentStatus: payment.paymentStatus || (request.status === 'approved' ? 'Awaiting Payment Choice' : null), settlementOption: payment.settlementOption || null, transactionReference: payment.transactionReference || payment.deferredChargeReference || null, history } });
+  } catch { res.status(500).json({ message: 'Unable to retrieve extra-hours request history' }); }
+};
+
+exports.PAYMENT_STATES = PAYMENT_STATES;

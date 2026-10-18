@@ -6,6 +6,7 @@ const CurriculumRequirement = require('../models/CurriculumRequirement');
 const StandardScheduleTemplate = require('../models/StandardScheduleTemplate');
 const StudentSchedule = require('../models/StudentSchedule');
 const User = require('../models/User');
+const StudentActionRequest = require('../models/StudentActionRequest');
 
 const { recordScheduleAction } = require('../services/scheduleHistory');
 const { notifyUser } = require('../services/notifications');
@@ -332,6 +333,17 @@ async function bachelorProjectEligibility(student) {
   return { eligible: englishComplete && incompleteAreAllowedFailures && missingOrFailed.length <= 2, missingOrFailed, englishComplete, failedCourseCodes: [...failed] };
 }
 
+async function activeMandatoryCodes(student) {
+  const removed = await StudentActionRequest.find({
+    student: student._id,
+    type: 'mandatoryCourseRemoval',
+    status: 'approved',
+    'mandatoryCourseRemoval.courseCode': { $exists: true }
+  }).distinct('mandatoryCourseRemoval.courseCode');
+  const removedCodes = new Set(removed.map((code) => String(code).toUpperCase()));
+  return mandatoryTranscriptCodes(student).filter((code) => !removedCodes.has(String(code).toUpperCase()));
+}
+
 // Req 62/63: provide student-specific draft information and allow an empty advising draft.
 exports.getAdvisingDraftOptions = async (req, res) => {
   try {
@@ -347,7 +359,7 @@ exports.getAdvisingDraftOptions = async (req, res) => {
       bachelorProjectEligibility(student),
       Course.find({ major: { $in: [student.major, 'MET'] }, $or: [{ category: 'core' }, { code: { $in: ['DE 101', 'DE 202', 'DE 303', 'DE 404', 'HUMA 1001'] } }, { name: /seminar|introduction to management|project management/i }] }).select('code name creditHours category').sort({ code: 1 }).lean()
     ]);
-    const mandatoryCodes = mandatoryTranscriptCodes(student);
+    const mandatoryCodes = await activeMandatoryCodes(student);
     const mandatoryCourses = await Course.find({ code: { $in: mandatoryCodes } }).select('code name creditHours category').lean();
     const [offerings, additionalOfferings] = await Promise.all([
       CourseOffering.find({ term: term._id, published: true, course: { $in: mandatoryCourses.map((course) => course._id) } }).populate('course', 'code name creditHours category').lean(),
@@ -374,7 +386,7 @@ exports.saveAdvisingDraft = async (req, res) => {
     const { termId, entries = [], mandatoryCourseIds = [], bachelorProjectSeason, additionalCourseIds = [] } = req.body;
     if (!mongoose.isValidObjectId(termId) || !await AcademicTerm.exists({ _id: termId })) return res.status(400).json({ message: 'A valid termId is required' });
     if (![entries, mandatoryCourseIds, additionalCourseIds].every(Array.isArray)) return res.status(400).json({ message: 'entries, mandatoryCourseIds and additionalCourseIds must be lists' });
-    const mandatoryCodes = mandatoryTranscriptCodes(student);
+    const mandatoryCodes = await activeMandatoryCodes(student);
     const mandatoryCourses = await Course.find({ code: { $in: mandatoryCodes } }).select('_id code').lean();
     const requiredIds = new Set(mandatoryCourses.map((course) => String(course._id)));
     const selectedMandatoryIds = new Set(mandatoryCourseIds.map(String));
@@ -405,11 +417,16 @@ exports.saveAdvisingDraft = async (req, res) => {
     }
     const [selectedMandatoryCourses, entryCourses] = await Promise.all([
       Course.find({ _id: { $in: [...selectedMandatoryIds] } }).select('code creditHours').lean(),
-      Course.find({ _id: { $in: resolved.map((entry) => entry.course) } }).select('code creditHours').lean()
+      Course.find({ _id: { $in: resolved.map((entry) => entry.course) } }).select('code creditHours prerequisiteCodes').lean()
     ]);
     const mandatoryCreditHours = selectedMandatoryCourses.reduce((sum, course) => sum + Number(course.creditHours || 0), 0);
     const otherCourseIds = new Set(resolved.map((entry) => String(entry.course)).filter((id) => !selectedMandatoryIds.has(id)));
     const otherCreditHours = entryCourses.filter((course) => otherCourseIds.has(String(course._id))).reduce((sum, course) => sum + Number(course.creditHours || 0), 0);
+    const passedCodes = new Set((student.transcript || []).filter((item) => item.status === 'completed' && !gradeIsFailed(item.grade)).map((item) => String(item.courseCode).toUpperCase()));
+    for (const course of entryCourses) {
+      const missingPrerequisites = (course.prerequisiteCodes || []).filter((code) => !passedCodes.has(String(code).toUpperCase()));
+      if (missingPrerequisites.length) issues.push(`${course.code} has unmet prerequisites: ${missingPrerequisites.join(', ')}`);
+    }
     const allowedCreditHours = studentHourAllowance(student);
     if (mandatoryCreditHours + otherCreditHours > allowedCreditHours) issues.push(`Mandatory courses are counted first. The selected schedule uses ${mandatoryCreditHours + otherCreditHours} credit hours, above the ${allowedCreditHours}-hour allowance`);
     const previous = await StudentSchedule.findOne({ student: student._id, term: termId, scheduleType: 'advising', status: { $ne: 'processed' } }).sort({ updatedAt: -1 });

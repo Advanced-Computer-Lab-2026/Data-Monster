@@ -14,6 +14,7 @@ const {
 } = require('../controllers/advisorController');
 const { getWorkflowDashboard, listCoordinatorActionRequests } = require('../controllers/workflowController');
 const { decideCoordinatorRequest } = require('../controllers/actionRequestController');
+const { listMandatoryRemovalRequests } = require('../controllers/mandatoryRemovalController');
 
 const router = express.Router();
 
@@ -29,5 +30,6 @@ router.get('/students/:studentId/advisor-history', advisorHistory);
 router.get('/workflow-dashboard', getWorkflowDashboard);
 router.get('/action-requests', listCoordinatorActionRequests);
 router.patch('/action-requests/:requestId/decision', decideCoordinatorRequest);
+router.get('/mandatory-course-removals', listMandatoryRemovalRequests);
 
 module.exports = router;

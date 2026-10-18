@@ -1,6 +1,13 @@
 const mongoose = require('mongoose');
 
 const TYPES = ['graduationPlan', 'exitExam', 'mandatoryCourseRemoval', 'extraHours', 'financialReversal', 'deferredCharge', 'slotChange'];
+const PaymentEventSchema = new mongoose.Schema({
+  status: { type: String, enum: ['Awaiting Payment Choice', 'Paid', 'Deferred to Next Installment', 'Failed', 'Cancelled', 'Refunded'], required: true },
+  at: { type: Date, default: Date.now },
+  reference: { type: String, trim: true },
+  note: { type: String, trim: true, maxlength: 1000 }
+}, { _id: false });
+
 const StudentActionRequestSchema = new mongoose.Schema({
   student: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, index: true },
   studentId: { type: String, required: true, index: true },
@@ -12,7 +19,28 @@ const StudentActionRequestSchema = new mongoose.Schema({
   decidedByName: String,
   decidedByEmail: String,
   decidedByRole: { type: String, enum: ['coordinator', 'administrator'] },
-  decidedAt: Date
+  decidedAt: Date,
+  requestedBy: {
+    name: { type: String, trim: true },
+    email: { type: String, trim: true, lowercase: true },
+    role: { type: String, enum: ['advisor', 'coordinator'] }
+  },
+  mandatoryCourseRemoval: {
+    course: { type: mongoose.Schema.Types.ObjectId, ref: 'Course' },
+    courseCode: { type: String, trim: true, uppercase: true },
+    reasonType: { type: String, enum: ['firstMakeup', 'secondMakeup', 'over157Hours', 'restrictedPair'] }
+  },
+  extraHours: {
+    amount: { type: Number, min: 0 },
+    courses: [{ course: { type: mongoose.Schema.Types.ObjectId, ref: 'Course' }, courseCode: String, creditHours: Number, pricePerHour: Number }],
+    paymentStatus: { type: String, enum: ['Awaiting Payment Choice', 'Paid', 'Deferred to Next Installment', 'Failed', 'Cancelled', 'Refunded'] },
+    settlementOption: { type: String, enum: ['wallet', 'gateway', 'deferred'] },
+    transactionReference: { type: String, trim: true },
+    deferredChargeReference: { type: String, trim: true },
+    nextInstallment: { type: String, trim: true },
+    confirmationDate: Date,
+    history: { type: [PaymentEventSchema], default: [] }
+  }
 }, { timestamps: true });
 
 StudentActionRequestSchema.statics.requestTypes = TYPES;
