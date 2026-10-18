@@ -30,7 +30,11 @@ const StudentScheduleSchema = new mongoose.Schema({
   mandatoryCourses: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Course' }],
   additionalCourseIds: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Course' }],
   additionalCoursesApprovalStatus: { type: String, enum: ['notRequired', 'pending', 'approved', 'rejected'], default: 'notRequired' },
+  // Req 74: courses added to an unfinished draft whose teaching groups are not assigned yet.
+  pendingCourseIds: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Course' }],
   blockingIssues: [{ type: String, trim: true }],
+  lastSavedBy: { type: String, trim: true },
+  lastSavedAt: Date,
   reviewedBy: { type: String, trim: true },
   reviewedAt: Date
 }, { timestamps: true });
