@@ -3,6 +3,7 @@ const { protect, allowRoles } = require('../middleware/authMiddleware');
 const { listAdvisingStudents, getAdvisingStudent } = require('../controllers/advisorController');
 const { listAdvisorSlotChanges, decideSlotChange } = require('../controllers/workflowController');
 const { getGraduationPlanOptions, saveGraduationPlan } = require('../controllers/graduationPlanController');
+const { createMandatoryRemovalRequest, listMandatoryRemovalRequests } = require('../controllers/mandatoryRemovalController');
 
 const router = express.Router();
 
@@ -14,5 +15,7 @@ router.get('/graduation-plans/:studentId', getGraduationPlanOptions);
 router.put('/graduation-plans/:studentId', saveGraduationPlan);
 router.get('/slot-change-requests', listAdvisorSlotChanges);
 router.patch('/slot-change-requests/:requestId/decision', decideSlotChange);
+router.post('/advising-students/:studentId/mandatory-course-removals', createMandatoryRemovalRequest);
+router.get('/mandatory-course-removals', listMandatoryRemovalRequests);
 
 module.exports = router;

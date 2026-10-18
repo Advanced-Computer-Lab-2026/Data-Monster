@@ -1,6 +1,7 @@
 const mongoose = require('mongoose');
 const User = require('../models/User');
 const StudentActionRequest = require('../models/StudentActionRequest');
+const StudentSchedule = require('../models/StudentSchedule');
 const { notifyCoordinators, notifyUser } = require('../services/notifications');
 
 const labels = { graduationPlan: 'graduation plan', exitExam: 'exit-exam', mandatoryCourseRemoval: 'mandatory-course removal', extraHours: 'extra-hours', financialReversal: 'financial-reversal', deferredCharge: 'deferred-charge', slotChange: 'slot-change' };
@@ -53,14 +54,30 @@ exports.withdrawSlotChangeRequest = async (req, res) => {
 };
 
 exports.decideCoordinatorRequest = async (req, res) => {
-  const { decision, note } = req.body || {};
+  const { decision, note, approvedAmount, courses = [] } = req.body || {};
   if (!['approved', 'rejected'].includes(decision)) return res.status(400).json({ message: 'decision must be approved or rejected' });
   if (!mongoose.isValidObjectId(req.params.requestId)) return res.status(400).json({ message: 'A valid request ID is required' });
   try {
     const request = await StudentActionRequest.findOne({ _id: req.params.requestId, type: { $in: coordinatorKinds }, status: 'requiresAction' }).populate('student', 'fullName studentId email');
     if (!request) return res.status(404).json({ message: 'Open coordinator request not found' });
     request.status = decision; request.decisionNote = String(note || '').trim(); request.decidedByName = req.user.fullName; request.decidedByEmail = req.user.email; request.decidedByRole = req.user.role; request.decidedAt = new Date();
+    if (request.type === 'extraHours' && decision === 'approved') {
+      const amount = Number(approvedAmount);
+      if (!Number.isFinite(amount) || amount <= 0) return res.status(400).json({ message: 'A positive approvedAmount is required when approving an extra-hours request' });
+      if (!Array.isArray(courses)) return res.status(400).json({ message: 'courses must be a list when approving an extra-hours request' });
+      request.extraHours = request.extraHours || {};
+      request.extraHours.amount = amount;
+      request.extraHours.courses = courses.map((course) => ({ course: course.courseId, courseCode: String(course.courseCode || '').trim(), creditHours: Number(course.creditHours || 0), pricePerHour: Number(course.pricePerHour || 0) }));
+      request.extraHours.paymentStatus = 'Awaiting Payment Choice';
+      request.extraHours.history = [...(request.extraHours.history || []), { status: 'Awaiting Payment Choice', at: new Date(), note: 'Coordinator approval recorded' }];
+    }
     await request.save();
+    if (request.type === 'mandatoryCourseRemoval' && decision === 'approved' && request.mandatoryCourseRemoval?.course) {
+      await StudentSchedule.updateMany(
+        { student: request.student._id, scheduleType: 'advising', status: { $ne: 'processed' } },
+        { $pull: { mandatoryCourses: request.mandatoryCourseRemoval.course, entries: { course: request.mandatoryCourseRemoval.course } }, $set: { status: 'draft', reviewedAt: null, reviewedBy: null } }
+      );
+    }
     await notifyUser(request.student, `${labels[request.type]} request ${decision}`, `Your ${labels[request.type]} request was ${decision}.${request.decisionNote ? ` Note: ${request.decisionNote}` : ''}`);
     res.json({ message: 'Request decision saved', request });
   } catch { res.status(500).json({ message: 'Unable to record request decision' }); }
@@ -80,4 +97,3 @@ exports.decideSlotChangeRequest = async (req, res) => {
     res.json({ message: 'Slot-change decision saved', request });
   } catch { res.status(500).json({ message: 'Unable to record slot-change decision' }); }
 };
-

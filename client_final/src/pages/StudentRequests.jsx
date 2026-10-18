@@ -15,6 +15,8 @@ export default function StudentRequests({ user }) {
   const [requests, setRequests] = useState([]);
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
+  const [payment, setPayment] = useState(null);
+  const [history, setHistory] = useState(null);
   const load = useCallback(async () => {
     try { const { data } = await studentsApi.get('/action-requests/me'); setRequests(data.requests || []); }
     catch (error) { setMessage(error.response?.data?.message || 'Unable to load your requests.'); }
@@ -32,9 +34,46 @@ export default function StudentRequests({ user }) {
     catch (error) { setMessage(error.response?.data?.message || 'Unable to withdraw request.'); }
     finally { setBusy(false); }
   };
+  const showPayment = async (requestId) => {
+    setBusy(true); setMessage('');
+    try { const { data } = await studentsApi.get(`/extra-hours/${requestId}/payment-options`); setPayment(data.request); setHistory(null); }
+    catch (error) { setMessage(error.response?.data?.message || 'Unable to load payment choices.'); }
+    finally { setBusy(false); }
+  };
+  const pay = async (method, gatewayOutcome = 'success') => {
+    if (!payment) return;
+    setBusy(true); setMessage('');
+    try { const { data } = await studentsApi.post(`/extra-hours/${payment.id}/pay`, { method, gatewayOutcome }); setMessage(data.message); setPayment(null); await load(); }
+    catch (error) {
+      setMessage(error.response?.data?.message || 'Unable to complete payment.');
+      const failedRequest = error.response?.data?.request;
+      if (failedRequest?.extraHours) {
+        const paymentStatus = failedRequest.extraHours.paymentStatus;
+        setPayment((current) => current && { ...current, paymentStatus, settlementOption: failedRequest.extraHours.settlementOption, canPay: ['Awaiting Payment Choice', 'Failed', 'Cancelled'].includes(paymentStatus), canRetryGateway: ['Failed', 'Cancelled'].includes(paymentStatus) && failedRequest.extraHours.settlementOption === 'gateway' });
+      }
+    }
+    finally { setBusy(false); }
+  };
+  const defer = async () => {
+    if (!payment) return;
+    const nextInstallment = window.prompt('Which upcoming university installment should carry this charge?', 'Next university installment');
+    if (!nextInstallment) return;
+    setBusy(true); setMessage('');
+    try { const { data } = await studentsApi.post(`/extra-hours/${payment.id}/defer`, { nextInstallment }); setMessage(data.message); setPayment(null); await load(); }
+    catch (error) { setMessage(error.response?.data?.message || 'Unable to defer the charge.'); }
+    finally { setBusy(false); }
+  };
+  const showHistory = async (requestId) => {
+    setBusy(true); setMessage('');
+    try { const { data } = await studentsApi.get(`/extra-hours/${requestId}/history`); setHistory(data.request); setPayment(null); }
+    catch (error) { setMessage(error.response?.data?.message || 'Unable to load extra-hours history.'); }
+    finally { setBusy(false); }
+  };
   return <section className="admin-workspace"><div className="admin-heading"><div><span className="admin-eyebrow">STUDENT SERVICES</span><h2>My requests</h2><p>Submit a request and follow its system-recorded status and decision.</p></div></div>
     {message && <div className="admin-message" role="status">{message}</div>}
     <form className="admin-card admin-form" onSubmit={submit}><h3>Submit request</h3><div className="admin-form-grid"><label className="admin-field">Request type<select value={type} onChange={(event) => setType(event.target.value)}>{types.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label><label className="admin-field">Related payment/request ID (optional)<input value={relatedId} onChange={(event) => setRelatedId(event.target.value)} /></label><label className="admin-field" style={{ gridColumn: '1 / -1' }}>Details<textarea rows="4" value={details} onChange={(event) => setDetails(event.target.value)} placeholder="Describe your request" /></label></div><button className="admin-primary" disabled={busy || !details.trim()}>{busy ? 'Submitting…' : 'Submit request'}</button></form>
-    <div className="admin-card"><h3>Request history</h3><div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Request</th><th>Submitted</th><th>Status</th><th>Decision note</th><th>Decided by</th><th>Action</th></tr></thead><tbody>{requests.map((request) => <tr key={request._id}><td>{title(request.type)}</td><td>{new Date(request.createdAt).toLocaleString()}</td><td>{request.status}</td><td>{request.decisionNote || '—'}</td><td>{request.decidedByName ? `${request.decidedByName} · ${request.decidedByEmail}` : '—'}</td><td>{request.type === 'slotChange' && request.status === 'requiresAction' ? <button className="admin-secondary" disabled={busy} onClick={() => withdraw(request._id)}>Withdraw</button> : '—'}</td></tr>)}{!requests.length && <tr><td colSpan="6">No requests yet.</td></tr>}</tbody></table></div></div>
+    <div className="admin-card"><h3>Request history</h3><div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Request</th><th>Submitted</th><th>Status</th><th>Decision note</th><th>Decided by</th><th>Action</th></tr></thead><tbody>{requests.map((request) => <tr key={request._id}><td>{title(request.type)}</td><td>{new Date(request.createdAt).toLocaleString()}</td><td>{request.status}</td><td>{request.decisionNote || '—'}</td><td>{request.decidedByName ? `${request.decidedByName} · ${request.decidedByEmail}` : '—'}</td><td>{request.type === 'slotChange' && request.status === 'requiresAction' ? <button className="admin-secondary" disabled={busy} onClick={() => withdraw(request._id)}>Withdraw</button> : request.type === 'extraHours' ? <span className="directory-actions"><button className="admin-secondary" disabled={busy} onClick={() => showHistory(request._id)}>History</button>{request.status === 'approved' && <button className="admin-primary" disabled={busy} onClick={() => showPayment(request._id)}>Settle</button>}</span> : '—'}</td></tr>)}{!requests.length && <tr><td colSpan="6">No requests yet.</td></tr>}</tbody></table></div></div>
+    {payment && <section className="admin-card"><h3>Settle approved extra hours</h3><p><strong>Amount due:</strong> EGP {Number(payment.amount).toFixed(2)}</p><p>Choose wallet or the sandbox gateway to pay now, or add the charge to your next university installment. Card information is never collected by this portal.</p><div className="directory-actions"><button className="admin-primary" disabled={busy || !payment.canPay} onClick={() => pay('wallet')}>Pay with wallet</button><button className="admin-primary" disabled={busy || !payment.canPay} onClick={() => pay('gateway')}>Pay with gateway</button><button className="admin-secondary" disabled={busy || !payment.canPay} onClick={defer}>Defer to next installment</button>{payment.canRetryGateway && <button className="admin-secondary" disabled={busy} onClick={() => pay('gateway')}>Retry gateway payment</button>}</div><p>Current payment status: {payment.paymentStatus}</p></section>}
+    {history && <section className="admin-card"><h3>Extra-hours request history</h3><p>Decision: {history.decision} · Settlement: {history.paymentStatus || 'Not yet available'}</p>{history.transactionReference && <p>Reference: {history.transactionReference}</p>}<div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Status</th><th>Date</th><th>Reference</th><th>Note</th></tr></thead><tbody>{history.history.map((item, index) => <tr key={`${item.status}-${item.at}-${index}`}><td>{item.status}</td><td>{new Date(item.at).toLocaleString()}</td><td>{item.reference || '—'}</td><td>{item.note || '—'}</td></tr>)}</tbody></table></div></section>}
   </section>;
 }

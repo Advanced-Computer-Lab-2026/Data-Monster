@@ -8,6 +8,7 @@ const { getStudentSchedule, getScheduleExport, getWholeScheduleSwapOptions } = r
 const { submitSlotChangeRequest } = require('../controllers/advisingScheduleController');
 const { createSwapRequest, listOpenSwapRequests, completeSwapRequest, listMySwapRequests } = require('../controllers/swapRequestController');
 const { submitActionRequest, listMyActionRequests, withdrawSlotChangeRequest } = require('../controllers/actionRequestController');
+const { getPaymentOptions, payExtraHours, deferExtraHours, retryGatewayPayment, getExtraHoursHistory } = require('../controllers/extraHoursPaymentController');
 const { listStudentScheduleHistory } = require('../controllers/scheduleHistoryController');
 const {
   getTranscript,
@@ -54,6 +55,11 @@ router.get('/:studentId/schedule-history', protect, allowRoles('coordinator', 'a
 router.post('/action-requests/me', protect, allowRoles('normalStudent', 'advisingStudent'), submitActionRequest);
 router.get('/action-requests/me', protect, allowRoles('normalStudent', 'advisingStudent'), listMyActionRequests);
 router.patch('/action-requests/me/:requestId/withdraw', protect, allowRoles('advisingStudent'), withdrawSlotChangeRequest);
+router.get('/extra-hours/:requestId/payment-options', protect, allowRoles('advisingStudent'), getPaymentOptions);
+router.post('/extra-hours/:requestId/pay', protect, allowRoles('advisingStudent'), payExtraHours);
+router.post('/extra-hours/:requestId/defer', protect, allowRoles('advisingStudent'), deferExtraHours);
+router.post('/extra-hours/:requestId/retry-gateway', protect, allowRoles('advisingStudent'), retryGatewayPayment);
+router.get('/extra-hours/:requestId/history', protect, allowRoles('advisingStudent', 'advisor', 'coordinator', 'administrator'), getExtraHoursHistory);
 
 // Req 55 - view the transcript for an attended academic year
 router.get(
