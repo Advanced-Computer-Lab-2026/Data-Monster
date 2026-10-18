@@ -374,18 +374,83 @@ exports.getAdvisingDraftOptions = async (req, res) => {
       )
     })).filter((course) => course.offerings.length > 0);
     const preferences = preference ? { submitted: true, lastUpdatedAt: preference.updatedAt, note: preference.note, items: [...preference.items].sort((a, b) => a.priority - b.priority) } : { submitted: false, lastUpdatedAt: null, note: '', items: [] };
-    res.json({ student: { id: student._id, studentId: student.studentId, fullName: student.fullName, major: student.major, currentSemester: student.currentSemester, gpa: student.gpa, academicStanding: student.academicStanding }, term: { id: term._id, name: term.name, academicYear: term.academicYear, season: term.season }, allowedCreditHours: studentHourAllowance(student), bachelorProject, preferences, mandatoryCourses: mandatoryCourses.map((course) => ({ ...course, offerings: offerings.filter((item) => String(item.course?._id) === String(course._id)) })), additionalCourses, availableCourses, draft: previous ? { id: previous._id, status: previous.status, blockingIssues: previous.blockingIssues || [], entries: previous.entries, mandatoryCourseIds: previous.mandatoryCourses || [], bachelorProjectSeason: previous.bachelorProjectSeason || null, additionalCourseIds: previous.additionalCourseIds || [], additionalCoursesApprovalStatus: previous.additionalCoursesApprovalStatus || 'notRequired' } : null });
+    res.json({ student: { id: student._id, studentId: student.studentId, fullName: student.fullName, major: student.major, currentSemester: student.currentSemester, gpa: student.gpa, academicStanding: student.academicStanding }, term: { id: term._id, name: term.name, academicYear: term.academicYear, season: term.season }, allowedCreditHours: studentHourAllowance(student), bachelorProject, preferences, mandatoryCourses: mandatoryCourses.map((course) => ({ ...course, offerings: offerings.filter((item) => String(item.course?._id) === String(course._id)) })), additionalCourses, availableCourses, draft: previous ? { id: previous._id, status: previous.status, blockingIssues: previous.blockingIssues || [], entries: previous.entries, mandatoryCourseIds: previous.mandatoryCourses || [], bachelorProjectSeason: previous.bachelorProjectSeason || null, additionalCourseIds: previous.additionalCourseIds || [], additionalCoursesApprovalStatus: previous.additionalCoursesApprovalStatus || 'notRequired', pendingCourseIds: previous.pendingCourseIds || [], lastSavedBy: previous.lastSavedBy || null, lastSavedAt: previous.lastSavedAt || previous.updatedAt } : null });
   } catch (error) { handleError(res, error, 'Unable to load advising draft options'); }
 };
 
+const findAdvisingStudent = (studentId) => User.findOne({ ...(mongoose.isValidObjectId(studentId) ? { _id: studentId } : { studentId }), role: 'advisingStudent' });
+const findOpenAdvisingDraft = (student, termId) => StudentSchedule.findOne({ student: student._id, scheduleType: 'advising', status: { $ne: 'processed' }, ...(termId ? { term: termId } : {}) }).sort({ updatedAt: -1 });
+const releaseSlot = (entry) => CourseOffering.updateOne({ _id: entry.offering }, { $inc: { 'slots.$[slot].assignedStudentCount': -1 } }, { arrayFilters: [{ 'slot._id': entry.slot, 'slot.assignedStudentCount': { $gt: 0 } }] });
+
+// Req 74/79/80: the single set of advising-draft rules, so saving a draft, removing a course
+// and marking the schedule ready for student review all report the same blocking issues.
+async function advisingDraftIssues(student, entries, mandatoryCourses, selectedMandatoryIds, pendingCourseIds = []) {
+  const issues = await calculateBlockingIssues(entries, student.major, student.currentSemester, 'advising');
+  const selectedEntryCourseIds = new Set(entries.map((entry) => String(entry.course)));
+  const missingEntryIds = [...selectedMandatoryIds].filter((id) => !selectedEntryCourseIds.has(id));
+  if (missingEntryIds.length) {
+    const missingCourses = mandatoryCourses.filter((course) => missingEntryIds.includes(String(course._id)));
+    issues.push(...missingCourses.map((course) => `${course.code} is mandatory and needs a published offering and teaching group`));
+  }
+  const pendingIds = pendingCourseIds.map(String).filter((id) => !selectedEntryCourseIds.has(id) && !selectedMandatoryIds.has(id));
+  const [selectedMandatoryCourses, entryCourses, pendingCourses] = await Promise.all([
+    Course.find({ _id: { $in: [...selectedMandatoryIds] } }).select('code creditHours').lean(),
+    Course.find({ _id: { $in: entries.map((entry) => entry.course) } }).select('code creditHours prerequisiteCodes contactHours').lean(),
+    Course.find({ _id: { $in: pendingIds } }).select('code creditHours').lean()
+  ]);
+  const courseById = new Map(entryCourses.map((course) => [String(course._id), course]));
+  const assigned = [];
+  const assignedTypes = new Map();
+  const offeredTypes = new Map();
+  for (const entry of entries) {
+    const course = courseById.get(String(entry.course));
+    const offering = await CourseOffering.findById(entry.offering);
+    const slot = offering?.slots.id(entry.slot);
+    if (!course) continue;
+    if (!offering?.published || !slot) { issues.push(`An assigned teaching group for ${course.code} is no longer published`); continue; }
+    assigned.push({ course, slot });
+    if (!assignedTypes.has(course.code)) assignedTypes.set(course.code, new Set());
+    assignedTypes.get(course.code).add(slot.type);
+    offeredTypes.set(course.code, new Set(offering.slots.map((item) => item.type)));
+  }
+  // Every scheduled course needs each lecture, tutorial or lab component it teaches.
+  for (const course of entryCourses) {
+    const offered = offeredTypes.get(course.code) || new Set();
+    const chosen = assignedTypes.get(course.code) || new Set();
+    for (const [type, hours] of Object.entries(course.contactHours || {})) {
+      if (Number(hours) > 0 && offered.has(type) && !chosen.has(type)) issues.push(`${course.code} is missing a ${type} group`);
+    }
+  }
+  for (let i = 0; i < assigned.length; i += 1) for (let j = i + 1; j < assigned.length; j += 1) {
+    const a = assigned[i].slot; const b = assigned[j].slot;
+    if (a.day === b.day && a.startTime < b.endTime && b.startTime < a.endTime) issues.push(`Timetable conflict between ${assigned[i].course.code} and ${assigned[j].course.code}`);
+  }
+  issues.push(...pendingCourses.map((course) => `${course.code} was added to the draft but has no teaching groups assigned yet`));
+  const mandatoryCreditHours = selectedMandatoryCourses.reduce((sum, course) => sum + Number(course.creditHours || 0), 0);
+  const otherCourseIds = new Set(entries.map((entry) => String(entry.course)).filter((id) => !selectedMandatoryIds.has(id)));
+  const otherCreditHours = entryCourses.filter((course) => otherCourseIds.has(String(course._id))).reduce((sum, course) => sum + Number(course.creditHours || 0), 0)
+    + pendingCourses.reduce((sum, course) => sum + Number(course.creditHours || 0), 0);
+  const passedCodes = new Set((student.transcript || []).filter((item) => item.status === 'completed' && !gradeIsFailed(item.grade)).map((item) => String(item.courseCode).toUpperCase()));
+  for (const course of entryCourses) {
+    const missingPrerequisites = (course.prerequisiteCodes || []).filter((code) => !passedCodes.has(String(code).toUpperCase()));
+    if (missingPrerequisites.length) issues.push(`${course.code} has unmet prerequisites: ${missingPrerequisites.join(', ')}`);
+  }
+  const allowedCreditHours = studentHourAllowance(student);
+  if (mandatoryCreditHours + otherCreditHours > allowedCreditHours) issues.push(`Mandatory courses are counted first. The selected schedule uses ${mandatoryCreditHours + otherCreditHours} credit hours, above the ${allowedCreditHours}-hour allowance`);
+  return { issues: [...new Set(issues)], pendingIds, creditHours: { mandatory: mandatoryCreditHours, other: otherCreditHours, selected: mandatoryCreditHours + otherCreditHours, allowed: allowedCreditHours, remaining: Math.max(0, allowedCreditHours - mandatoryCreditHours - otherCreditHours) } };
+}
+
 exports.saveAdvisingDraft = async (req, res) => {
   try {
-    const student = await User.findOne({ ...(mongoose.isValidObjectId(req.params.studentId) ? { _id: req.params.studentId } : { studentId: req.params.studentId }), role: 'advisingStudent' });
+    const student = await findAdvisingStudent(req.params.studentId);
     if (!student) return res.status(404).json({ message: 'Advising student not found' });
     if (!canAccessStudent(req, student)) return res.status(403).json({ message: 'Advisors may manage only their assigned advising students' });
-    const { termId, entries = [], mandatoryCourseIds = [], bachelorProjectSeason, additionalCourseIds = [] } = req.body;
+    const { termId, entries = [], mandatoryCourseIds = [], bachelorProjectSeason, additionalCourseIds = [], pendingCourseIds = [] } = req.body;
     if (!mongoose.isValidObjectId(termId) || !await AcademicTerm.exists({ _id: termId })) return res.status(400).json({ message: 'A valid termId is required' });
-    if (![entries, mandatoryCourseIds, additionalCourseIds].every(Array.isArray)) return res.status(400).json({ message: 'entries, mandatoryCourseIds and additionalCourseIds must be lists' });
+    if (![entries, mandatoryCourseIds, additionalCourseIds, pendingCourseIds].every(Array.isArray)) return res.status(400).json({ message: 'entries, mandatoryCourseIds, additionalCourseIds and pendingCourseIds must be lists' });
+    if (!pendingCourseIds.every(mongoose.isValidObjectId)) return res.status(400).json({ message: 'pendingCourseIds must contain valid course ids' });
+    const uniquePendingIds = [...new Set(pendingCourseIds.map(String))];
+    if (await Course.countDocuments({ _id: { $in: uniquePendingIds } }) !== uniquePendingIds.length) return res.status(400).json({ message: 'One or more pending draft courses were not found' });
     const mandatoryCodes = await activeMandatoryCodes(student);
     const mandatoryCourses = await Course.find({ code: { $in: mandatoryCodes } }).select('_id code').lean();
     const requiredIds = new Set(mandatoryCourses.map((course) => String(course._id)));
@@ -408,27 +473,7 @@ exports.saveAdvisingDraft = async (req, res) => {
       if (extras.length > 4 || coreCount > 2 || humanitiesCount > 2 || coreCount + humanitiesCount !== extras.length) return res.status(400).json({ message: 'With a bachelor project, select at most 2 core and 2 humanities courses' });
     }
     const resolved = await resolveEntries(entries, termId, student.major, student.currentSemester);
-    const selectedEntryCourseIds = new Set(resolved.map((entry) => String(entry.course)));
-    const missingEntryIds = [...selectedMandatoryIds].filter((id) => !selectedEntryCourseIds.has(id));
-    const issues = await calculateBlockingIssues(resolved, student.major, student.currentSemester, 'advising');
-    if (missingEntryIds.length) {
-      const missingCourses = mandatoryCourses.filter((course) => missingEntryIds.includes(String(course._id)));
-      issues.push(...missingCourses.map((course) => `${course.code} is mandatory and needs a published offering and teaching group`));
-    }
-    const [selectedMandatoryCourses, entryCourses] = await Promise.all([
-      Course.find({ _id: { $in: [...selectedMandatoryIds] } }).select('code creditHours').lean(),
-      Course.find({ _id: { $in: resolved.map((entry) => entry.course) } }).select('code creditHours prerequisiteCodes').lean()
-    ]);
-    const mandatoryCreditHours = selectedMandatoryCourses.reduce((sum, course) => sum + Number(course.creditHours || 0), 0);
-    const otherCourseIds = new Set(resolved.map((entry) => String(entry.course)).filter((id) => !selectedMandatoryIds.has(id)));
-    const otherCreditHours = entryCourses.filter((course) => otherCourseIds.has(String(course._id))).reduce((sum, course) => sum + Number(course.creditHours || 0), 0);
-    const passedCodes = new Set((student.transcript || []).filter((item) => item.status === 'completed' && !gradeIsFailed(item.grade)).map((item) => String(item.courseCode).toUpperCase()));
-    for (const course of entryCourses) {
-      const missingPrerequisites = (course.prerequisiteCodes || []).filter((code) => !passedCodes.has(String(code).toUpperCase()));
-      if (missingPrerequisites.length) issues.push(`${course.code} has unmet prerequisites: ${missingPrerequisites.join(', ')}`);
-    }
-    const allowedCreditHours = studentHourAllowance(student);
-    if (mandatoryCreditHours + otherCreditHours > allowedCreditHours) issues.push(`Mandatory courses are counted first. The selected schedule uses ${mandatoryCreditHours + otherCreditHours} credit hours, above the ${allowedCreditHours}-hour allowance`);
+    const { issues, pendingIds, creditHours } = await advisingDraftIssues(student, resolved, mandatoryCourses, selectedMandatoryIds, uniquePendingIds);
     const previous = await StudentSchedule.findOne({ student: student._id, term: termId, scheduleType: 'advising', status: { $ne: 'processed' } }).sort({ updatedAt: -1 });
     const lastProcessed = await StudentSchedule.findOne({ student: student._id, term: termId, scheduleType: 'advising', status: 'processed' }).sort({ updatedAt: -1 });
     const key = (entry) => `${entry.offering}:${entry.slot}`;
@@ -442,30 +487,96 @@ exports.saveAdvisingDraft = async (req, res) => {
       if (!slot || slot.remainingCapacity < 1) return res.status(409).json({ message: 'A selected teaching group has no remaining capacity' });
     }
     const approvalStatus = additionalCourseIds.length ? 'pending' : 'notRequired';
+    const savedAt = new Date();
     const updateFilter = previous ? { _id: previous._id } : { student: student._id, term: termId, scheduleType: 'advising', status: { $ne: 'processed' } };
-    const schedule = await StudentSchedule.findOneAndUpdate(updateFilter, { $set: { student: student._id, term: termId, scheduleType: 'advising', entries: resolved, mandatoryCourses: [...selectedMandatoryIds], bachelorProjectSeason: bachelorProjectSeason || undefined, additionalCourseIds, additionalCoursesApprovalStatus: approvalStatus, blockingIssues: issues, status: 'draft', reviewedBy: null, reviewedAt: null } }, { upsert: !previous, returnDocument: 'after', runValidators: true });
-    for (const entry of removed) await CourseOffering.updateOne({ _id: entry.offering }, { $inc: { 'slots.$[slot].assignedStudentCount': -1 } }, { arrayFilters: [{ 'slot._id': entry.slot, 'slot.assignedStudentCount': { $gt: 0 } }] });
+    const schedule = await StudentSchedule.findOneAndUpdate(updateFilter, { $set: { student: student._id, term: termId, scheduleType: 'advising', entries: resolved, mandatoryCourses: [...selectedMandatoryIds], pendingCourseIds: pendingIds, bachelorProjectSeason: bachelorProjectSeason || undefined, additionalCourseIds, additionalCoursesApprovalStatus: approvalStatus, blockingIssues: issues, status: 'draft', reviewedBy: null, reviewedAt: null, lastSavedBy: req.user.email, lastSavedAt: savedAt } }, { upsert: !previous, returnDocument: 'after', runValidators: true });
+    for (const entry of removed) await releaseSlot(entry);
     for (const entry of added) await CourseOffering.updateOne({ _id: entry.offering }, { $inc: { 'slots.$[slot].assignedStudentCount': 1 } }, { arrayFilters: [{ 'slot._id': entry.slot }] });
-    res.json({ message: 'Open advising schedule draft saved', schedule: { id: schedule._id, status: schedule.status, blockingIssues: issues, bachelorProjectSeason: schedule.bachelorProjectSeason, additionalCoursesApprovalStatus: approvalStatus }, preferencesSubmitted: await SchedulingPreference.exists({ student: student._id, term: termId }) !== null });
+    res.json({ message: 'Open advising schedule draft saved', schedule: { id: schedule._id, status: schedule.status, isComplete: issues.length === 0, blockingIssues: issues, pendingCourseIds: pendingIds, creditHours, lastSavedBy: req.user.email, lastSavedAt: savedAt, bachelorProjectSeason: schedule.bachelorProjectSeason, additionalCoursesApprovalStatus: approvalStatus }, preferencesSubmitted: await SchedulingPreference.exists({ student: student._id, term: termId }) !== null });
   } catch (error) { handleError(res, error, 'Unable to save advising schedule draft'); }
 };
 
+// Req 74: reopen a saved (possibly incomplete) advising draft exactly as it was left.
+exports.getAdvisingDraft = async (req, res) => {
+  try {
+    const student = await findAdvisingStudent(req.params.studentId);
+    if (!student) return res.status(404).json({ message: 'Advising student not found' });
+    if (!canAccessStudent(req, student)) return res.status(403).json({ message: 'Advisors may manage only their assigned advising students' });
+    if (!mongoose.isValidObjectId(req.query.termId)) return res.status(400).json({ message: 'A valid termId is required' });
+    const draft = await StudentSchedule.findOne({ student: student._id, term: req.query.termId, scheduleType: 'advising', status: { $ne: 'processed' } }).sort({ updatedAt: -1 })
+      .populate('term', 'name academicYear season advisingDeadline').populate('entries.course', 'code name creditHours category').populate('entries.offering', 'slots')
+      .populate('mandatoryCourses', 'code name creditHours').populate('pendingCourseIds', 'code name creditHours').populate('additionalCourseIds', 'code name creditHours category').lean();
+    if (!draft) return res.status(404).json({ message: 'No saved advising draft exists for this student and term' });
+    const mandatoryIds = new Set((draft.mandatoryCourses || []).map((course) => String(course._id)));
+    const entries = draft.entries.map((entry) => ({ courseId: entry.course?._id, courseCode: entry.course?.code, courseName: entry.course?.name, creditHours: entry.course?.creditHours || 0, mandatory: mandatoryIds.has(String(entry.course?._id)), offeringId: entry.offering?._id, slot: entry.offering?.slots?.find((slot) => String(slot._id) === String(entry.slot)) || null }));
+    const creditByCourse = new Map([...entries.map((entry) => [String(entry.courseId), entry.creditHours]), ...(draft.mandatoryCourses || []).map((course) => [String(course._id), course.creditHours || 0]), ...(draft.pendingCourseIds || []).map((course) => [String(course._id), course.creditHours || 0])]);
+    const selected = [...creditByCourse.values()].reduce((sum, hours) => sum + Number(hours || 0), 0);
+    const allowed = studentHourAllowance(student);
+    res.json({ student: { id: student._id, studentId: student.studentId, fullName: student.fullName }, draft: { id: draft._id, status: draft.status, term: draft.term, isComplete: !(draft.blockingIssues || []).length && !(draft.pendingCourseIds || []).length, blockingIssues: draft.blockingIssues || [], entries, mandatoryCourses: draft.mandatoryCourses || [], pendingCourses: draft.pendingCourseIds || [], bachelorProjectSeason: draft.bachelorProjectSeason || null, additionalCourses: draft.additionalCourseIds || [], additionalCoursesApprovalStatus: draft.additionalCoursesApprovalStatus || 'notRequired', creditHours: { selected, allowed, remaining: Math.max(0, allowed - selected) }, lastSavedBy: draft.lastSavedBy || null, lastSavedAt: draft.lastSavedAt || draft.updatedAt } });
+  } catch (error) { handleError(res, error, 'Unable to load the advising draft'); }
+};
+
+// Req 72: remove one non-mandatory course (all of its teaching groups) from an advising draft.
+exports.removeAdvisingDraftCourse = async (req, res) => {
+  try {
+    const student = await findAdvisingStudent(req.params.studentId);
+    if (!student) return res.status(404).json({ message: 'Advising student not found' });
+    if (!canAccessStudent(req, student)) return res.status(403).json({ message: 'Advisors may manage only their assigned advising students' });
+    const termId = req.query.termId || req.body?.termId;
+    const { courseId } = req.params;
+    if (!mongoose.isValidObjectId(termId) || !mongoose.isValidObjectId(courseId)) return res.status(400).json({ message: 'Valid termId and courseId are required' });
+    const course = await Course.findById(courseId).select('code name creditHours').lean();
+    if (!course) return res.status(404).json({ message: 'Course not found' });
+    const draft = await findOpenAdvisingDraft(student, termId);
+    if (!draft) return res.status(404).json({ message: 'No open advising draft exists for this student and term' });
+    const mandatoryCodes = await activeMandatoryCodes(student);
+    const mandatoryCourses = await Course.find({ code: { $in: mandatoryCodes } }).select('_id code').lean();
+    const isMandatory = mandatoryCourses.some((item) => String(item._id) === String(courseId)) || draft.mandatoryCourses.some((id) => String(id) === String(courseId));
+    if (isMandatory) return res.status(409).json({ message: `${course.code} is a mandatory course and cannot be removed from the draft. Submit a mandatory-course removal request instead.` });
+    const removedEntries = draft.entries.filter((entry) => String(entry.course) === String(courseId));
+    const wasPending = draft.pendingCourseIds.some((id) => String(id) === String(courseId));
+    const wasAdditional = draft.additionalCourseIds.some((id) => String(id) === String(courseId));
+    if (!removedEntries.length && !wasPending && !wasAdditional) return res.status(404).json({ message: `${course.code} is not in this advising draft` });
+    const entries = draft.entries.filter((entry) => String(entry.course) !== String(courseId)).map((entry) => ({ course: entry.course, offering: entry.offering, slot: entry.slot }));
+    const pendingCourseIds = draft.pendingCourseIds.filter((id) => String(id) !== String(courseId));
+    const additionalCourseIds = draft.additionalCourseIds.filter((id) => String(id) !== String(courseId));
+    const selectedMandatoryIds = new Set(draft.mandatoryCourses.map(String));
+    const { issues, pendingIds, creditHours } = await advisingDraftIssues(student, entries, mandatoryCourses, selectedMandatoryIds, pendingCourseIds);
+    const approvalStatus = additionalCourseIds.length ? draft.additionalCoursesApprovalStatus : 'notRequired';
+    // Only write if nobody else saved the draft since it was read, so capacity is never released twice.
+    const update = await StudentSchedule.updateOne({ _id: draft._id, updatedAt: draft.updatedAt, status: { $ne: 'processed' } }, { $set: { entries, pendingCourseIds: pendingIds, additionalCourseIds, additionalCoursesApprovalStatus: approvalStatus, blockingIssues: issues, status: 'draft', lastSavedBy: req.user.email, lastSavedAt: new Date() }, $unset: { reviewedAt: 1, reviewedBy: 1 } });
+    if (!update.modifiedCount) return res.status(409).json({ message: 'The draft changed while you were editing it. Reload and try again.' });
+    const lastProcessed = await StudentSchedule.findOne({ student: student._id, term: termId, scheduleType: 'advising', status: 'processed' }).sort({ updatedAt: -1 }).select('entries').lean();
+    const processedKeys = new Set((lastProcessed?.entries || []).map((entry) => `${entry.offering}:${entry.slot}`));
+    for (const entry of removedEntries) if (!processedKeys.has(`${entry.offering}:${entry.slot}`)) await releaseSlot(entry);
+    res.json({ message: `${course.code} removed from the advising draft`, removedCourse: { id: course._id, code: course.code, name: course.name, creditHours: course.creditHours }, releasedGroups: removedEntries.length, schedule: { id: draft._id, status: 'draft', isComplete: issues.length === 0, blockingIssues: issues, creditHours, additionalCoursesApprovalStatus: approvalStatus } });
+  } catch (error) { handleError(res, error, 'Unable to remove the course from the advising draft'); }
+};
+
+// Req 80: allowed only when the draft is complete and passes every validation rule again right now.
 exports.markReadyForReview = async (req, res) => {
   try {
     if (!['advisor', 'coordinator'].includes(req.user.role)) return res.status(403).json({ message: 'Only an advisor or coordinator can mark a schedule ready for review' });
-    const schedule = await StudentSchedule.findOne({ student: req.params.studentId, status: { $ne: 'processed' }, ...(req.body.termId ? { term: req.body.termId } : {}) }).sort({ updatedAt: -1 });
-    if (!schedule) return res.status(404).json({ message: 'Schedule draft not found' });
-    const student = await User.findById(schedule.student);
-    if (!student || student.role !== 'advisingStudent') return res.status(400).json({ message: 'Only advising student drafts can be marked ready for review' });
+    const student = await findAdvisingStudent(req.params.studentId);
+    if (!student) return res.status(404).json({ message: 'Only advising student schedules can be marked ready for review' });
     if (!canAccessStudent(req, student)) return res.status(403).json({ message: 'Advisors may review only their assigned advising students' });
-    if (schedule.blockingIssues.length) return res.status(409).json({ message: 'Resolve all blocking issues before marking the draft ready', blockingIssues: schedule.blockingIssues });
+    if (req.body?.termId && !mongoose.isValidObjectId(req.body.termId)) return res.status(400).json({ message: 'termId must be a valid id' });
+    const schedule = await findOpenAdvisingDraft(student, req.body?.termId);
+    if (!schedule) return res.status(404).json({ message: 'Schedule draft not found' });
     if (schedule.additionalCoursesApprovalStatus === 'pending') return res.status(409).json({ message: 'Additional courses need extra-hours approval and payment before the draft can proceed' });
-    const issues = await calculateBlockingIssues(schedule.entries, student.major, student.currentSemester, 'advising');
-    if (issues.length) return res.status(409).json({ message: 'The draft is incomplete', blockingIssues: issues });
+    const mandatoryCodes = await activeMandatoryCodes(student);
+    const mandatoryCourses = await Course.find({ code: { $in: mandatoryCodes } }).select('_id code').lean();
+    const selectedMandatoryIds = new Set([...schedule.mandatoryCourses.map(String), ...mandatoryCourses.map((course) => String(course._id))]);
+    const { issues } = await advisingDraftIssues(student, schedule.entries, mandatoryCourses, selectedMandatoryIds, schedule.pendingCourseIds);
+    if (!schedule.entries.length && !schedule.bachelorProjectSeason) issues.unshift('The schedule has no assigned courses');
+    if (issues.length) {
+      await StudentSchedule.updateOne({ _id: schedule._id }, { $set: { blockingIssues: issues } }, { timestamps: false });
+      return res.status(409).json({ message: 'Resolve all blocking issues before marking the draft ready', blockingIssues: issues });
+    }
     const wasReadyForReview = schedule.status === 'readyForStudentReview';
-    schedule.status = 'readyForStudentReview'; schedule.reviewedBy = req.user.email; schedule.reviewedAt = new Date(); await schedule.save();
+    schedule.status = 'readyForStudentReview'; schedule.blockingIssues = []; schedule.reviewedBy = req.user.email; schedule.reviewedAt = new Date(); await schedule.save();
     if (!wasReadyForReview) await notifyUser(student, 'Schedule ready for review', 'Your advisor has submitted a schedule for your review.');
-    res.json({ message: 'Schedule marked Ready for Student Review', status: schedule.status });
+    res.json({ message: 'Schedule marked Ready for Student Review', status: schedule.status, schedule: { id: schedule._id, term: schedule.term, reviewedBy: schedule.reviewedBy, reviewedAt: schedule.reviewedAt, entries: schedule.entries.length } });
   } catch (error) { handleError(res, error, 'Unable to mark schedule ready for review'); }
 };
 

@@ -54,7 +54,7 @@ export default function AdvisingDraftPanel({ onScheduleUpdated, canRequestMandat
         courseId: String(entry.course?._id || entry.course),
         offeringId: String(entry.offering?._id || entry.offering),
         slotId: String(entry.slot)
-      })));
+      })).concat((saved?.pendingCourseIds || []).map((id) => ({ courseId: String(id), offeringId: '', slotId: '' }))));
       setProjectSeason(data.bachelorProject.eligible ? (saved?.bachelorProjectSeason || '') : '');
       setAdditionalIds((saved?.additionalCourseIds || []).map(String));
       setMessage('');
@@ -110,10 +110,12 @@ export default function AdvisingDraftPanel({ onScheduleUpdated, canRequestMandat
         ...Object.values(selections).filter((entry) => entry.offeringId && entry.slotId),
         ...optionalSelections.filter((entry) => entry.courseId && entry.offeringId && entry.slotId)
       ].map(({ courseId, offeringId, slotId }) => ({ courseId, offeringId, slotId }));
-      const { data } = await schedulesApi.put(`/advising/${encodeURIComponent(studentId)}/draft`, { termId, entries, mandatoryCourseIds: options.mandatoryCourses.map((course) => course._id), bachelorProjectSeason: projectSeason || undefined, additionalCourseIds: additionalIds });
+      const scheduledIds = new Set(entries.map((entry) => String(entry.courseId)));
+      const pendingCourseIds = [...new Set(optionalSelections.filter((entry) => entry.courseId && !entry.slotId && !scheduledIds.has(String(entry.courseId))).map((entry) => entry.courseId))];
+      const { data } = await schedulesApi.put(`/advising/${encodeURIComponent(studentId)}/draft`, { termId, entries, mandatoryCourseIds: options.mandatoryCourses.map((course) => course._id), bachelorProjectSeason: projectSeason || undefined, additionalCourseIds: additionalIds, pendingCourseIds });
       const blockers = data.schedule.blockingIssues || [];
-      setMessage(`${data.message}. Status: ${data.schedule.status}.${blockers.length ? ` Blocking issues: ${blockers.join('; ')}` : ''}${data.schedule.additionalCoursesApprovalStatus === 'pending' ? ' Additional courses need extra-hours approval and payment before the schedule can proceed.' : ''}`);
       await load();
+      setMessage(`${data.message}. Status: ${data.schedule.status}.${data.schedule.isComplete === false ? ' The draft is incomplete; you can continue editing it later.' : ''}${blockers.length ? ` Blocking issues: ${blockers.join('; ')}` : ''}${data.schedule.additionalCoursesApprovalStatus === 'pending' ? ' Additional courses need extra-hours approval and payment before the schedule can proceed.' : ''}`);
     } catch (error) { setMessage(error.response?.data?.message || 'Unable to save the advising draft.'); }
     finally { setBusy(false); }
   };
@@ -127,6 +129,19 @@ export default function AdvisingDraftPanel({ onScheduleUpdated, canRequestMandat
       setMessage(data.message);
       if (onScheduleUpdated) await onScheduleUpdated(studentId, termId);
     } catch (error) { setMessage(error.response?.data?.message || 'Unable to mark this schedule ready for student review.'); }
+    finally { setBusy(false); }
+  };
+  const removeOptionalCourse = async (index) => {
+    const courseId = optionalSelections[index]?.courseId;
+    const savedIds = new Set([...(options?.draft?.entries || []).map((entry) => String(entry.course?._id || entry.course)), ...(options?.draft?.pendingCourseIds || []).map(String)]);
+    if (!courseId || !savedIds.has(String(courseId))) { setOptionalSelections((current) => current.filter((_, itemIndex) => itemIndex !== index)); return; }
+    setBusy(true); setMessage('');
+    try {
+      const { data } = await schedulesApi.delete(`/advising/${encodeURIComponent(studentId)}/draft/courses/${encodeURIComponent(courseId)}`, { params: { termId } });
+      setOptionalSelections((current) => current.filter((item) => item.courseId !== courseId));
+      setOptions((current) => current?.draft ? { ...current, draft: { ...current.draft, status: data.schedule.status, blockingIssues: data.schedule.blockingIssues, entries: current.draft.entries.filter((entry) => String(entry.course?._id || entry.course) !== String(courseId)), pendingCourseIds: (current.draft.pendingCourseIds || []).filter((id) => String(id) !== String(courseId)) } } : current);
+      setMessage(data.message);
+    } catch (error) { setMessage(error.response?.data?.message || 'Unable to remove the course from the draft.'); }
     finally { setBusy(false); }
   };
   const submitMandatoryRemoval = async (event) => {
@@ -189,7 +204,7 @@ export default function AdvisingDraftPanel({ onScheduleUpdated, canRequestMandat
               setOptionalSelections((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, offeringId: selectedOffering?._id || '', slotId } : item));
             }} disabled={!course}><option value="">Select a group</option>{course?.offerings.flatMap((item) => item.slots.map((slot) => <option key={`${item._id}-${slot._id}`} value={slot._id}>{slot.type} {slot.groupNumber} · {slot.day} {slot.startTime}–{slot.endTime} · {slot.room}</option>))}</select></label>
           </div>
-          <button type="button" className="admin-remove" onClick={() => setOptionalSelections((current) => current.filter((_, itemIndex) => itemIndex !== index))}>Remove course</button>
+          <button type="button" className="admin-remove" disabled={busy} onClick={() => removeOptionalCourse(index)}>Remove course</button>
           {offering && <small>Selected offering: {course.code} · {offering.slots.find((slot) => String(slot._id) === selection.slotId)?.day}</small>}
         </fieldset>;
       })}
@@ -203,7 +218,7 @@ export default function AdvisingDraftPanel({ onScheduleUpdated, canRequestMandat
         <div className="admin-course-list">{options.additionalCourses.map((course) => <label className="admin-course-row" key={course._id}><span><input type="checkbox" checked={additionalIds.includes(String(course._id))} disabled={!additionalIds.includes(String(course._id)) && (additionalIds.length >= 4 || (course.category === 'core' && options.additionalCourses.filter((item) => additionalIds.includes(String(item._id)) && item.category === 'core').length >= 2) || (course.category === 'huma' && options.additionalCourses.filter((item) => additionalIds.includes(String(item._id)) && item.category === 'huma').length >= 2))} onChange={() => toggleAdditional(String(course._id))} /> {course.code} · {course.name} · {course.creditHours} credits ({course.category})</span></label>)}</div>
       </>}
       <button type="button" className="admin-primary" disabled={busy} onClick={save}>{busy ? 'Saving…' : options.draft ? 'Save open draft' : 'Create open draft'}</button>
-      {options.draft && <p>Existing draft status: {options.draft.status}.</p>}
+      {options.draft && <p>Existing draft status: {options.draft.status}.{options.draft.lastSavedAt && ` Last saved ${new Date(options.draft.lastSavedAt).toLocaleString()}${options.draft.lastSavedBy ? ` by ${options.draft.lastSavedBy}` : ''}.`} You can save an incomplete draft and continue editing it later.</p>}
       {options.draft?.blockingIssues?.length > 0 && <p><strong>Resolve these issues before student review:</strong> {options.draft.blockingIssues.join('; ')}</p>}
       {options.draft?.additionalCoursesApprovalStatus === 'pending' && <p><strong>Student view is blocked:</strong> bachelor-project extra courses are pending approval and payment. Clear those course selections and save to make this schedule eligible for student review.</p>}
       {options.draft && <button type="button" className="admin-secondary" disabled={busy || options.draft.status !== 'draft' || options.draft.additionalCoursesApprovalStatus === 'pending' || options.draft.blockingIssues?.length > 0} onClick={markReadyForStudent}>{options.draft.status === 'draft' ? 'Mark ready for student review' : `Schedule status: ${options.draft.status}`}</button>}
