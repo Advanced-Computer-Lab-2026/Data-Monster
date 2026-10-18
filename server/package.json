@@ -13,6 +13,7 @@
     "seed:requirements": "node seedAll.js --requirements-only",
     "test:reqs": "node scripts/requirementsApiCheck.js",
     "test:graduation": "node --test tests/graduationPlan.test.js",
+    "test:mandatory-removals": "node --test tests/mandatoryRemovalRequests.test.js",
     "seed:schedules": "node seedSchedules.js",
     "seed:all": "node seedAll.js"
   },

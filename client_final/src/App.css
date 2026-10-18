@@ -1271,6 +1271,11 @@
 .admin-card { min-width: 0; border: 1px solid var(--glass-border); border-radius: 16px; padding: 22px; background: rgba(255,255,255,.035); }
 .admin-card h3 { margin: 0 0 6px; font-size: 19px; }
 .admin-card-title { display: flex; justify-content: space-between; align-items: start; }
+.request-detail-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px 22px; margin: 18px 0 0; }
+.request-detail-grid dt { color: var(--text-muted); font-size: 13px; }
+.request-detail-grid dd { margin: 4px 0 0; overflow-wrap: anywhere; }
+.request-detail-grid .request-detail-wide { grid-column: 1 / -1; }
+.request-detail-wide dd { white-space: pre-wrap; }
 .admin-form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .admin-field { display: flex; flex-direction: column; gap: 6px; color: var(--text-muted); font-size: 12px; }
 .admin-field input, .admin-field select { width: 100%; min-height: 40px; box-sizing: border-box; border: 1px solid var(--glass-border); border-radius: 8px; background: rgba(0,0,0,.2); color: var(--text-bright); padding: 9px 10px; font: inherit; }

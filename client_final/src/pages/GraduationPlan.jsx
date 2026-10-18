@@ -6,6 +6,10 @@ export default function GraduationPlan({ student, onBack }) {
   const [assignments, setAssignments] = useState({});
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
+  const [exitReasonType, setExitReasonType] = useState('');
+  const [exitReason, setExitReason] = useState('');
+  const [exitMessage, setExitMessage] = useState('');
+  const [exitBusy, setExitBusy] = useState(false);
 
   // Loading never clears a message the caller has just set (for example "Graduation plan saved").
   const load = async (keepMessage) => {
@@ -40,6 +44,21 @@ export default function GraduationPlan({ student, onBack }) {
     } finally { setBusy(false); }
   };
 
+  const submitExitExam = async (event) => {
+    event.preventDefault();
+    const failed = data?.failedCourses || [];
+    if (failed.length !== 1 || !exitReasonType || !exitReason.trim()) return;
+    setExitBusy(true); setExitMessage('');
+    try {
+      const { data: result } = await advisorApi.post(`/advising-students/${encodeURIComponent(student.id)}/exit-exam-requests`, {
+        courseCode: failed[0].code, reasonType: exitReasonType, reason: exitReason
+      });
+      setExitMessage(result.message || 'Exit-exam request submitted.');
+      setExitReason('');
+    } catch (error) { setExitMessage(error.response?.data?.message || 'Unable to submit the exit-exam request.'); }
+    finally { setExitBusy(false); }
+  };
+
   return <section className="admin-workspace graduation-plan">
     <div className="admin-heading"><div><span className="admin-eyebrow">ADVISING · REQUIREMENT 103</span><h2>Graduation plan</h2><p>{student.fullName} · {student.studentId || student.email}</p></div><button className="admin-secondary" type="button" onClick={onBack}>Back to student</button></div>
     {message && <div className="admin-message" role="alert">{message}</div>}
@@ -51,6 +70,35 @@ export default function GraduationPlan({ student, onBack }) {
         {catalogueProblems.length > 0 && <p>These curriculum courses are missing from the course catalogue and must be added first: {catalogueProblems.map((course) => course.code).join(', ')}.</p>}
         {overLimitTerms.length > 0 && <p>Over the credit-hour limit: {overLimitTerms.map((term) => `${term.name} (${creditsFor(term._id)}/${data.allowedCreditHours})`).join(', ')}.</p>}
         {data.remaining.length > 0 && <p>{data.remaining.length - unassigned.length} of {data.remaining.length} remaining courses assigned.{unassigned.length > 0 && ` Still unassigned: ${unassigned.map((course) => course.code).join(', ')}.`}</p>}
+      </div>
+      <div className="admin-card">
+        <h3>Request an exit exam</h3>
+        {(data.failedCourses || []).length !== 1 ? <p>An exit-exam request is available only when exactly one failed course remains. This student has {(data.failedCourses || []).length}.</p> : <>
+          {(() => {
+            const course = data.failedCourses[0];
+            const evidence = course.exitExamReasons || {};
+            if (course.unavailableInCatalogue) return <p>{course.code} is the single remaining failed course, but it is missing from the course catalogue. Add the catalogue record before requesting an exit exam.</p>;
+            return <>
+              <p><strong>{course.code} · {course.name}</strong> is the student’s single remaining failed course.</p>
+              <p>Upcoming terms checked: {(data.terms || []).map((term) => `${term.name} (${term.season})`).join(', ') || 'none recorded'}.</p>
+              {evidence.validTerms?.length > 0 && <p>Current valid placement options: {evidence.validTerms.map((term) => `${term.name} (${term.season})`).join(', ')}.</p>}
+              {!evidence.courseNotOffered && !evidence.noValidPlacement ? <div className="admin-message" role="status">This course currently has a valid placement in an upcoming term, so an exit-exam request cannot be submitted. Update the graduation plan or term data if those options are no longer valid.</div> : <form onSubmit={submitExitExam} className="admin-form">
+                <label className="admin-field">Reason the course cannot be placed
+                  <select required value={exitReasonType} onChange={(event) => setExitReasonType(event.target.value)}>
+                    <option value="">Choose a reason</option>
+                    {evidence.courseNotOffered && <option value="courseNotOffered">The course is not offered in any upcoming Winter, Spring, or Summer term</option>}
+                    {evidence.noValidPlacement && <option value="noValidPlacement">No valid placement remains under the term, prerequisite, and credit-hour rules</option>}
+                  </select>
+                </label>
+                <label className="admin-field">Explanation
+                  <textarea required maxLength={3000} rows={4} value={exitReason} onChange={(event) => setExitReason(event.target.value)} placeholder="Explain why this failed course cannot be repeated before graduation." />
+                </label>
+                {exitMessage && <div className="admin-message" role="status">{exitMessage}</div>}
+                <button className="admin-primary" disabled={exitBusy}>{exitBusy ? 'Submitting…' : 'Submit exit-exam request'}</button>
+              </form>}
+            </>;
+          })()}
+        </>}
       </div>
       <form onSubmit={save}>
         <div className="admin-card"><h3>Remaining courses ({data.remaining.length})</h3>

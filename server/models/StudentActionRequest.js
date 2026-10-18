@@ -21,6 +21,7 @@ const StudentActionRequestSchema = new mongoose.Schema({
   decidedByRole: { type: String, enum: ['coordinator', 'administrator'] },
   decidedAt: Date,
   requestedBy: {
+    user: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
     name: { type: String, trim: true },
     email: { type: String, trim: true, lowercase: true },
     role: { type: String, enum: ['advisor', 'coordinator'] }
@@ -29,6 +30,11 @@ const StudentActionRequestSchema = new mongoose.Schema({
     course: { type: mongoose.Schema.Types.ObjectId, ref: 'Course' },
     courseCode: { type: String, trim: true, uppercase: true },
     reasonType: { type: String, enum: ['firstMakeup', 'secondMakeup', 'over157Hours', 'restrictedPair'] }
+  },
+  exitExam: {
+    course: { type: mongoose.Schema.Types.ObjectId, ref: 'Course' },
+    courseCode: { type: String, trim: true, uppercase: true },
+    reasonType: { type: String, enum: ['courseNotOffered', 'noValidPlacement'] }
   },
   extraHours: {
     amount: { type: Number, min: 0 },

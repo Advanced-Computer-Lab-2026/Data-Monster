@@ -9,7 +9,7 @@ const { notifyUser } = require('../services/notifications');
 const COORDINATOR_TYPES = ['graduationPlan', 'exitExam', 'mandatoryCourseRemoval', 'extraHours', 'financialReversal', 'deferredCharge'];
 exports.listCoordinatorActionRequests = async (_req, res) => {
   try {
-    const requests = await StudentActionRequest.find({ type: { $in: COORDINATOR_TYPES } }).populate('student', 'fullName email studentId role studentType').sort({ status: 1, createdAt: -1 }).lean();
+    const requests = await StudentActionRequest.find({ type: { $in: COORDINATOR_TYPES } }).populate('student', 'fullName email studentId role studentType').populate('exitExam.course', 'code name').sort({ status: 1, createdAt: -1 }).lean();
     res.json({ count: requests.length, requests });
   } catch { res.status(500).json({ message: 'Unable to retrieve coordinator requests' }); }
 };

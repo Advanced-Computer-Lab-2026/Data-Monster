@@ -56,11 +56,17 @@ exports.withdrawSlotChangeRequest = async (req, res) => {
 exports.decideCoordinatorRequest = async (req, res) => {
   const { decision, note, approvedAmount, courses = [] } = req.body || {};
   if (!['approved', 'rejected'].includes(decision)) return res.status(400).json({ message: 'decision must be approved or rejected' });
+  if (note !== undefined && note !== null && typeof note !== 'string') return res.status(400).json({ message: 'note must be a string' });
+  const decisionNote = typeof note === 'string' ? note.trim() : '';
+  if (decisionNote.length > 1000) return res.status(400).json({ message: 'note must be 1000 characters or fewer' });
   if (!mongoose.isValidObjectId(req.params.requestId)) return res.status(400).json({ message: 'A valid request ID is required' });
   try {
     const request = await StudentActionRequest.findOne({ _id: req.params.requestId, type: { $in: coordinatorKinds }, status: 'requiresAction' }).populate('student', 'fullName studentId email');
     if (!request) return res.status(404).json({ message: 'Open coordinator request not found' });
-    request.status = decision; request.decisionNote = String(note || '').trim(); request.decidedByName = req.user.fullName; request.decidedByEmail = req.user.email; request.decidedByRole = req.user.role; request.decidedAt = new Date();
+    if (request.type === 'mandatoryCourseRemoval' && decision === 'approved' && !request.mandatoryCourseRemoval?.course) {
+      return res.status(409).json({ message: 'This mandatory-course removal request has no course attached and cannot be approved' });
+    }
+    request.status = decision; request.decisionNote = decisionNote; request.decidedByName = req.user.fullName; request.decidedByEmail = req.user.email; request.decidedByRole = req.user.role; request.decidedAt = new Date();
     if (request.type === 'extraHours' && decision === 'approved') {
       const amount = Number(approvedAmount);
       if (!Number.isFinite(amount) || amount <= 0) return res.status(400).json({ message: 'A positive approvedAmount is required when approving an extra-hours request' });
