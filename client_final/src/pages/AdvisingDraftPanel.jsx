@@ -18,6 +18,8 @@ export default function AdvisingDraftPanel({ onScheduleUpdated, canRequestMandat
   const [removalCourseId, setRemovalCourseId] = useState('');
   const [removalReasonType, setRemovalReasonType] = useState('firstMakeup');
   const [removalReason, setRemovalReason] = useState('');
+  const [processed, setProcessed] = useState(null);
+  const [reopenReason, setReopenReason] = useState('');
 
   useEffect(() => {
     Promise.all([studentsApi.get('/advising-roster'), preferencesApi.get('/terms')])
@@ -61,6 +63,16 @@ export default function AdvisingDraftPanel({ onScheduleUpdated, canRequestMandat
     } catch (error) { setOptions(null); setMessage(error.response?.data?.message || 'Unable to load advising draft options.'); }
   }, [studentId, termId]);
   useEffect(() => { load(); }, [load]);
+
+  // Req 82: show the processed schedule (if any) so it can be reopened with a reason.
+  const loadProcessed = useCallback(async () => {
+    if (!studentId || !termId) { setProcessed(null); return; }
+    try {
+      const { data } = await schedulesApi.get(`/advising/${encodeURIComponent(studentId)}/processed`, { params: { termId } });
+      setProcessed(data);
+    } catch { setProcessed(null); }
+  }, [studentId, termId]);
+  useEffect(() => { loadProcessed(); }, [loadProcessed]);
 
   const refreshPreferences = useCallback(async () => {
     if (!studentId || !termId) return;
@@ -131,6 +143,19 @@ export default function AdvisingDraftPanel({ onScheduleUpdated, canRequestMandat
     } catch (error) { setMessage(error.response?.data?.message || 'Unable to mark this schedule ready for student review.'); }
     finally { setBusy(false); }
   };
+  const reopenSchedule = async (event) => {
+    event.preventDefault();
+    if (!reopenReason.trim()) { setMessage('Enter a reason before reopening the processed schedule.'); return; }
+    setBusy(true); setMessage('');
+    try {
+      const { data } = await schedulesApi.patch(`/advising/${encodeURIComponent(studentId)}/reopen`, { termId, reason: reopenReason });
+      setReopenReason('');
+      await Promise.all([load(), loadProcessed()]);
+      setMessage(`${data.message}. The student cannot see it until it is marked Ready for Student Review again.`);
+      if (onScheduleUpdated) await onScheduleUpdated(studentId, termId);
+    } catch (error) { setMessage(error.response?.data?.message || 'Unable to reopen the processed schedule.'); }
+    finally { setBusy(false); }
+  };
   const removeOptionalCourse = async (index) => {
     const courseId = optionalSelections[index]?.courseId;
     const savedIds = new Set([...(options?.draft?.entries || []).map((entry) => String(entry.course?._id || entry.course)), ...(options?.draft?.pendingCourseIds || []).map(String)]);
@@ -172,6 +197,13 @@ export default function AdvisingDraftPanel({ onScheduleUpdated, canRequestMandat
     </div>
     {options && <>
       <p><strong>{options.student.fullName}</strong> · {options.student.studentId} · Semester {options.student.currentSemester} · Allowed credit hours: {options.allowedCreditHours}</p>
+      {processed?.schedule && processed.canReopen && <form className="admin-card admin-form" onSubmit={reopenSchedule}>
+        <h4>Processed schedule</h4>
+        <p>This schedule was processed{processed.schedule.processedBy ? ` by ${processed.schedule.processedBy}` : ''} on {new Date(processed.schedule.processedAt).toLocaleString()} (version {processed.schedule.version}): {processed.schedule.courses.map((course) => course.code).join(', ') || 'no courses'}.</p>
+        <p>Reopening returns it to Draft and hides it from the student until it is completed, validated and marked Ready for Student Review again.</p>
+        <label className="admin-field">Reason for reopening<textarea value={reopenReason} onChange={(event) => setReopenReason(event.target.value)} maxLength={1000} required placeholder="e.g. The student's transcript was corrected after processing" /></label>
+        <button className="admin-danger" disabled={busy || !reopenReason.trim()}>{busy ? 'Reopening…' : 'Reopen schedule'}</button>
+      </form>}
       <h4>Student preferences</h4>
       {options.preferences.submitted ? <>
         <p>Last updated: {new Date(options.preferences.lastUpdatedAt).toLocaleString()}</p>
