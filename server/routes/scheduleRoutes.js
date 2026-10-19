@@ -7,6 +7,7 @@ const {
 } = require('../controllers/scheduleController');
 const { listEligibleCourses, getCourseSlots, changeAssignedSlot, removeAssignedSlot, getBachelorProjectEligibility, setBachelorProjectSeason } = require('../controllers/advisingScheduleController');
 const { listGlobalScheduleHistory } = require('../controllers/scheduleHistoryController');
+const { getProcessedAdvisingSchedule, reopenAdvisingSchedule } = require('../controllers/scheduleReopenController');
 
 const router = express.Router();
 router.use(protect);
@@ -22,6 +23,8 @@ router.delete('/advising/:studentId/draft/courses/:courseId', allowRoles('adviso
 router.put('/students/:studentId/standard-template', allowRoles('coordinator'), assignStandardTemplate);
 router.patch('/students/:studentId/ready-for-review', allowRoles('advisor', 'coordinator'), markReadyForReview);
 router.patch('/students/:studentId/process', allowRoles('coordinator'), processSchedule);
+router.get('/advising/:studentId/processed', allowRoles('advisor', 'coordinator'), getProcessedAdvisingSchedule);
+router.patch('/advising/:studentId/reopen', allowRoles('advisor', 'coordinator'), reopenAdvisingSchedule);
 router.get('/advising/:studentId/eligible-courses', allowRoles('advisor', 'coordinator'), listEligibleCourses);
 router.get('/advising/:studentId/courses/:courseId/slots', allowRoles('advisor', 'coordinator'), getCourseSlots);
 router.get('/advising/:studentId/bachelor-project-eligibility', allowRoles('advisor', 'coordinator'), getBachelorProjectEligibility);

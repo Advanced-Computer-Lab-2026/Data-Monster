@@ -5,6 +5,7 @@ const WholeScheduleSwapRequest = require('../models/WholeScheduleSwapRequest');
 const StudentActionRequest = require('../models/StudentActionRequest');
 const WalletTransaction = require('../models/WalletTransaction');
 const { notifyUser } = require('../services/notifications');
+const { studentHourAllowance } = require('../utils/advisingRules');
 
 const COORDINATOR_TYPES = ['graduationPlan', 'exitExam', 'mandatoryCourseRemoval', 'extraHours', 'financialReversal', 'deferredCharge'];
 exports.listCoordinatorActionRequests = async (_req, res) => {
@@ -13,6 +14,53 @@ exports.listCoordinatorActionRequests = async (_req, res) => {
     res.json({ count: requests.length, requests });
   } catch { res.status(500).json({ message: 'Unable to retrieve coordinator requests' }); }
 };
+
+const EXTRA_HOURS_STUDENT_FIELDS = 'fullName studentId email major currentSemester gpa academicStanding assignedAdvisorEmail';
+const DECISION_LABELS = { requiresAction: 'Awaiting Coordinator decision', approved: 'Approved', settled: 'Approved', rejected: 'Rejected', withdrawn: 'Withdrawn', completed: 'Approved' };
+
+// Req 84: the extra-hours rules from Req 83, evaluated against the student's current record.
+function extraHoursEligibility(student, requestedHours, courseHours) {
+  if (!student) return { eligible: false, checks: [{ rule: 'Student record', passed: false, detail: 'The student record no longer exists' }] };
+  const standardHours = studentHourAllowance(student);
+  const withinOneYear = Number(student.currentSemester) >= 7;
+  const probation = student.academicStanding === 'Probation';
+  const maximumHours = probation ? standardHours : Math.min(34, standardHours + (withinOneYear ? 34 : 3));
+  const totalHours = standardHours + requestedHours;
+  const checks = [
+    { rule: 'Not on academic probation', passed: !probation, detail: probation ? 'Probation students cannot receive extra hours' : `Academic standing: ${student.academicStanding || 'Not recorded'}` },
+    { rule: withinOneYear ? 'Graduating within one year: total up to 34 hours' : 'Not graduating within one year: at most 3 hours above the standard allowance', passed: probation ? false : totalHours <= maximumHours, detail: `${standardHours} standard + ${requestedHours} requested = ${totalHours} of ${maximumHours} allowed hours` },
+    { rule: 'Total does not exceed 34 hours', passed: totalHours <= 34, detail: `${totalHours} total hours` },
+    { rule: 'Requested hours match the selected courses', passed: courseHours === requestedHours, detail: `Courses total ${courseHours} hours; ${requestedHours} hours requested` }
+  ];
+  return { standardHours, maximumHours, requestedHours, totalHours, withinOneYear, probation, eligible: checks.every((check) => check.passed), checks };
+}
+
+function describeExtraHoursRequest(request) {
+  const extra = request.extraHours || {};
+  const items = (extra.courses || []).map((item) => {
+    const creditHours = Number(item.creditHours || 0);
+    const pricePerHour = Number(item.pricePerHour || 0);
+    return { courseId: item.course?._id || item.course || null, courseCode: item.courseCode || item.course?.code || '', courseName: item.course?.name || '', creditHours, pricePerHour, costType: pricePerHour === 1000 ? 'Repeated course' : 'New course', subtotal: creditHours * pricePerHour };
+  });
+  const courseHours = items.reduce((sum, item) => sum + item.creditHours, 0);
+  const requestedHours = Number(extra.requestedAmount || extra.amount || courseHours);
+  const approved = ['approved', 'settled', 'completed'].includes(request.status);
+  return {
+    ...request,
+    summary: {
+      submittedAt: request.createdAt,
+      student: request.student ? { id: request.student._id, fullName: request.student.fullName, studentId: request.student.studentId, email: request.student.email, major: request.student.major, currentSemester: request.student.currentSemester, gpa: request.student.gpa, academicStanding: request.student.academicStanding } : { studentId: request.studentId },
+      requestingAdvisor: { name: request.requestedBy?.name || null, email: request.requestedBy?.email || null },
+      reason: request.details || '',
+      requestedHours,
+      approvedHours: approved ? Number(extra.amount || requestedHours) : null,
+      eligibility: extraHoursEligibility(request.student, requestedHours, courseHours),
+      cost: { currency: 'EGP', items, totalHours: courseHours, total: items.reduce((sum, item) => sum + item.subtotal, 0) },
+      decision: { status: request.status, label: DECISION_LABELS[request.status] || request.status, decidedBy: request.decidedByName || null, decidedByEmail: request.decidedByEmail || null, decidedAt: request.decidedAt || null, note: request.decisionNote || '' },
+      settlement: { option: extra.settlementOption || null, status: extra.paymentStatus || (approved ? 'Awaiting Payment Choice' : 'Not started'), transactionReference: extra.transactionReference || null, deferredChargeReference: extra.deferredChargeReference || null, nextInstallment: extra.nextInstallment || null, confirmationDate: extra.confirmationDate || null, history: extra.history || [] }
+    }
+  };
+}
 
 exports.listExtraHoursRequests = async (req, res) => {
   const { search = '', advisor = '', decision = '', settlementOption = '', settlementStatus = '' } = req.query || {};
@@ -33,13 +81,26 @@ exports.listExtraHoursRequests = async (req, res) => {
     if (settlementOption && settlementOption !== 'all') filter['extraHours.settlementOption'] = String(settlementOption);
     if (settlementStatus && settlementStatus !== 'all') filter['extraHours.paymentStatus'] = String(settlementStatus);
     const [requests, advisorRows] = await Promise.all([
-      StudentActionRequest.find(filter).populate('student', 'fullName studentId').populate('extraHours.courses.course', 'code name').sort({ createdAt: -1 }).lean(),
+      StudentActionRequest.find(filter).populate('student', EXTRA_HOURS_STUDENT_FIELDS).populate('extraHours.courses.course', 'code name').sort({ createdAt: -1 }).lean(),
       User.find({ role: 'advisor' }).select('fullName email').sort({ fullName: 1, email: 1 }).lean()
     ]);
-    res.json({ count: requests.length, requests, advisors: advisorRows.map((item) => ({ name: item.fullName, email: item.email })) });
+    res.json({ count: requests.length, requests: requests.map(describeExtraHoursRequest), advisors: advisorRows.map((item) => ({ name: item.fullName, email: item.email })) });
   } catch (error) {
     console.error('Unable to retrieve extra-hours requests:', error.message);
     res.status(500).json({ message: 'Unable to retrieve extra-hours requests' });
+  }
+};
+
+// Req 84: full details of one extra-hours request for the Coordinator.
+exports.getExtraHoursRequest = async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.requestId)) return res.status(400).json({ message: 'A valid request ID is required' });
+  try {
+    const request = await StudentActionRequest.findOne({ _id: req.params.requestId, type: 'extraHours' }).populate('student', EXTRA_HOURS_STUDENT_FIELDS).populate('extraHours.courses.course', 'code name').lean();
+    if (!request) return res.status(404).json({ message: 'Extra-hours request not found' });
+    res.json({ request: describeExtraHoursRequest(request) });
+  } catch (error) {
+    console.error('Unable to retrieve extra-hours request:', error.message);
+    res.status(500).json({ message: 'Unable to retrieve the extra-hours request' });
   }
 };
 

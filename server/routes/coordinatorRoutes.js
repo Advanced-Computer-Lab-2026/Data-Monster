@@ -12,7 +12,7 @@ const {
   advisorHistory,
   listAdvisingStudents
 } = require('../controllers/advisorController');
-const { getWorkflowDashboard, listCoordinatorActionRequests, listExtraHoursRequests } = require('../controllers/workflowController');
+const { getWorkflowDashboard, listCoordinatorActionRequests, listExtraHoursRequests, getExtraHoursRequest } = require('../controllers/workflowController');
 const { decideCoordinatorRequest } = require('../controllers/actionRequestController');
 const { listMandatoryRemovalRequests } = require('../controllers/mandatoryRemovalController');
 
@@ -30,6 +30,7 @@ router.get('/students/:studentId/advisor-history', advisorHistory);
 router.get('/workflow-dashboard', getWorkflowDashboard);
 router.get('/action-requests', listCoordinatorActionRequests);
 router.get('/extra-hours-requests', listExtraHoursRequests);
+router.get('/extra-hours-requests/:requestId', getExtraHoursRequest);
 router.patch('/action-requests/:requestId/decision', decideCoordinatorRequest);
 router.get('/mandatory-course-removals', listMandatoryRemovalRequests);
 
