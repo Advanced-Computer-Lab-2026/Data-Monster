@@ -179,6 +179,27 @@ exports.listMySwapRequests = async (req, res) => {
   } catch (error) { handleError(res, error, 'Unable to retrieve swap request history'); }
 };
 
+exports.withdrawSwapRequest = async (req, res) => {
+  try {
+    const student = await findOwnNormalStudent(req, req.params.studentId);
+    const now = new Date();
+    const request = await WholeScheduleSwapRequest.findOne({ _id: req.params.requestId, requester: student._id });
+    if (!request) return res.status(404).json({ message: 'Swap request not found' });
+    if (request.status !== 'Open') return res.status(409).json({ message: 'Only an open swap request can be withdrawn' });
+    if (request.expiresAt <= now) {
+      await WholeScheduleSwapRequest.updateOne({ _id: request._id, requester: student._id, status: 'Open' }, { $set: { status: 'Expired' } });
+      return res.status(409).json({ message: 'This swap request has expired' });
+    }
+    const withdrawn = await WholeScheduleSwapRequest.findOneAndUpdate(
+      { _id: request._id, requester: student._id, status: 'Open', expiresAt: { $gt: now } },
+      { $set: { status: 'Withdrawn' } },
+      { new: true }
+    );
+    if (!withdrawn) return res.status(409).json({ message: 'This swap request is no longer open' });
+    res.json({ message: 'Whole-schedule swap request withdrawn', request: { id: withdrawn._id, status: withdrawn.status } });
+  } catch (error) { handleError(res, error, 'Unable to withdraw whole-schedule swap request'); }
+};
+
 async function CourseCodesForEntries(entries) {
   const courses = await require('../models/Course').find({ _id: { $in: entries.map((entry) => entry.course) } }).select('code').lean();
   return courses.map((course) => course.code).sort();

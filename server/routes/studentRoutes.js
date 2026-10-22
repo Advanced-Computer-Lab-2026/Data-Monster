@@ -6,7 +6,7 @@ const {
 } = require('../controllers/studentController');
 const { getStudentSchedule, getScheduleExport, getWholeScheduleSwapOptions } = require('../controllers/scheduleController');
 const { submitSlotChangeRequest } = require('../controllers/advisingScheduleController');
-const { createSwapRequest, listOpenSwapRequests, completeSwapRequest, listMySwapRequests } = require('../controllers/swapRequestController');
+const { createSwapRequest, listOpenSwapRequests, completeSwapRequest, listMySwapRequests, withdrawSwapRequest } = require('../controllers/swapRequestController');
 const { submitActionRequest, listMyActionRequests, withdrawSlotChangeRequest } = require('../controllers/actionRequestController');
 const { getPaymentOptions, payExtraHours, deferExtraHours, retryGatewayPayment, getExtraHoursHistory } = require('../controllers/extraHoursPaymentController');
 const { listStudentScheduleHistory } = require('../controllers/scheduleHistoryController');
@@ -91,5 +91,6 @@ router.post('/:studentId/schedule/swap-requests', protect, allowRoles('normalStu
 router.get('/:studentId/schedule/swap-requests/open', protect, allowRoles('normalStudent'), listOpenSwapRequests);
 router.post('/:studentId/schedule/swap-requests/:requestId/complete', protect, allowRoles('normalStudent'), completeSwapRequest);
 router.get('/:studentId/schedule/swap-requests', protect, allowRoles('normalStudent'), listMySwapRequests);
+router.patch('/:studentId/schedule/swap-requests/:requestId/withdraw', protect, allowRoles('normalStudent'), withdrawSwapRequest);
 
 module.exports = router;

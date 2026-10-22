@@ -315,6 +315,16 @@ export default function Schedules({ user }) {
     finally { setBusy(false); }
   };
 
+  const withdrawSwapRequest = async (requestId) => {
+    setBusy(true); setMessage('');
+    try {
+      await studentsApi.patch(`/${encodeURIComponent(studentId)}/schedule/swap-requests/${requestId}/withdraw`);
+      setMessage('Whole-schedule swap request withdrawn.');
+      await refreshSwapRequests();
+    } catch (error) { setMessage(error.response?.data?.message || 'Unable to withdraw the swap request.'); }
+    finally { setBusy(false); }
+  };
+
   const downloadSchedule = async () => {
     try {
       const response = await studentsApi.get(`/${encodeURIComponent(studentId)}/schedule/export`, { responseType: 'blob' });
@@ -480,7 +490,7 @@ export default function Schedules({ user }) {
       </div>}
       {schedule && isNormalStudent && <div className="admin-card swap-options">
         <h3>My swap requests</h3>
-        {swapRequests.length ? <div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Current group</th><th>Desired groups</th><th>Term</th><th>Status</th></tr></thead><tbody>{swapRequests.map((request) => <tr key={request.id}><td>{request.currentGroup}</td><td>{request.desiredGroups.join(', ')}</td><td>{request.term?.name}</td><td>{request.status}</td></tr>)}</tbody></table></div> : <p>You have not submitted a swap request.</p>}
+        {swapRequests.length ? <div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Current group</th><th>Desired groups</th><th>Term</th><th>Status</th><th>Action</th></tr></thead><tbody>{swapRequests.map((request) => <tr key={request.id}><td>{request.currentGroup}</td><td>{request.desiredGroups.join(', ')}</td><td>{request.term?.name}</td><td>{request.status}</td><td>{request.status === 'Open' ? <button type="button" className="admin-secondary" disabled={busy} onClick={() => withdrawSwapRequest(request.id)}>Withdraw</button> : '—'}</td></tr>)}</tbody></table></div> : <p>You have not submitted a swap request.</p>}
       </div>}
     </form>
     {isCoordinator && <form className="admin-card admin-form" onSubmit={assignTemplate}>
