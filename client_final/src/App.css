@@ -1317,6 +1317,25 @@
 .admin-slot { position: relative; min-width: 0; margin: 0 0 12px; padding: 14px; border: 1px solid var(--glass-border); border-radius: 10px; }
 .admin-slot legend { padding: 0 6px; color: var(--text-muted); font-size: 12px; }
 .admin-slot .admin-form-grid { margin-top: 3px; }
+.advising-assignment { margin: 18px 0; }
+.advising-assignment-summary { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin: 18px 0; }
+.advising-assignment-summary > section { min-width: 0; padding: 14px 16px; border: 1px solid var(--glass-border); border-radius: 12px; background: rgba(255,255,255,.025); }
+.advising-assignment-summary h4 { display: flex; justify-content: space-between; margin: 0 0 10px; }
+.advising-assignment-summary h4 span, .advising-assignment-summary li, .advising-assignment-summary p { color: var(--text-muted); }
+.advising-assignment-summary ul { margin: 0; padding-left: 20px; }
+.advising-assignment-summary li { margin: 5px 0; }
+.advising-assignment-summary p { margin: 0; }
+.workflow-live-status { align-self: center; color: var(--text-muted); font-size: 13px; }
+.workflow-summary { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin: 18px 0; }
+.workflow-summary .admin-card { display: grid; gap: 6px; margin: 0; }
+.workflow-summary span, .workflow-summary small, .workflow-section-heading p, .workflow-section-heading > span { color: var(--text-muted); }
+.workflow-summary strong { color: var(--text-bright); font-size: 28px; line-height: 1.1; }
+.workflow-summary small { line-height: 1.4; }
+.workflow-section { margin-bottom: 18px; }
+.workflow-section-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 12px; }
+.workflow-section-heading h3, .workflow-section-heading p { margin: 0; }
+.workflow-section-heading p { margin-top: 5px; }
+.workflow-section-heading > span { white-space: nowrap; font-size: 13px; }
 .admin-remove { position: absolute; top: -3px; right: 12px; border: 0; background: transparent; color: var(--text-muted); cursor: pointer; }
 .admin-remove:hover { color: #ffaaa5; }
 .admin-tag.published { color: var(--success-glow); }
@@ -1351,7 +1370,8 @@
 @media (max-width: 1050px) { .week-calendar { grid-template-columns: repeat(4, minmax(150px, 1fr)); } }
 @media (max-width: 650px) { .week-calendar { grid-template-columns: repeat(2, minmax(150px, 1fr)); } .schedule-viewer-controls { align-items: stretch; flex-direction: column; } }
 @media (max-width: 1000px) { .admin-columns { grid-template-columns: 1fr; } }
-@media (max-width: 600px) { .admin-form-grid, .admin-course-detail dl, .admin-term-row dl { grid-template-columns: 1fr; } .admin-term-row > div:first-child { display: grid; } .admin-term-picker { align-items: stretch; flex-direction: column; } }
+@media (max-width: 900px) { .workflow-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 600px) { .admin-form-grid, .admin-course-detail dl, .admin-term-row dl, .advising-assignment-summary, .workflow-summary { grid-template-columns: 1fr; } .admin-term-row > div:first-child { display: grid; } .admin-term-picker { align-items: stretch; flex-direction: column; } .workflow-section-heading { flex-direction: column; } }
 
 .graduation-plan form { display: grid; gap: 16px; }
 .graduation-plan .admin-card > span { margin-left: 10px; color: var(--text-muted); }

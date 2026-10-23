@@ -1,7 +1,7 @@
 const express = require('express');
 const { protect, allowRoles } = require('../middleware/authMiddleware');
 const {
-  getScheduleOptions, listTemplates, saveTemplate, saveStudentSchedule,
+  getScheduleOptions, getAdvisingAssignmentOptions, listTemplates, saveTemplate, saveStudentSchedule,
   markReadyForReview, processSchedule, assignStandardTemplate, getAdvisingDraftOptions, saveAdvisingDraft,
   getAdvisingDraft, removeAdvisingDraftCourse
 } = require('../controllers/scheduleController');
@@ -13,6 +13,7 @@ const router = express.Router();
 router.use(protect);
 router.get('/options', allowRoles('coordinator'), getScheduleOptions);
 router.get('/history', allowRoles('coordinator', 'administrator'), listGlobalScheduleHistory);
+router.get('/advising-assignment-options', allowRoles('advisor', 'coordinator'), getAdvisingAssignmentOptions);
 router.get('/templates', allowRoles('coordinator'), listTemplates);
 router.put('/templates', allowRoles('coordinator'), saveTemplate);
 router.put('/students/:studentId', allowRoles('advisor', 'coordinator'), saveStudentSchedule);
@@ -22,7 +23,7 @@ router.get('/advising/:studentId/draft', allowRoles('advisor', 'coordinator'), g
 router.delete('/advising/:studentId/draft/courses/:courseId', allowRoles('advisor', 'coordinator'), removeAdvisingDraftCourse);
 router.put('/students/:studentId/standard-template', allowRoles('coordinator'), assignStandardTemplate);
 router.patch('/students/:studentId/ready-for-review', allowRoles('advisor', 'coordinator'), markReadyForReview);
-router.patch('/students/:studentId/process', allowRoles('coordinator'), processSchedule);
+router.patch('/students/:studentId/process', allowRoles('advisor', 'coordinator'), processSchedule);
 router.get('/advising/:studentId/processed', allowRoles('advisor', 'coordinator'), getProcessedAdvisingSchedule);
 router.patch('/advising/:studentId/reopen', allowRoles('advisor', 'coordinator'), reopenAdvisingSchedule);
 router.get('/advising/:studentId/eligible-courses', allowRoles('advisor', 'coordinator'), listEligibleCourses);

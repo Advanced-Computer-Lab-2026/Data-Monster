@@ -47,7 +47,11 @@ export default function CoordinatorWorkflows() {
       if (sequence === removalRequestSequence.current) setRemovalLoading(false);
     }
   }, [removalFilters]);
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    load();
+    const timer = window.setInterval(() => { load(); loadRemovalRequests(); }, 15000);
+    return () => window.clearInterval(timer);
+  }, [load, loadRemovalRequests]);
   useEffect(() => {
     const delay = removalFilters.search.trim() ? 250 : 0;
     const timer = window.setTimeout(loadRemovalRequests, delay);
@@ -70,16 +74,26 @@ export default function CoordinatorWorkflows() {
   const updateRemovalFilter = (key, value) => setRemovalFilters((current) => ({ ...current, [key]: value }));
   const otherRequests = requests.filter((request) => request.type !== 'mandatoryCourseRemoval');
   const selectedRemoval = removalRequests.find((request) => request._id === selectedRemovalId);
+  const advisingStudents = dashboard.advisingWorkflow || [];
+  const openSwaps = (dashboard.normalStudentSwaps || []).filter((swap) => swap.status === 'Open').length;
+  const drafts = advisingStudents.filter((item) => item.schedule?.status === 'draft').length;
+  const pendingRequests = requests.filter((request) => request.status === 'requiresAction').length;
 
   return <section className="admin-workspace">
-    <div className="admin-heading"><div><span className="admin-eyebrow">COORDINATOR WORKSPACE</span><h2>Workflow dashboard</h2><p>Review normal-student group swaps, advising workflow states, and requests that need coordinator action.</p></div><button className="admin-secondary" onClick={() => { load(); loadRemovalRequests(); }}>Refresh</button></div>
+    <div className="admin-heading"><div><span className="admin-eyebrow">COORDINATOR WORKSPACE</span><h2>Workflow dashboard</h2><p>Track schedule progress, group swaps, and requests that need a decision.</p></div><span className="workflow-live-status" role="status">Updates automatically</span></div>
     {message && <div className="admin-message" role="status">{message}</div>}
-    <div className="admin-card"><h3>Normal-student group swaps</h3><div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Student</th><th>Group</th><th>Desired groups</th><th>Completed by</th><th>Term</th><th>Status</th></tr></thead><tbody>
+    <div className="workflow-summary" aria-label="Workflow summary">
+      <article className="admin-card"><span>Advising students</span><strong>{advisingStudents.length}</strong><small>Students tracked in advising workflows</small></article>
+      <article className="admin-card"><span>Draft schedules</span><strong>{drafts}</strong><small>Schedules still being prepared</small></article>
+      <article className="admin-card"><span>Open group swaps</span><strong>{openSwaps}</strong><small>Normal-student swaps awaiting completion</small></article>
+      <article className="admin-card"><span>Requests to review</span><strong>{pendingRequests}</strong><small>Requests awaiting a coordinator decision</small></article>
+    </div>
+    <div className="admin-card workflow-section"><div className="workflow-section-heading"><div><h3>Normal-student group swaps</h3><p>Open and completed swaps submitted by normal students.</p></div><span>{dashboard.normalStudentSwaps.length} total</span></div><div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Student</th><th>Current group</th><th>Requested groups</th><th>Completed by</th><th>Term</th><th>Status</th></tr></thead><tbody>
       {dashboard.normalStudentSwaps.map((swap) => <tr key={swap._id}><td>{swap.requester?.fullName} · {swap.requester?.studentId}</td><td>{swap.currentGroup}</td><td>{swap.desiredGroups.join(', ')}</td><td>{swap.completedBy?.fullName || '—'}</td><td>{swap.term?.name || '—'}</td><td>{swap.status}</td></tr>)}
       {!dashboard.normalStudentSwaps.length && <tr><td colSpan="6">No open or completed swaps.</td></tr>}
     </tbody></table></div></div>
-    <div className="admin-card"><h3>Advising-student workflow</h3><div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Student</th><th>Schedule</th><th>Version</th><th>Workflow states</th><th>Requests</th><th>Updated</th></tr></thead><tbody>
-      {dashboard.advisingWorkflow.map((item) => <tr key={item.student.id}><td>{item.student.fullName} · {item.student.studentId}</td><td>{item.schedule?.status || 'No schedule'}</td><td>{item.schedule?.version || '—'}</td><td>{item.states.join(', ') || '—'}</td><td>{item.requests.length}</td><td>{date(item.schedule?.updatedAt)}</td></tr>)}
+    <div className="admin-card workflow-section"><div className="workflow-section-heading"><div><h3>Advising-student workflow</h3><p>Review each student's latest schedule and outstanding requests.</p></div><span>{advisingStudents.length} students</span></div><div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Student</th><th>Schedule</th><th>Version</th><th>Workflow states</th><th>Requests</th><th>Updated</th></tr></thead><tbody>
+      {advisingStudents.map((item) => <tr key={item.student.id}><td>{item.student.fullName} · {item.student.studentId}</td><td>{item.schedule?.status || 'No schedule'}</td><td>{item.schedule?.version || '—'}</td><td>{item.states.join(', ') || '—'}</td><td>{item.requests.length}</td><td>{date(item.schedule?.updatedAt)}</td></tr>)}
       {!dashboard.advisingWorkflow.length && <tr><td colSpan="6">No advising students.</td></tr>}
     </tbody></table></div></div>
     <div className="admin-card">

@@ -585,7 +585,21 @@ The dashboard's **Weekly schedule** page provides the calendar view for every ro
 
 - Requirement 24: an administrator can copy a source academic year and season into a selected target term with `POST /api/admin/offerings/duplicate`. Copies are unpublished, start with zero assigned students, skip courses already offered in the target term, and report room or instructor conflicts for review.
 - Requirements 62 and 63: advisors and coordinators can load advising draft details from `GET /api/schedules/advising/:studentId/options?termId=...` and save an open draft with `PUT /api/schedules/advising/:studentId/draft`. The options include the student's latest preferences when present, the semester credit-hour allowance, bachelor-project eligibility and failed/unattended mandatory courses. A draft can be saved without preferences and stays hidden from the advising student until it is review-ready.
-- Requirement 60: the advising draft accepts Winter or Spring for an eligible student's bachelor project and up to two core plus two eligible humanities courses. These additional courses are recorded as pending; the separate extra-hours approval/payment workflow is not implemented in this branch, so pending additions cannot proceed to student review or processing.
+- Requirement 60: the advising draft accepts Winter or Spring for an eligible student's bachelor project and up to two core plus two eligible humanities courses. These additional courses remain pending until the existing extra-hours approval and payment workflow is complete, so pending additions cannot proceed to student review or processing.
+
+### Requirements 76 and 81 — Advising schedule assignments and processing
+
+Advisors and coordinators can assign a single missing teaching group at a time from **Weekly schedule → Assign teaching groups**. The course selector lists only courses with missing curriculum groups, and the group selector lists only the missing component types. After each save, the draft and its blockers reload. The API options endpoint is `GET /api/schedules/advising-assignment-options?studentId=<student-id-or-record-id>&termId=<term-id>`; the assignment is saved through the existing `PUT /api/schedules/students/:studentRecordId` endpoint with the complete current `entries` list. Capacity is reserved atomically, and newly assigned groups are released if saving fails.
+
+Advisors (for their assigned students) and coordinators process a complete advising schedule after marking it Ready for Student Review with `PATCH /api/schedules/students/:studentRecordId/process` and optional `{"termId":"<term-id>"}`. Processing rechecks required curriculum groups and prevents finalization while blockers remain, a slot-change request is pending, or extra-course approval/payment is unresolved. After processing, the advising student can view and download the final schedule; the schedule-specific pre-processing slot-change endpoint no longer accepts requests. The seeded advising student Youssef Tarek Nabil (`61-2102`) is configured with all but the MATH 501 lecture and tutorial groups assigned for testing the one-group-at-a-time flow.
+
+### Requirement 115 — Student exit-exam request
+
+Advising students can select a course from their completed transcript, describe the request, and track its status, selected course, Coordinator response, and responder under **My requests**. The options are included in `GET /api/students/action-requests/me`; submit with `POST /api/students/action-requests/me` and JSON such as `{"type":"exitExam","relatedId":"<completed-course-code>","details":"<reason>"}`. The API rejects a course that is not on the student's completed transcript. Coordinators review and decide the request through **Workflow dashboard** or `PATCH /api/coordinator/action-requests/:requestId/decision` with `{"decision":"approved","note":"<response>"}` (or `rejected`). The student's request history refreshes automatically.
+
+### Requirement 122 — Coordinator workflow dashboard
+
+The coordinator's **Workflow dashboard** summarizes advising-student schedule progress and normal-student swaps; pending coordinator requests are loaded from `GET /api/coordinator/action-requests`. The `GET /api/coordinator/workflow-dashboard` response contains `advisingWorkflow` and `normalStudentSwaps`. Workflow states are derived from persisted schedules, swaps, requests, and wallet transactions. Coordinator decisions and schedule processing use the existing workflow/action routes.
 
 #### Repeatable backend evaluation data and API checks
 

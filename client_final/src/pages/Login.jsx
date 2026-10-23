@@ -15,7 +15,6 @@ const Login = () => {
       const response = await api.post('/login', { email, password });
       localStorage.setItem('user', JSON.stringify(response.data.user));
       localStorage.setItem('authToken', response.data.token);
-      alert('Login Successful!');
       navigate('/dashboard');
     } catch (err) {
       setError(err.response?.data?.message || 'Login failed');
