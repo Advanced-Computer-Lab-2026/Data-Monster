@@ -52,7 +52,7 @@ module.exports = [
   staff('Inactive Administrator', 'inactive.admin@guc.edu.eg', 'administrator', { isActive: false }),
 
   student('Mariam Adel Hassan', 'mariam.adel@student.guc.edu.eg', '61-2101', 'advising', 'CS', 5, '5th Semester - Group 1', 2.74, 'Good Academic Standing', 'Not Started', 'advisor@guc.edu.eg'),
-  student('Youssef Tarek Nabil', 'youssef.tarek@student.guc.edu.eg', '61-2102', 'advising', 'CS', 5, '5th Semester - Group 2', 1.88, 'Probation', 'Draft', 'dr.khaled.amin@guc.edu.eg'),
+  student('Youssef Tarek Nabil', 'youssef.tarek@student.guc.edu.eg', '61-2102', 'advising', 'CS', 5, '5th Semester - Group 2', 1.88, 'Probation', 'Draft', 'advisor@guc.edu.eg'),
   student('Jana Samir Fawzy', 'jana.samir@student.guc.edu.eg', '61-2103', 'advising', 'DMET', 5, '5th Semester - Group 1', 3.12, 'Good Academic Standing', 'Ready for Student Review', 'dr.rana.youssef@guc.edu.eg'),
   student('Karim Hany Adel', 'karim.hany@student.guc.edu.eg', '61-2104', 'advising', 'CS', 7, '7th Semester - Group 1', 2.56, 'Good Academic Standing', 'Pending Approval', 'dr.ahmed.fathy@guc.edu.eg'),
   student('Laila Mostafa Eid', 'laila.mostafa@student.guc.edu.eg', '61-2105', 'advising', 'DMET', 5, '5th Semester - Group 2', 1.94, 'Probation', 'Awaiting Payment Choice', 'dr.dina.saber@guc.edu.eg'),

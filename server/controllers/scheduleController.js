@@ -132,6 +132,38 @@ function canAccessStudent(req, student) {
   return user.role === 'advisor' && student.role === 'advisingStudent' && student.assignedAdvisorEmail === user.email;
 }
 
+exports.getAdvisingAssignmentOptions = async (req, res) => {
+  try {
+    const id = req.query.studentId;
+    if (!id) return res.status(400).json({ message: 'studentId is required' });
+    const student = await User.findOne({ ...(mongoose.isValidObjectId(id) ? { _id: id } : { studentId: id }), role: 'advisingStudent' });
+    if (!student) return res.status(404).json({ message: 'Advising student not found' });
+    if (!canAccessStudent(req, student)) return res.status(403).json({ message: 'Advisors may manage only their assigned advising students' });
+    if (req.query.termId && !mongoose.isValidObjectId(req.query.termId)) return res.status(400).json({ message: 'A valid termId is required' });
+    const [terms, offerings, schedules] = await Promise.all([
+      AcademicTerm.find({}).sort({ termStart: -1 }).select('name academicYear season').lean(),
+      CourseOffering.find({ published: true, ...(req.query.termId ? { term: req.query.termId } : {}) })
+        .populate('course', 'code name major recommendedSemester').populate('term', 'name academicYear season').lean(),
+      StudentSchedule.find({ student: student._id, ...(req.query.termId ? { term: req.query.termId } : {}), scheduleType: 'advising', status: { $ne: 'processed' } })
+        .sort({ updatedAt: -1 }).populate('term', 'name academicYear season').select('entries status blockingIssues term updatedAt').lean()
+    ]);
+    const schedule = req.query.termId
+      ? schedules[0] || null
+      : [...schedules].sort((a, b) => (b.entries?.length || 0) - (a.entries?.length || 0) || new Date(b.updatedAt) - new Date(a.updatedAt))[0] || null;
+    const blockingIssues = schedule
+      ? await calculateBlockingIssues(schedule.entries || [], student.major, student.currentSemester, student.studentType || 'advising')
+      : [];
+    const availableOfferings = offerings.filter((offering) => {
+      const courseMajor = String(offering.course?.major || '').split('/').map((item) => item.trim());
+      return (!offering.eligibleMajors?.length || offering.eligibleMajors.includes(student.major))
+        && (!offering.eligibleSemesters?.length || offering.eligibleSemesters.includes(student.currentSemester))
+        && (!['CS', 'DMET'].includes(offering.course?.major) || courseMajor.includes(student.major))
+        && (!offering.course?.recommendedSemester || offering.course.recommendedSemester <= student.currentSemester);
+    }).map((offering) => ({ ...offering, slots: offering.slots.map((slot) => ({ ...slot, remainingCapacity: Math.max(0, slot.maximumCapacity - slot.assignedStudentCount) })) }));
+    res.json({ student: { id: student._id, fullName: student.fullName, studentId: student.studentId, major: student.major, currentSemester: student.currentSemester }, terms, offerings: availableOfferings, draft: schedule || null, blockingIssues });
+  } catch (error) { handleError(res, error, 'Unable to load advising schedule assignment options'); }
+};
+
 exports.getStudentSchedule = async (req, res) => {
   try {
     const student = await User.findOne({
@@ -285,15 +317,36 @@ exports.saveStudentSchedule = async (req, res) => {
     const nextKeys = new Set(resolved.map(key));
     const added = resolved.filter((entry) => !previousKeys.has(key(entry)) && !processedKeys.has(key(entry)));
     const removed = (previous?.entries || []).filter((entry) => !nextKeys.has(key(entry)) && !processedKeys.has(key(entry)));
-    for (const entry of resolved.filter((item) => !previousKeys.has(key(item)) && !processedKeys.has(key(item)))) {
-      const offering = await CourseOffering.findById(entry.offering);
-      const slot = offering?.slots.id(entry.slot);
-      if (!slot || slot.remainingCapacity < 1) return res.status(409).json({ message: 'A selected teaching group has no remaining capacity' });
+    const reserved = [];
+    const addedEntries = resolved.filter((item) => !previousKeys.has(key(item)) && !processedKeys.has(key(item)));
+    for (const entry of addedEntries) {
+      const offering = await CourseOffering.findById(entry.offering).select('published slots').lean();
+      const slot = offering?.slots.find((item) => String(item._id) === String(entry.slot));
+      const claim = slot && await CourseOffering.updateOne(
+        { _id: entry.offering, published: true, slots: { $elemMatch: { _id: entry.slot, assignedStudentCount: { $lt: slot.maximumCapacity } } } },
+        { $inc: { 'slots.$[slot].assignedStudentCount': 1 } },
+        { arrayFilters: [{ 'slot._id': entry.slot, 'slot.assignedStudentCount': { $lt: slot.maximumCapacity } }] }
+      );
+      if (!claim?.modifiedCount) {
+        for (const claimed of reserved) await CourseOffering.updateOne({ _id: claimed.offering }, { $inc: { 'slots.$[slot].assignedStudentCount': -1 } }, { arrayFilters: [{ 'slot._id': claimed.slot, 'slot.assignedStudentCount': { $gt: 0 } }] });
+        return res.status(409).json({ message: 'A selected teaching group has no remaining capacity' });
+      }
+      reserved.push(entry);
     }
     const updateFilter = previous ? { _id: previous._id } : { student: student._id, term: termId, status: { $ne: 'processed' } };
-    const schedule = await StudentSchedule.findOneAndUpdate(updateFilter, { $set: { student: student._id, term: termId, scheduleType, entries: resolved, blockingIssues: issues, status: 'draft', reviewedBy: null, reviewedAt: null } }, { upsert: !previous, returnDocument: 'after', runValidators: true });
+    let schedule;
+    try {
+      schedule = await StudentSchedule.findOneAndUpdate(
+        previous ? { ...updateFilter, updatedAt: previous.updatedAt } : updateFilter,
+        { $set: { student: student._id, term: termId, scheduleType, entries: resolved, blockingIssues: issues, status: 'draft', reviewedBy: null, reviewedAt: null } },
+        { upsert: !previous, returnDocument: 'after', runValidators: true }
+      );
+      if (!schedule) throw Object.assign(new Error('The schedule changed while it was being edited. Reload and try again.'), { status: 409 });
+    } catch (error) {
+      for (const entry of reserved) await CourseOffering.updateOne({ _id: entry.offering }, { $inc: { 'slots.$[slot].assignedStudentCount': -1 } }, { arrayFilters: [{ 'slot._id': entry.slot, 'slot.assignedStudentCount': { $gt: 0 } }] });
+      throw error;
+    }
     for (const entry of removed) await CourseOffering.updateOne({ _id: entry.offering }, { $inc: { 'slots.$[slot].assignedStudentCount': -1 } }, { arrayFilters: [{ 'slot._id': entry.slot, 'slot.assignedStudentCount': { $gt: 0 } }] });
-    for (const entry of added) await CourseOffering.updateOne({ _id: entry.offering }, { $inc: { 'slots.$[slot].assignedStudentCount': 1 } }, { arrayFilters: [{ 'slot._id': entry.slot }] });
     res.json({ schedule: { id: schedule._id, status: schedule.status, blockingIssues: issues }, message: 'Schedule draft saved' });
   } catch (error) { handleError(res, error, 'Unable to save schedule draft'); }
 };
@@ -321,6 +374,8 @@ exports.processSchedule = async (req, res) => {
     if (!schedule) return res.status(404).json({ message: 'Schedule draft not found' });
     const student = await User.findById(schedule.student);
     if (!student || schedule.blockingIssues.length) return res.status(409).json({ message: 'Resolve all blocking issues before processing this schedule' });
+    if (schedule.scheduleType === 'advising' && schedule.slotChangeRequests?.some((request) => request.status === 'pending')) return res.status(409).json({ message: 'Resolve pending student slot-change requests before processing this schedule' });
+    if (schedule.scheduleType === 'advising' && (schedule.additionalCoursesApprovalStatus === 'pending' || (schedule.additionalCourseIds?.length && schedule.additionalCoursesApprovalStatus !== 'approved'))) return res.status(409).json({ message: 'Resolve additional-course approval and payment, or remove rejected additional courses, before processing this schedule' });
     const issues = await calculateBlockingIssues(schedule.entries, student.major, student.currentSemester, student.studentType || (student.role === 'normalStudent' ? 'normal' : 'advising'));
     if (issues.length) return res.status(409).json({ message: 'The schedule is incomplete', blockingIssues: issues });
     const previousProcessed = await StudentSchedule.findOne({ student: student._id, term: schedule.term, status: 'processed' }).sort({ updatedAt: -1 });
@@ -337,4 +392,26 @@ exports.processSchedule = async (req, res) => {
     }
     res.json({ message: 'Schedule processed', status: schedule.status });
   } catch (error) { handleError(res, error, 'Unable to process schedule'); }
+};
+
+exports.decideSlotChangeRequest = async (req, res) => {
+  const { decision, note = '' } = req.body || {};
+  if (!['approved', 'rejected'].includes(decision)) return res.status(400).json({ message: 'decision must be approved or rejected' });
+  if (typeof note !== 'string' || note.length > 1000) return res.status(400).json({ message: 'Response note must be 1,000 characters or fewer' });
+  if (!mongoose.isValidObjectId(req.params.scheduleId) || !mongoose.isValidObjectId(req.params.requestId)) return res.status(400).json({ message: 'Valid schedule and request IDs are required' });
+  try {
+    const schedule = await StudentSchedule.findOne({ _id: req.params.scheduleId, scheduleType: 'advising' });
+    if (!schedule) return res.status(404).json({ message: 'Advising schedule not found' });
+    const student = await User.findById(schedule.student);
+    if (!student || !canAccessStudent(req, student)) return res.status(403).json({ message: 'Advisors may decide requests only for their assigned advising students' });
+    const request = schedule.slotChangeRequests.id(req.params.requestId);
+    if (!request || request.status !== 'pending') return res.status(404).json({ message: 'Pending slot-change request not found' });
+    request.status = decision;
+    request.decisionNote = note.trim();
+    request.decidedByName = req.user.fullName;
+    request.decidedByEmail = req.user.email;
+    request.decidedAt = new Date();
+    await schedule.save();
+    res.json({ message: `Slot-change request ${decision}`, request });
+  } catch (error) { handleError(res, error, 'Unable to save the slot-change decision'); }
 };

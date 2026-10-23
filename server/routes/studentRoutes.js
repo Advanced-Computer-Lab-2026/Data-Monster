@@ -15,8 +15,12 @@ const {
   protect,
   allowRoles
 } = require('../middleware/authMiddleware');
+const { submitExitExamRequest, listMyActionRequests } = require('../controllers/studentActionRequestController');
 
 const router = express.Router();
+
+router.get('/action-requests/me', protect, allowRoles('advisingStudent'), listMyActionRequests);
+router.post('/action-requests/me', protect, allowRoles('advisingStudent'), submitExitExamRequest);
 
 router.get(
   '/',

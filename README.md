@@ -137,7 +137,7 @@ The API rejects invalid slot times, non-positive capacity, capacity below the gr
 
 **Postman checks:** With an administrator token and an offering created as described for Requirement 22, send `PATCH /api/admin/offerings/:offeringId` with `{"published":true,"eligibleMajors":["CS","DMET"]}`. Then send `PUT /api/admin/offerings/:offeringId/slots/:slotId` with `{"maximumCapacity":35}` and verify the returned slot's `remainingCapacity`. Try a time/room overlap and a capacity below the assigned-student count; expect `409` for a timetable conflict and `400` for an invalid capacity. Delete an unassigned group with `DELETE .../slots/:slotId`, then delete the offering with `DELETE /api/admin/offerings/:offeringId`. Requests to remove assigned groups/offers or unpublish an offer with assigned students return `409`.
 
-Graduation planning and slot-change request APIs are not implemented yet. Student schedule drafts and templates can use published offerings only. The current admin offerings list intentionally includes drafts so administrators can manage them.
+Graduation planning and schedule activity-history filtering/export are not implemented yet. Student schedule drafts and templates can use published offerings only. The current admin offerings list intentionally includes drafts so administrators can manage them.
 
 ### Requirement 128 — Import multiple catalogue courses from CSV
 
@@ -162,6 +162,32 @@ The mock published offerings were created from existing catalogue records only s
 Run `npm run seed:schedules` after `npm run seed:users` to add the alternate CS semester 5 Group 2 with the same course-code set. This makes the normal student's whole-schedule swap endpoint return a real destination instead of an empty `options` array. The script is idempotent and removes duplicate processed schedules for the seeded normal student while keeping the newest one.
 
 **API fields:** Coordinators assign using `PUT /api/schedules/students/:studentId/standard-template` with `{"termId":"<term-id>","studyGroup":"<template-group>"}`. Student schedule details are returned by `GET /api/students/:studentId/schedule` with per-entry course credit hours and teaching-slot details, plus `totalCreditHours`.
+
+## Requirements 76 and 81 — Advising schedule assignment and processing
+
+Advisors and coordinators can add teaching groups to an advising student's draft one at a time. Each save validates the selected published offering, course and slot, curriculum requirements, clashes, and available capacity. Capacity is claimed atomically, so concurrent assignments cannot consume the same final seat. The assignment screen defaults to the student's most complete unprocessed draft and limits its course/group choices to the currently missing requirements. The seeded Youssef Tarek Nabil fixture (`61-2102`) is nearly complete for Winter 2027: 11 groups are assigned, and only MATH 501's lecture and tutorial groups remain.
+
+Only a coordinator can process a complete advising schedule. Processing rechecks curriculum requirements and is blocked while required schedule groups are missing, a slot-change request is pending, or additional-course approval/payment is unresolved. Once processed, the student can view and export the final schedule.
+
+**Manual test:** Sign in as `advisor@guc.edu.eg` (`password123`), open **Weekly schedule → Assign teaching groups**, and select Youssef (`61-2102`). Confirm only MATH 501 is listed as missing and only its lecture/tutorial groups are selectable. Save one group and confirm the missing count and available choices update; save the other group and confirm no required groups remain. Sign in as a coordinator and process a complete, eligible advising schedule. Confirm pending requests or unresolved additional-course approval/payment prevent processing.
+
+**Postman checks:** Use the advisor token for `GET /api/schedules/advising-assignment-options?studentId=61-2102`, then `PUT /api/schedules/students/:studentId` with `{"termId":"<term-id>","entries":[{"courseId":"<course-id>","offeringId":"<offering-id>","slotId":"<slot-id>"}]}` to save a group. The `entries` array must include the other groups already assigned to that student's draft. Verify the response's `blockingIssues` shrinks after each resolved group. As coordinator, call `PATCH /api/schedules/students/:studentId/process` with `{"termId":"<term-id>"}`; expect success for an eligible complete draft and `409 Conflict` while a processing blocker remains.
+
+## Requirement 115 — Student exit-exam request status
+
+An advising student can view their exit-exam requests, including each status and the Coordinator's response, and submit a request for a course on their completed transcript. Coordinators can review pending requests and record an approval or rejection with an optional response note. Student request status and coordinator responses refresh automatically in the dashboard.
+
+**Manual test:** Sign in as an advising student who has completed courses, open **Exit-exam request**, select a course from the completed-course dropdown, enter a reason, and submit. Confirm the new request appears as pending. Sign in as a coordinator, open **Workflow overview**, and approve or reject the request with a response note. Return to the student view and confirm the decision and note appear. A course not in the student's completed transcript cannot be submitted.
+
+**Postman checks:** With the student's token, call `GET /api/students/action-requests/me` to retrieve eligible courses and request history, then `POST /api/students/action-requests/me` with `{"relatedId":"<completed-course-code>","details":"<reason>"}`. With a coordinator token, call `GET /api/coordinator/exit-exam-requests`, then `PATCH /api/coordinator/exit-exam-requests/:requestId/decision` with `{"decision":"approved","note":"<response>"}` or `{"decision":"rejected","note":"<response>"}`. The student GET should then show the saved status and response.
+
+## Requirement 122 — Coordinator workflow dashboard
+
+The coordinator's **Workflow overview** brings student schedule progress and pending actions together. It shows workflow status and blocking step for normal and advising students, groups counts by student type, advisor, and request type, and lists open/completed normal-student schedule swaps and requests requiring action. Coordinators can decide pending slot-change and exit-exam requests and process eligible completed schedules from this view. The page refreshes its data automatically; workflow statuses are derived from saved schedules and requests.
+
+**Manual test:** Sign in as a coordinator and open **Workflow overview**. Confirm the student, advisor, status, blocker, and pending-request columns populate; inspect the summary counts and swap list. Resolve a pending request and confirm it leaves the pending actions after refresh. Use a complete eligible advising schedule to verify the process action; incomplete or approval-blocked schedules must not be processable.
+
+**Postman check:** Call `GET /api/coordinator/workflow-dashboard` with a coordinator token. Verify the response contains `workflows`, `grouped.byStudentType`, `grouped.byAdvisor`, `grouped.byRequestType`, and `normalStudentSwaps`. Pending exit-exam requests can also be listed with `GET /api/coordinator/exit-exam-requests`.
 
 ### Postman requests
 

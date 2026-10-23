@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { schedulesApi, studentsApi } from '../services/api.js';
 import AdvisorPreferencesPanel from './AdvisorPreferencesPanel.jsx';
+import AdvisingScheduleAssignment from './AdvisingScheduleAssignment.jsx';
 
 const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const emptyEntry = () => ({ courseId: '', offeringId: '', slotId: '' });
@@ -272,6 +273,7 @@ export default function Schedules({ user }) {
         {swapRequests.length ? <div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Current group</th><th>Desired groups</th><th>Term</th><th>Status</th></tr></thead><tbody>{swapRequests.map((request) => <tr key={request.id}><td>{request.currentGroup}</td><td>{request.desiredGroups.join(', ')}</td><td>{request.term?.name}</td><td>{request.status}</td></tr>)}</tbody></table></div> : <p>You have not submitted a swap request.</p>}
       </div>}
     </form>
+    {['advisor', 'coordinator'].includes(user.role) && <AdvisingScheduleAssignment />}
     {isCoordinator && <form className="admin-card admin-form" onSubmit={assignTemplate}>
       <h3>Assign a standard schedule</h3><p>Choose a normal student to create or replace their processed schedule from the published template for their major, semester and study group.</p>
       <div className="schedule-viewer-controls"><label className="admin-field">Normal student<select value={assignStudentId} onChange={(event) => setAssignStudentId(event.target.value)} required><option value="">Select student</option>{students.map((student) => <option key={student.id} value={student.id}>{student.fullName} · {student.studentId}</option>)}</select></label><label className="admin-field">Term<select value={termId} onChange={(event) => setTermId(event.target.value)} required>{terms.map((term) => <option key={term._id} value={term._id}>{term.name} · {term.academicYear}</option>)}</select></label><label className="admin-field">Standard schedule group<select value={assignStudyGroup} onChange={(event) => setAssignStudyGroup(event.target.value)} required disabled={!assignmentGroups.length}><option value="">{assignmentGroups.length ? 'Select group' : 'No templates for this student and term'}</option>{assignmentGroups.map((group) => <option key={group} value={group}>{group}</option>)}</select></label><button className="admin-primary" disabled={busy || !assignStudentId || !assignStudyGroup}>Assign or reassign</button></div>

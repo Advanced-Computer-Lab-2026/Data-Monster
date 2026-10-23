@@ -15,6 +15,8 @@ import Schedules from './pages/Schedules.jsx';
 import Transcript from './pages/Transcript.jsx';
 import SchedulingPreferences from './pages/SchedulingPreferences.jsx';
 import AdvisorStudents from './pages/AdvisorStudents.jsx';
+import CoordinatorWorkflows from './pages/CoordinatorWorkflows.jsx';
+import StudentExitExamRequests from './pages/StudentExitExamRequests.jsx';
 
 const seasons = ['Winter', 'Spring', 'Summer'];
 const dateFields = [
@@ -208,6 +210,10 @@ const Dashboard = () => {
     workspace = <AdvisorManagement />;
   } else if (page === 'advisor-students' && user.role === 'advisor') {
     workspace = <AdvisorStudents />;
+  } else if (page === 'workflows' && user.role === 'coordinator') {
+    workspace = <CoordinatorWorkflows />;
+  } else if (page === 'exit-exam-requests' && user.role === 'advisingStudent') {
+    workspace = <StudentExitExamRequests />;
   } else if (page === 'profile') {
     workspace = <ProfilePage />;
   } else if (page === 'notifications') {
@@ -274,8 +280,12 @@ const Dashboard = () => {
 
           {user.role === 'coordinator' &&
             navButton('advisors', 'Advisor management')}
+          {user.role === 'coordinator' &&
+            navButton('workflows', 'Workflow dashboard')}
           {user.role === 'advisor' &&
             navButton('advisor-students', 'My advising students')}
+          {user.role === 'advisingStudent' &&
+            navButton('exit-exam-requests', 'Exit-exam requests')}
           {navButton('profile', 'My profile')}
           {navButton('notifications', 'Notifications')}
           {user.role === 'advisingStudent' && navButton('wallet', 'Wallet')}
