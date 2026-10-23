@@ -275,10 +275,17 @@ async function seedSchedules(templates, winter) {
     const student = await User.findOne({ studentId: spec.studentId });
     const template = templates.get(`${spec.major}:${spec.semester}:${spec.group}`);
     if (!student || !template) throw new Error(`Unable to resolve schedule fixture for ${spec.studentId}`);
-    const entries = template.entries.map((entry) => ({ course: entry.course, offering: entry.offering, slot: entry.slot }));
+    let entries = template.entries.map((entry) => ({ course: entry.course, offering: entry.offering, slot: entry.slot }));
+    let blockingIssues = [];
+    if (spec.studentId === '61-2102') {
+      const math501 = await Course.findOne({ code: 'MATH 501' }).select('_id').lean();
+      if (!math501) throw new Error('Unable to prepare the MATH 501 advising fixture for 61-2102');
+      entries = entries.filter((entry) => String(entry.course) !== String(math501._id));
+      blockingIssues = ['MATH 501 is missing a lecture group', 'MATH 501 is missing a tutorial group'];
+    }
     await StudentSchedule.findOneAndUpdate(
       { student: student._id, term: winter._id, scheduleType: spec.type, status: spec.status },
-      { $set: { entries, blockingIssues: [], reviewedBy: spec.status === 'draft' ? undefined : 'nour.elmasry@guc.edu.eg', reviewedAt: spec.status === 'draft' ? undefined : new Date('2026-10-01T09:00:00Z') } },
+      { $set: { entries, blockingIssues, reviewedBy: spec.status === 'draft' ? undefined : 'nour.elmasry@guc.edu.eg', reviewedAt: spec.status === 'draft' ? undefined : new Date('2026-10-01T09:00:00Z') } },
       { upsert: true, returnDocument: 'after', runValidators: true }
     );
     if (spec.status === 'readyForStudentReview') await User.updateOne({ _id: student._id }, { $set: { workflowStatus: 'Ready for Student Review', scheduleStatus: 'Ready for Student Review', blockingStep: 'Student review pending' } });

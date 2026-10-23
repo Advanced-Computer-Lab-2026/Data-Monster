@@ -1,5 +1,6 @@
 const mongoose = require('mongoose');
 const User = require('../models/User');
+const Course = require('../models/Course');
 const StudentActionRequest = require('../models/StudentActionRequest');
 const StudentSchedule = require('../models/StudentSchedule');
 const { notifyCoordinators, notifyUser } = require('../services/notifications');
@@ -10,6 +11,20 @@ const coordinatorKinds = ['graduationPlan', 'exitExam', 'mandatoryCourseRemoval'
 exports.submitActionRequest = async (req, res) => {
   const { type, details, relatedId } = req.body || {};
   if (!StudentActionRequest.requestTypes.includes(type)) return res.status(400).json({ message: 'Unknown request type' });
+  let exitExam;
+  if (type === 'exitExam') {
+    const code = String(relatedId || '').trim().toUpperCase();
+    const completedCodes = new Set((req.user.transcript || [])
+      .filter((row) => row.status === 'completed' && row.courseCode)
+      .map((row) => String(row.courseCode).trim().toUpperCase()));
+    if (!String(details || '').trim()) return res.status(400).json({ message: 'Describe why you are requesting an exit exam' });
+    if (!code || !completedCodes.has(code)) return res.status(400).json({ message: 'Exit-exam requests are limited to courses on your completed transcript' });
+    try {
+      const course = await Course.findOne({ code }).select('_id code').lean();
+      if (!course) return res.status(400).json({ message: 'The selected transcript course is not available in the course catalogue' });
+      exitExam = { course: course._id, courseCode: code };
+    } catch { return res.status(500).json({ message: 'Unable to validate the completed transcript course' }); }
+  }
   if (type === 'slotChange' && req.user.role !== 'advisingStudent') return res.status(403).json({ message: 'Slot-change requests are available to advising students only' });
   if (type === 'extraHours' && req.user.role !== 'advisingStudent') return res.status(403).json({ message: 'Extra-hours requests are available to advising students only' });
   if (type === 'deferredCharge' && req.user.role !== 'advisingStudent') return res.status(403).json({ message: 'Deferred-charge requests are available to advising students only' });
@@ -17,7 +32,7 @@ exports.submitActionRequest = async (req, res) => {
     const advisor = type === 'slotChange' && req.user.assignedAdvisorEmail
       ? await User.findOne({ email: req.user.assignedAdvisorEmail, role: 'advisor', isActive: true }) : null;
     if (type === 'slotChange' && !advisor) return res.status(409).json({ message: 'An active assigned advisor is required for a slot-change request' });
-    const request = await StudentActionRequest.create({ student: req.user._id, studentId: req.user.studentId, type, details: String(details || '').trim(), relatedId: String(relatedId || '').trim() });
+    const request = await StudentActionRequest.create({ student: req.user._id, studentId: req.user.studentId, type, details: String(details || '').trim(), relatedId: type === 'exitExam' ? exitExam.courseCode : String(relatedId || '').trim(), ...(exitExam ? { exitExam } : {}) });
     if (type === 'slotChange') {
       await notifyUser(advisor, 'Slot-change request submitted', `${req.user.fullName} (${req.user.studentId}) submitted a slot-change request.`);
     } else if (coordinatorKinds.includes(type)) {
@@ -29,8 +44,14 @@ exports.submitActionRequest = async (req, res) => {
 
 exports.listMyActionRequests = async (req, res) => {
   try {
-    const requests = await StudentActionRequest.find({ student: req.user._id }).sort({ createdAt: -1 }).lean();
-    res.json({ count: requests.length, requests });
+    const completedCodes = [...new Set((req.user.transcript || [])
+      .filter((row) => row.status === 'completed' && row.courseCode)
+      .map((row) => String(row.courseCode).trim().toUpperCase()))];
+    const [requests, courses] = await Promise.all([
+      StudentActionRequest.find({ student: req.user._id }).sort({ createdAt: -1 }).lean(),
+      Course.find({ code: { $in: completedCodes } }).select('code name').lean()
+    ]);
+    res.json({ count: requests.length, requests, eligibleCourses: courses.sort((a, b) => a.code.localeCompare(b.code)) });
   } catch { res.status(500).json({ message: 'Unable to retrieve requests' }); }
 };
 

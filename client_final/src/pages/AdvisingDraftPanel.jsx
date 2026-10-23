@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { advisorApi, preferencesApi, schedulesApi, studentsApi } from '../services/api.js';
 import { KIND_LABELS, describeItem } from './SchedulingPreferences.jsx';
 
-export default function AdvisingDraftPanel({ onScheduleUpdated, canRequestMandatoryRemoval = false }) {
+export default function AdvisingDraftPanel({ onScheduleUpdated, canProcessSchedule = false, canRequestMandatoryRemoval = false }) {
   const [students, setStudents] = useState([]);
   const [terms, setTerms] = useState([]);
   const [studentId, setStudentId] = useState('');
@@ -143,6 +143,17 @@ export default function AdvisingDraftPanel({ onScheduleUpdated, canRequestMandat
     } catch (error) { setMessage(error.response?.data?.message || 'Unable to mark this schedule ready for student review.'); }
     finally { setBusy(false); }
   };
+  const processSchedule = async () => {
+    if (!options?.draft || options.draft.status !== 'readyForStudentReview') return;
+    setBusy(true); setMessage('');
+    try {
+      const { data } = await schedulesApi.patch(`/students/${encodeURIComponent(studentId)}/process`, { termId });
+      await Promise.all([load(), loadProcessed()]);
+      setMessage(`${data.message}. The student can now view and download the final schedule.`);
+      if (onScheduleUpdated) await onScheduleUpdated(studentId, termId);
+    } catch (error) { setMessage(error.response?.data?.message || 'Unable to process this advising schedule.'); }
+    finally { setBusy(false); }
+  };
   const reopenSchedule = async (event) => {
     event.preventDefault();
     if (!reopenReason.trim()) { setMessage('Enter a reason before reopening the processed schedule.'); return; }
@@ -254,6 +265,11 @@ export default function AdvisingDraftPanel({ onScheduleUpdated, canRequestMandat
       {options.draft?.blockingIssues?.length > 0 && <p><strong>Resolve these issues before student review:</strong> {options.draft.blockingIssues.join('; ')}</p>}
       {options.draft?.additionalCoursesApprovalStatus === 'pending' && <p><strong>Student view is blocked:</strong> bachelor-project extra courses are pending approval and payment. Clear those course selections and save to make this schedule eligible for student review.</p>}
       {options.draft && <button type="button" className="admin-secondary" disabled={busy || options.draft.status !== 'draft' || options.draft.additionalCoursesApprovalStatus === 'pending' || options.draft.blockingIssues?.length > 0} onClick={markReadyForStudent}>{options.draft.status === 'draft' ? 'Mark ready for student review' : `Schedule status: ${options.draft.status}`}</button>}
+      {canProcessSchedule && options.draft?.status === 'readyForStudentReview' && <>
+        {!!options.draft.slotChangeRequests?.some((request) => request.status === 'pending') && <p><strong>Processing is blocked:</strong> resolve all pending student slot-change requests first.</p>}
+        {options.draft.additionalCoursesApprovalStatus === 'pending' && <p><strong>Processing is blocked:</strong> resolve extra-course approval and payment choices first.</p>}
+        <button type="button" className="admin-primary" disabled={busy || options.draft.blockingIssues?.length > 0} onClick={processSchedule}>{busy ? 'Processing…' : 'Process final schedule'}</button>
+      </>}
     </>}
   </section>;
 }
