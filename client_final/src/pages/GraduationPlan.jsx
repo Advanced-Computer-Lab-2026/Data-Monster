@@ -1,11 +1,14 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { advisorApi } from '../services/api.js';
 
 export default function GraduationPlan({ student, onBack }) {
   const [data, setData] = useState(null);
   const [assignments, setAssignments] = useState({});
   const [message, setMessage] = useState('');
+  const [messageType, setMessageType] = useState('status');
   const [busy, setBusy] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const feedbackRef = useRef(null);
   const [exitReasonType, setExitReasonType] = useState('');
   const [exitReason, setExitReason] = useState('');
   const [exitMessage, setExitMessage] = useState('');
@@ -13,15 +16,18 @@ export default function GraduationPlan({ student, onBack }) {
 
   // Loading never clears a message the caller has just set (for example "Graduation plan saved").
   const load = async (keepMessage) => {
-    if (!keepMessage) setMessage('');
+    if (!keepMessage) { setMessage(''); setMessageType('status'); }
     try {
       const { data: result } = await advisorApi.get(`/graduation-plans/${encodeURIComponent(student.id)}`);
       setData(result);
       const saved = Object.fromEntries((result.plan?.assignments || []).map((item) => [String(item.courseId), String(item.termId)]));
       setAssignments(saved);
-    } catch (error) { setMessage(error.response?.data?.message || 'Unable to load graduation plan.'); }
+    } catch (error) { setMessage(error.response?.data?.message || 'Unable to load graduation plan.'); setMessageType('error'); }
   };
   useEffect(() => { load(); }, [student.id]);
+  useEffect(() => {
+    if (message) feedbackRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }, [message]);
 
   const coursesByTerm = useMemo(() => (data?.terms || []).map((term) => ({ ...term, courses: (data?.remaining || []).filter((course) => assignments[String(course._id)] === String(term._id)) })), [data, assignments]);
   const creditsFor = (termId) => (data?.remaining || []).filter((course) => assignments[String(course._id)] === String(termId)).reduce((sum, course) => sum + Number(course.creditHours || 0), 0);
@@ -34,14 +40,44 @@ export default function GraduationPlan({ student, onBack }) {
     event.preventDefault();
     setBusy(true); setMessage('');
     try {
-      const payload = (data.remaining || []).map((course) => ({ courseId: course._id, termId: assignments[String(course._id)] }));
+      const payload = (data.remaining || []).filter((course) => assignments[String(course._id)]).map((course) => ({ courseId: course._id, termId: assignments[String(course._id)] }));
       const { data: result } = await advisorApi.put(`/graduation-plans/${encodeURIComponent(student.id)}`, { assignments: payload });
       setMessage(result.message);
+      setMessageType('status');
       await load(true);
     } catch (error) {
       const response = error.response?.data;
       setMessage(response?.missingCourseCodes?.length ? `${response.message}: ${response.missingCourseCodes.join(', ')}` : response?.courses?.length ? `${response.message}: ${response.courses.join(', ')}` : response?.message || 'Unable to save graduation plan.');
+      setMessageType('error');
     } finally { setBusy(false); }
+  };
+
+  const submitPlan = async () => {
+    setBusy(true); setMessage('');
+    try {
+      const payload = (data.remaining || []).filter((course) => assignments[String(course._id)]).map((course) => ({ courseId: course._id, termId: assignments[String(course._id)] }));
+      await advisorApi.put(`/graduation-plans/${encodeURIComponent(student.id)}`, { assignments: payload });
+      const { data: result } = await advisorApi.post(`/graduation-plans/${encodeURIComponent(student.id)}/submit`);
+      setMessage(result.message);
+      setMessageType('status');
+      await load(true);
+    } catch (error) {
+      const response = error.response?.data;
+      setMessage(response?.missingCourseCodes?.length ? `${response.message}: ${response.missingCourseCodes.join(', ')}` : response?.courses?.length ? `${response.message}: ${response.courses.join(', ')}` : response?.message || 'Unable to submit graduation plan.');
+      setMessageType('error');
+    } finally { setBusy(false); }
+  };
+
+  const deleteDraft = async () => {
+    setBusy(true); setMessage('');
+    try {
+      const { data: result } = await advisorApi.delete(`/graduation-plans/${encodeURIComponent(student.id)}`);
+      setMessage(result.message);
+      setMessageType('status');
+      setConfirmDelete(false);
+      await load(true);
+    } catch (error) { setMessage(error.response?.data?.message || 'Unable to delete graduation-plan draft.'); setMessageType('error'); }
+    finally { setBusy(false); }
   };
 
   const submitExitExam = async (event) => {
@@ -61,8 +97,8 @@ export default function GraduationPlan({ student, onBack }) {
 
   return <section className="admin-workspace graduation-plan">
     <div className="admin-heading"><div><span className="admin-eyebrow">ADVISING · REQUIREMENT 103</span><h2>Graduation plan</h2><p>{student.fullName} · {student.studentId || student.email}</p></div><button className="admin-secondary" type="button" onClick={onBack}>Back to student</button></div>
-    {message && <div className="admin-message" role="alert">{message}</div>}
-    {!data ? <div className="admin-card">Loading graduation plan…</div> : <>
+    {!data ? <div className="admin-card">{message || 'Loading graduation plan…'}</div> : <>
+      {data.plan && <div className="admin-card"><strong>Status: {data.plan.status === 'submitted' ? 'Submitted · awaiting Coordinator decision' : 'Private draft'}</strong>{data.plan.submittedAt && <span> · Submitted {new Date(data.plan.submittedAt).toLocaleString()}</span>}</div>}
       <div className="admin-card"><strong>Term allowance: {data.allowedCreditHours} credit hours</strong><span> Standard allowance: {data.standardCreditHours}</span>
         <p>Courses before semester {data.student.currentSemester} are treated as completed. The plan covers semester {data.student.currentSemester} onward plus any failed or unattended courses.</p>
         {data.approvedExitExam && <p>Approved exit exam covers failed course {data.approvedExitExam.courseCode}; that course is excluded from remaining assignments.</p>}
@@ -108,7 +144,7 @@ export default function GraduationPlan({ student, onBack }) {
             const missingSeasons = seasonsWithoutTerm(course);
             return <label className="admin-field graduation-course" key={course._id || course.code}>
               <span><strong>{course.code} · {course.name}</strong><small>{course.creditHours} credits · offered {(course.offeringSeasons || []).join(', ') || 'No seasons recorded'}{course.prerequisiteCodes.length ? ` · Prerequisites: ${course.prerequisiteCodes.join(', ')}` : ''}{course.failed ? ' · failed retake' : ''}{!options.length && course.offeringSeasons?.length ? ` · no upcoming ${missingSeasons.join('/')} term exists` : ''}</small></span>
-              <select required disabled={!course._id} value={assignments[String(course._id)] || ''} onChange={(event) => setAssignments((current) => ({ ...current, [String(course._id)]: event.target.value }))}>
+              <select disabled={!course._id || data.plan?.status === 'submitted'} value={assignments[String(course._id)] || ''} onChange={(event) => setAssignments((current) => ({ ...current, [String(course._id)]: event.target.value }))}>
                 <option value="">Choose term</option>{options.map((term) => <option key={term._id} value={term._id}>{term.name} · {term.season}</option>)}
               </select>
             </label>;
@@ -116,7 +152,21 @@ export default function GraduationPlan({ student, onBack }) {
           {!data.remaining.length && <p>All required courses are completed or covered by an approved exit exam.</p>}
         </div>
         <div className="graduation-terms">{coursesByTerm.map((term) => <article className="admin-card" key={term._id}><h3>{term.name} · {term.season}</h3><p>{creditsFor(term._id)} / {data.allowedCreditHours} credit hours</p>{term.courses.map((course) => <div key={course._id}>{course.code} · {course.name} ({course.creditHours} credits)</div>)}{!term.courses.length && <small>No courses assigned</small>}</article>)}</div>
-        <button className="admin-primary" disabled={busy || !data.remaining.length}>{busy ? 'Saving…' : data.plan ? 'Save changes' : 'Save graduation plan'}</button>
+        {confirmDelete && <div className="graduation-confirm" role="group" aria-label="Confirm draft deletion">
+          <div><strong>Delete this private draft?</strong><p>This removes the saved graduation plan and its assignments.</p></div>
+          <div className="directory-actions">
+            <button className="admin-danger" disabled={busy} type="button" onClick={deleteDraft}>{busy ? 'Deleting…' : 'Confirm delete'}</button>
+            <button className="admin-secondary" disabled={busy} type="button" onClick={() => setConfirmDelete(false)}>Cancel</button>
+          </div>
+        </div>}
+        <div className="directory-actions">
+          {data.plan?.status !== 'submitted' && <>
+            <button className="admin-primary" disabled={busy} type="submit">{busy ? 'Saving…' : 'Save draft'}</button>
+            <button className="admin-primary" disabled={busy} type="button" onClick={submitPlan}>{busy ? 'Submitting…' : 'Submit finalized plan'}</button>
+            {data.plan && <button className="admin-secondary" disabled={busy} type="button" onClick={() => setConfirmDelete(true)}>Delete draft</button>}
+          </>}
+        </div>
+        {message && <div ref={feedbackRef} className={`admin-message graduation-feedback ${messageType === 'error' ? 'is-error' : 'is-status'}`} role={messageType === 'error' ? 'alert' : 'status'}>{message}</div>}
       </form>
     </>}
   </section>;
