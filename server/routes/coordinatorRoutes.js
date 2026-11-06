@@ -15,6 +15,7 @@ const {
 const { getWorkflowDashboard, listCoordinatorActionRequests, listExtraHoursRequests, getExtraHoursRequest, decideExtraHoursRequest } = require('../controllers/workflowController');
 const { decideCoordinatorRequest } = require('../controllers/actionRequestController');
 const { listMandatoryRemovalRequests } = require('../controllers/mandatoryRemovalController');
+const { listExitExamRequests, decideExitExamRequest, listSubmittedGraduationPlans, getSubmittedGraduationPlan } = require('../controllers/graduationPlanController');
 
 const router = express.Router();
 
@@ -34,5 +35,9 @@ router.get('/extra-hours-requests/:requestId', getExtraHoursRequest);
 router.patch('/extra-hours-requests/:requestId/decision', decideExtraHoursRequest); // Req 87
 router.patch('/action-requests/:requestId/decision', decideCoordinatorRequest);
 router.get('/mandatory-course-removals', listMandatoryRemovalRequests);
+router.get('/exit-exam-requests', listExitExamRequests); // Req 109
+router.patch('/exit-exam-requests/:requestId/decision', decideExitExamRequest); // Req 109
+router.get('/graduation-plans', listSubmittedGraduationPlans); // Req 110 / 111
+router.get('/graduation-plans/:planId', getSubmittedGraduationPlan); // Req 110
 
 module.exports = router;
