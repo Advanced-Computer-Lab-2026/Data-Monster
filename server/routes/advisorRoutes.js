@@ -2,7 +2,7 @@ const express = require('express');
 const { protect, allowRoles } = require('../middleware/authMiddleware');
 const { listAdvisingStudents, getAdvisingStudent } = require('../controllers/advisorController');
 const { listAdvisorSlotChanges, decideSlotChange } = require('../controllers/workflowController');
-const { getGraduationPlanOptions, saveGraduationPlan, deleteGraduationPlan, submitGraduationPlan, createExitExamRequest } = require('../controllers/graduationPlanController');
+const { getGraduationPlanOptions, saveGraduationPlan, deleteGraduationPlan, submitGraduationPlan, createExitExamRequest, listSubmittedGraduationPlans, getSubmittedGraduationPlan } = require('../controllers/graduationPlanController');
 const { createMandatoryRemovalRequest, listMandatoryRemovalRequests } = require('../controllers/mandatoryRemovalController');
 const { getExtraHoursOptions, createExtraHoursRequest, listAdvisorExtraHoursRequests, withdrawExtraHoursRequest } = require('../controllers/extraHoursRequestController');
 
@@ -12,6 +12,9 @@ router.use(protect, allowRoles('advisor'));
 router.get('/advising-students', listAdvisingStudents);
 router.get('/students', listAdvisingStudents);
 router.get('/students/:id', getAdvisingStudent);
+// Req 110: plans this Advisor submitted. Must stay above '/graduation-plans/:studentId'.
+router.get('/graduation-plans/submitted', listSubmittedGraduationPlans);
+router.get('/graduation-plans/submitted/:planId', getSubmittedGraduationPlan);
 router.get('/graduation-plans/:studentId', getGraduationPlanOptions);
 router.put('/graduation-plans/:studentId', saveGraduationPlan);
 router.delete('/graduation-plans/:studentId', deleteGraduationPlan);

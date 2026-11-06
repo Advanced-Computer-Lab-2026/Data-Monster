@@ -5,6 +5,7 @@ const StudentActionRequest = require('../models/StudentActionRequest');
 const StudentSchedule = require('../models/StudentSchedule');
 const { notifyCoordinators, notifyUser } = require('../services/notifications');
 const { decideExtraHoursRequest } = require('./workflowController');
+const { decideExitExamRequest } = require('./graduationPlanController');
 
 const labels = { graduationPlan: 'graduation plan', exitExam: 'exit-exam', mandatoryCourseRemoval: 'mandatory-course removal', extraHours: 'extra-hours', financialReversal: 'financial-reversal', deferredCharge: 'deferred-charge', slotChange: 'slot-change' };
 const coordinatorKinds = ['graduationPlan', 'exitExam', 'mandatoryCourseRemoval', 'extraHours', 'financialReversal', 'deferredCharge'];
@@ -87,6 +88,8 @@ exports.decideCoordinatorRequest = async (req, res) => {
     if (!request) return res.status(404).json({ message: 'Open coordinator request not found' });
     // Req 87: extra-hours decisions need eligibility checks, cost confirmation and a response note.
     if (request.type === 'extraHours') return decideExtraHoursRequest(req, res);
+    // Req 109: exit-exam decisions need a response note and a re-check of the single failed course.
+    if (request.type === 'exitExam') return decideExitExamRequest(req, res);
     if (request.type === 'mandatoryCourseRemoval' && decision === 'approved' && !request.mandatoryCourseRemoval?.course) {
       return res.status(409).json({ message: 'This mandatory-course removal request has no course attached and cannot be approved' });
     }

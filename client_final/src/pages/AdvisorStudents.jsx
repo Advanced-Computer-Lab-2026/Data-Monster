@@ -1,7 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import { advisorApi } from '../services/api.js';
 import GraduationPlan from './GraduationPlan.jsx';
+import GraduationPlansList from './GraduationPlansList.jsx';
+import SlotChangeRequestsPanel from './SlotChangeRequestsPanel.jsx';
 import ExtraHoursRequestPanel from './ExtraHoursRequestPanel.jsx';
+
+// A plain text box (written with createElement so this file can be shared as text in chat).
+const TextInput = (props) => React.createElement('input', props);
 
 const emptyFilters = {
   advisor: '',
@@ -87,6 +92,7 @@ export default function AdvisorStudents({ user }) {
         </dl>
       </div>
       {isMyStudent && <ExtraHoursRequestPanel student={selectedStudent} />}
+      {isMyStudent && <SlotChangeRequestsPanel mode="staff" studentId={selectedStudent.studentId} />}
     </section>;
   }
 
@@ -100,7 +106,7 @@ export default function AdvisorStudents({ user }) {
     <form className="admin-card admin-form" onSubmit={load}>
       <div className="admin-form-grid">
         <label className="admin-field">Search
-          <input
+          <TextInput
             value={filters.search}
             onChange={(event) => updateFilter('search', event.target.value)}
             placeholder="e.g. 64-12345, name, or email"
@@ -119,13 +125,13 @@ export default function AdvisorStudents({ user }) {
           </select>
         </label>
         <label className="admin-field">Advising reason
-          <input value={filters.advisingReason} onChange={(event) => updateFilter('advisingReason', event.target.value)} />
+          <TextInput value={filters.advisingReason} onChange={(event) => updateFilter('advisingReason', event.target.value)} />
         </label>
         <label className="admin-field">Schedule status
-          <input value={filters.scheduleStatus} onChange={(event) => updateFilter('scheduleStatus', event.target.value)} />
+          <TextInput value={filters.scheduleStatus} onChange={(event) => updateFilter('scheduleStatus', event.target.value)} />
         </label>
         <label className="admin-field">Pending request type
-          <input value={filters.pendingRequestType} onChange={(event) => updateFilter('pendingRequestType', event.target.value)} />
+          <TextInput value={filters.pendingRequestType} onChange={(event) => updateFilter('pendingRequestType', event.target.value)} />
         </label>
       </div>
       <div className="directory-actions">
@@ -161,5 +167,6 @@ export default function AdvisorStudents({ user }) {
       </div>
       {!students.length && <p>{loading ? 'Loading advising students…' : 'No advising students match these filters.'}</p>}
     </div>
+    <GraduationPlansList role="advisor" />
   </section>;
 }

@@ -7,7 +7,7 @@ const AcademicTerm = require('../models/AcademicTerm');
 const StudentActionRequest = require('../models/StudentActionRequest');
 const GraduationPlan = require('../models/GraduationPlan');
 const { gradeIsFailed, studentHourAllowance } = require('../utils/advisingRules');
-const { notifyCoordinators } = require('../services/notifications');
+const { notifyCoordinators, notifyUser } = require('../services/notifications');
 
 // Maximum total hours any student may ever be approved for (Requirement 83).
 const MAXIMUM_APPROVED_HOURS = 34;
@@ -295,6 +295,7 @@ exports.submitGraduationPlan = async (req, res) => {
     plan.allowedCreditHours = context.allowedCreditHours;
     plan.status = 'submitted';
     plan.submittedAt = new Date();
+    plan.submittedBy = req.user._id;
     await plan.save();
     await notifyCoordinators('Graduation plan submitted for review', `${req.user.fullName} submitted a graduation plan for ${student.fullName} (${student.studentId}).`);
     res.json({ message: 'Graduation plan submitted and is read-only while awaiting the Coordinator\'s decision', planId: plan._id, status: plan.status });
@@ -302,4 +303,170 @@ exports.submitGraduationPlan = async (req, res) => {
     if (error.name === 'ValidationError' || error.name === 'CastError') return res.status(400).json({ message: error.message });
     res.status(500).json({ message: 'Unable to submit graduation plan' });
   }
+};
+
+// ---------------------------------------------------------------------------
+// Req 109: the Coordinator approves or rejects an exit-exam request with a response note.
+// Approval lets the single failed course be represented by the exit exam in the graduation plan
+// (contextFor() then waives it). Rejection means the Advisor must place the course in a valid term
+// before submitting the plan (validateAssignments() keeps requiring it).
+// ---------------------------------------------------------------------------
+const EXIT_EXAM_LABELS = { requiresAction: 'Awaiting Coordinator decision', approved: 'Approved', rejected: 'Rejected', withdrawn: 'Withdrawn' };
+const describeExitExam = (request) => ({
+  id: request._id,
+  student: request.student ? { id: request.student._id, fullName: request.student.fullName, studentId: request.student.studentId, email: request.student.email } : { studentId: request.studentId },
+  course: { code: request.exitExam?.courseCode || request.relatedId || '', name: request.exitExam?.course?.name || '' },
+  reasonType: request.exitExam?.reasonType || null,
+  reasonLabel: request.exitExam?.reasonType === 'courseNotOffered' ? 'Course not offered before graduation' : request.exitExam?.reasonType === 'noValidPlacement' ? 'No valid placement remaining' : '—',
+  explanation: request.details || '',
+  requestedBy: { name: request.requestedBy?.name || null, email: request.requestedBy?.email || null },
+  submittedAt: request.createdAt,
+  status: request.status,
+  statusLabel: EXIT_EXAM_LABELS[request.status] || request.status,
+  decision: request.decidedAt ? { by: request.decidedByName || null, email: request.decidedByEmail || null, at: request.decidedAt, note: request.decisionNote || '' } : null
+});
+
+exports.listExitExamRequests = async (req, res) => {
+  const { status = '' } = req.query || {};
+  if (status && status !== 'all' && !Object.keys(EXIT_EXAM_LABELS).includes(String(status))) return res.status(400).json({ message: 'Invalid status filter' });
+  try {
+    const filter = { type: 'exitExam' };
+    if (status && status !== 'all') filter.status = String(status);
+    const requests = await StudentActionRequest.find(filter).populate('student', 'fullName studentId email').populate('exitExam.course', 'code name').sort({ createdAt: -1 }).lean();
+    res.json({ count: requests.length, requests: requests.map(describeExitExam) });
+  } catch { res.status(500).json({ message: 'Unable to load exit-exam requests' }); }
+};
+
+exports.decideExitExamRequest = async (req, res) => {
+  const { decision, note } = req.body || {};
+  if (!['approved', 'rejected'].includes(decision)) return res.status(400).json({ message: 'decision must be approved or rejected' });
+  if (note !== undefined && note !== null && typeof note !== 'string') return res.status(400).json({ message: 'note must be a string' });
+  const responseNote = typeof note === 'string' ? note.trim() : '';
+  if (!responseNote) return res.status(400).json({ message: 'A response note is required when approving or rejecting an exit-exam request' });
+  if (responseNote.length > 1000) return res.status(400).json({ message: 'The response note must be 1000 characters or fewer' });
+  if (!mongoose.isValidObjectId(req.params.requestId)) return res.status(400).json({ message: 'A valid request ID is required' });
+  try {
+    const request = await StudentActionRequest.findOne({ _id: req.params.requestId, type: 'exitExam' });
+    if (!request) return res.status(404).json({ message: 'Exit-exam request not found' });
+    if (request.status !== 'requiresAction') return res.status(409).json({ message: `This exit-exam request is already ${EXIT_EXAM_LABELS[request.status] || request.status} and cannot be decided again`, status: request.status });
+    const student = await User.findById(request.student);
+    if (!student) return res.status(409).json({ message: 'The student on this request no longer exists' });
+    const courseCode = String(request.exitExam?.courseCode || request.relatedId || '').trim().toUpperCase();
+    if (decision === 'approved') {
+      // Re-check Req 108: exactly one remaining failed course, and it is the course on this request.
+      const context = await contextFor(student);
+      if (context.failedCourses.length !== 1 || String(context.failedCourses[0].code).toUpperCase() !== courseCode) {
+        return res.status(409).json({ message: `The student no longer has ${courseCode} as their single remaining failed course, so the exit exam cannot be approved. Reject it with a note instead.`, failedCourseCodes: context.failedCourses.map((course) => course.code) });
+      }
+    }
+    const updated = await StudentActionRequest.findOneAndUpdate(
+      { _id: request._id, status: 'requiresAction' },
+      { $set: { status: decision, decisionNote: responseNote, decidedByName: req.user.fullName, decidedByEmail: req.user.email, decidedByRole: req.user.role, decidedAt: new Date() } },
+      { returnDocument: 'after' }
+    );
+    if (!updated) return res.status(409).json({ message: 'This exit-exam request was decided at the same time by someone else' });
+    const advisor = request.requestedBy?.email ? await User.findOne({ email: request.requestedBy.email, role: 'advisor' }).select('_id').lean() : null;
+    const effect = decision === 'approved'
+      ? `${courseCode} can now be represented by an exit exam in the graduation plan.`
+      : `${courseCode} must be placed in a valid term before the graduation plan can be submitted.`;
+    await notifyUser(advisor, `Exit-exam request ${decision}`, `The exit-exam request for ${student.fullName} (${student.studentId}) was ${decision}. ${effect} Note: ${responseNote}`);
+    await notifyUser(student, `Exit-exam request ${decision}`, `Your exit-exam request for ${courseCode} was ${decision}. Note: ${responseNote}`);
+    const saved = await StudentActionRequest.findById(updated._id).populate('student', 'fullName studentId email').populate('exitExam.course', 'code name').lean();
+    res.json({ message: `Exit-exam request ${decision}. ${effect}`, request: describeExitExam(saved) });
+  } catch (error) {
+    console.error('Unable to decide exit-exam request:', error.message);
+    res.status(500).json({ message: 'Unable to record the exit-exam decision' });
+  }
+};
+
+// ---------------------------------------------------------------------------
+// Req 110 / 111: submitted graduation plans. Private drafts are never listed here.
+// An Advisor sees the plans they submitted; a Coordinator sees every submitted plan and can filter
+// by status, Advisor and submission date.
+// ---------------------------------------------------------------------------
+const PLAN_STATUSES = ['submitted', 'accepted'];
+const PLAN_LABELS = { submitted: 'Submitted, awaiting Coordinator decision', accepted: 'Accepted' };
+const validDate = (value) => /^\d{4}-\d{2}-\d{2}$/.test(String(value)) && !Number.isNaN(new Date(`${value}T00:00:00Z`).getTime());
+
+function describePlan(plan, advisorsById) {
+  const advisor = advisorsById.get(String(plan.submittedBy || plan.createdBy)) || null;
+  const byTerm = new Map();
+  for (const item of plan.assignments || []) {
+    if (!item.term) continue;
+    const key = String(item.term._id);
+    if (!byTerm.has(key)) byTerm.set(key, { term: { id: item.term._id, name: item.term.name, season: item.term.season, termStart: item.term.termStart }, courses: [], creditHours: 0 });
+    const group = byTerm.get(key);
+    group.courses.push({ id: item.course?._id || item.course, code: item.course?.code || '', name: item.course?.name || '', creditHours: Number(item.course?.creditHours || 0) });
+    group.creditHours += Number(item.course?.creditHours || 0);
+  }
+  const terms = [...byTerm.values()].sort((a, b) => new Date(a.term.termStart) - new Date(b.term.termStart));
+  return {
+    id: plan._id,
+    student: plan.student ? { id: plan.student._id, fullName: plan.student.fullName, studentId: plan.student.studentId, email: plan.student.email, major: plan.student.major, currentSemester: plan.student.currentSemester } : null,
+    advisor: advisor ? { id: advisor._id, name: advisor.fullName, email: advisor.email } : null,
+    status: plan.status,
+    statusLabel: PLAN_LABELS[plan.status] || plan.status,
+    submittedAt: plan.submittedAt,
+    allowedCreditHours: plan.allowedCreditHours,
+    waivedCourseCodes: plan.waivedCourseCodes || [],
+    exitExamApproved: Boolean(plan.approvedExitExam),
+    courseCount: (plan.assignments || []).length,
+    terms
+  };
+}
+
+async function findPlans(filter) {
+  const plans = await GraduationPlan.find(filter)
+    .populate('student', 'fullName studentId email major currentSemester')
+    .populate('assignments.course', 'code name creditHours')
+    .populate('assignments.term', 'name season termStart')
+    .sort({ submittedAt: -1 }).lean();
+  const advisorIds = [...new Set(plans.map((plan) => String(plan.submittedBy || plan.createdBy)))];
+  const advisors = await User.find({ _id: { $in: advisorIds } }).select('fullName email').lean();
+  const advisorsById = new Map(advisors.map((item) => [String(item._id), item]));
+  return plans.map((plan) => describePlan(plan, advisorsById));
+}
+
+exports.listSubmittedGraduationPlans = async (req, res) => {
+  const { status = '', advisor = '', submittedFrom = '', submittedTo = '' } = req.query || {};
+  if (status && status !== 'all' && !PLAN_STATUSES.includes(String(status))) return res.status(400).json({ message: `status must be one of: ${PLAN_STATUSES.join(', ')}` });
+  if (submittedFrom && !validDate(submittedFrom)) return res.status(400).json({ message: 'submittedFrom must be a date in YYYY-MM-DD format' });
+  if (submittedTo && !validDate(submittedTo)) return res.status(400).json({ message: 'submittedTo must be a date in YYYY-MM-DD format' });
+  if (submittedFrom && submittedTo && submittedFrom > submittedTo) return res.status(400).json({ message: 'submittedFrom must be on or before submittedTo' });
+  const advisorEmail = String(advisor || '').trim().toLowerCase();
+  if (req.user.role === 'coordinator' && advisorEmail && advisorEmail !== 'all' && !/^[^\s@]+@guc\.edu\.eg$/.test(advisorEmail)) return res.status(400).json({ message: 'Advisor filter must be a valid GUC email' });
+  try {
+    // Drafts are private to their creating Advisor (Req 106), so only submitted plans are ever listed.
+    const filter = { status: status && status !== 'all' ? String(status) : { $in: PLAN_STATUSES }, submittedAt: { $ne: null } };
+    if (req.user.role === 'advisor') {
+      filter.$or = [{ submittedBy: req.user._id }, { submittedBy: null, createdBy: req.user._id }];
+    } else if (advisorEmail && advisorEmail !== 'all') {
+      const advisorUser = await User.findOne({ email: advisorEmail, role: 'advisor' }).select('_id').lean();
+      if (!advisorUser) return res.json({ count: 0, plans: [], advisors: [] });
+      filter.$or = [{ submittedBy: advisorUser._id }, { submittedBy: null, createdBy: advisorUser._id }];
+    }
+    if (submittedFrom || submittedTo) {
+      filter.submittedAt = { $ne: null };
+      if (submittedFrom) filter.submittedAt.$gte = new Date(`${submittedFrom}T00:00:00.000Z`);
+      if (submittedTo) filter.submittedAt.$lte = new Date(`${submittedTo}T23:59:59.999Z`);
+    }
+    const [plans, advisors] = await Promise.all([
+      findPlans(filter),
+      req.user.role === 'coordinator' ? User.find({ role: 'advisor' }).select('fullName email').sort({ fullName: 1 }).lean() : []
+    ]);
+    res.json({ count: plans.length, plans, advisors: advisors.map((item) => ({ name: item.fullName, email: item.email })), statuses: PLAN_STATUSES.map((value) => ({ value, label: PLAN_LABELS[value] })) });
+  } catch (error) {
+    console.error('Unable to load graduation plans:', error.message);
+    res.status(500).json({ message: 'Unable to load submitted graduation plans' });
+  }
+};
+
+exports.getSubmittedGraduationPlan = async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.planId)) return res.status(400).json({ message: 'A valid plan ID is required' });
+  try {
+    const [plan] = await findPlans({ _id: req.params.planId });
+    if (!plan || !PLAN_STATUSES.includes(plan.status) || !plan.submittedAt) return res.status(404).json({ message: 'Submitted graduation plan not found' });
+    if (req.user.role === 'advisor' && String(plan.advisor?.id) !== String(req.user._id)) return res.status(403).json({ message: 'An Advisor can view only the graduation plans they submitted' });
+    res.json({ plan });
+  } catch { res.status(500).json({ message: 'Unable to load the graduation plan' }); }
 };

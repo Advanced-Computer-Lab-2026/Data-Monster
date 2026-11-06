@@ -12,8 +12,20 @@ const SlotChangeRequestSchema = new mongoose.Schema({
   slot: { type: mongoose.Schema.Types.ObjectId, required: true },
   componentType: { type: String, enum: ['lecture', 'tutorial', 'lab'], required: true },
   preferenceNote: { type: String, trim: true, maxlength: 500 },
-  status: { type: String, enum: ['pending', 'approved', 'rejected'], default: 'pending' },
-  requestedAt: { type: Date, default: Date.now }
+  status: { type: String, enum: ['pending', 'approved', 'rejected', 'withdrawn'], default: 'pending' },
+  requestedAt: { type: Date, default: Date.now },
+  // Req 41: the Advisor or Coordinator response, including any approved replacement slot.
+  responseNote: { type: String, trim: true, maxlength: 1000 },
+  respondedBy: {
+    name: { type: String, trim: true },
+    email: { type: String, trim: true, lowercase: true },
+    role: { type: String, enum: ['advisor', 'coordinator'] }
+  },
+  respondedAt: Date,
+  replacementOffering: { type: mongoose.Schema.Types.ObjectId, ref: 'CourseOffering' },
+  replacementSlot: { type: mongoose.Schema.Types.ObjectId },
+  // Req 42: when the student withdrew the pending request.
+  withdrawnAt: Date
 }, { timestamps: true });
 
 const StudentScheduleSchema = new mongoose.Schema({

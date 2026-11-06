@@ -5,6 +5,7 @@ const CourseOffering = require('../models/CourseOffering');
 const CurriculumRequirement = require('../models/CurriculumRequirement');
 const StudentSchedule = require('../models/StudentSchedule');
 const User = require('../models/User');
+const { notifyUser } = require('../services/notifications');
 
 const overlap = (a, b) => a.day === b.day && a.startTime < b.endTime && b.startTime < a.endTime;
 const passedTranscriptCodes = (transcript = []) => new Set(transcript
@@ -136,49 +137,56 @@ exports.setBachelorProjectSeason = async (req, res) => {
   } catch { res.status(500).json({ message: 'Unable to add the bachelor project' }); }
 };
 
+// Moves one assigned course component to another slot of the same course (used by Req 41 approvals too).
+// Returns { status, body } instead of writing the response so callers can reuse it.
+async function moveAssignedSlot(student, { termId, courseId, componentType, slotId }) {
+  const schedule = await StudentSchedule.findOne({ student: student._id, term: termId, scheduleType: 'advising', status: { $in: ['draft', 'readyForStudentReview', 'processed'] } }).sort({ updatedAt: -1 });
+  if (!schedule) return { status: 404, body: { message: 'Editable advising schedule not found' } };
+  const sameCourseComponent = [];
+  for (let i = 0; i < schedule.entries.length; i += 1) {
+    const entry = schedule.entries[i];
+    const offering = await CourseOffering.findById(entry.offering).populate('course', 'code');
+    const slot = offering?.slots.id(entry.slot);
+    if (String(entry.course) === String(courseId) && slot?.type === componentType) sameCourseComponent.push(i);
+  }
+  if (!sameCourseComponent.length) return { status: 404, body: { message: 'The course component is not assigned in this schedule' } };
+  const entryIndex = sameCourseComponent[0];
+  const current = schedule.entries[entryIndex];
+  const currentOffering = await CourseOffering.findById(current.offering).populate('course', 'code');
+  const currentSlot = currentOffering?.slots.id(current.slot);
+  const targetOffering = await CourseOffering.findOne({ course: courseId, term: termId, published: true });
+  const targetSlot = targetOffering?.slots.id(slotId);
+  if (!currentSlot || !targetSlot || targetSlot.type !== componentType) return { status: 400, body: { message: 'Choose an available slot for the same course component' } };
+  if (String(current.offering) === String(targetOffering._id) && String(current.slot) === String(slotId)) return { status: 200, body: { message: 'This slot is already assigned' } };
+  for (let i = 0; i < schedule.entries.length; i += 1) {
+    if (i === entryIndex) continue;
+    const entry = schedule.entries[i];
+    const offering = await CourseOffering.findById(entry.offering);
+    const slot = offering?.slots.id(entry.slot);
+    if (slot && overlap(slot, targetSlot)) return { status: 409, body: { message: 'The selected slot overlaps another assigned class' } };
+  }
+  const reserve = await CourseOffering.updateOne({ _id: targetOffering._id, slots: { $elemMatch: { _id: slotId, assignedStudentCount: { $lt: targetSlot.maximumCapacity } } }, published: true }, { $inc: { 'slots.$[slot].assignedStudentCount': 1 } }, { arrayFilters: [{ 'slot._id': slotId, 'slot.assignedStudentCount': { $lt: targetSlot.maximumCapacity } }] });
+  if (!reserve.modifiedCount) return { status: 409, body: { message: 'The selected slot has no remaining capacity' } };
+  const oldOfferingId = current.offering; const oldSlotId = current.slot;
+  let updated;
+  try {
+    updated = await StudentSchedule.updateOne({ _id: schedule._id, status: { $in: ['draft', 'readyForStudentReview', 'processed'] }, entries: { $elemMatch: { course: courseId, offering: oldOfferingId, slot: oldSlotId } } }, { $set: { 'entries.$.offering': targetOffering._id, 'entries.$.slot': targetSlot._id, status: 'draft' }, $unset: { reviewedAt: 1, reviewedBy: 1 } });
+    if (!updated.modifiedCount) throw Object.assign(new Error('The schedule changed while you were editing it. Reload and try again.'), { status: 409 });
+  } catch (error) {
+    await CourseOffering.updateOne({ _id: targetOffering._id }, { $inc: { 'slots.$[slot].assignedStudentCount': -1 } }, { arrayFilters: [{ 'slot._id': slotId, 'slot.assignedStudentCount': { $gt: 0 } }] });
+    throw error;
+  }
+  if (schedule.status !== 'processed') await CourseOffering.updateOne({ _id: oldOfferingId }, { $inc: { 'slots.$[slot].assignedStudentCount': -1 } }, { arrayFilters: [{ 'slot._id': oldSlotId, 'slot.assignedStudentCount': { $gt: 0 } }] });
+  return { status: 200, body: { message: 'Assigned slot changed', status: 'draft' }, offeringId: targetOffering._id, slotId: targetSlot._id };
+}
+
 exports.changeAssignedSlot = async (req, res) => {
   try {
     const student = await getStudent(req, res); if (!student) return;
     const { termId, courseId, componentType, slotId } = req.body || {};
     if (![termId, courseId, slotId].every(mongoose.isValidObjectId) || !['lecture', 'tutorial', 'lab'].includes(componentType)) return res.status(400).json({ message: 'termId, courseId, slotId and valid componentType are required' });
-    const schedule = await StudentSchedule.findOne({ student: student._id, term: termId, scheduleType: 'advising', status: { $in: ['draft', 'readyForStudentReview', 'processed'] } }).sort({ updatedAt: -1 });
-    if (!schedule) return res.status(404).json({ message: 'Editable advising schedule not found' });
-    const sameCourseComponent = [];
-    for (let i = 0; i < schedule.entries.length; i += 1) {
-      const entry = schedule.entries[i];
-      const offering = await CourseOffering.findById(entry.offering).populate('course', 'code');
-      const slot = offering?.slots.id(entry.slot);
-      if (String(entry.course) === String(courseId) && slot?.type === componentType) sameCourseComponent.push(i);
-    }
-    if (!sameCourseComponent.length) return res.status(404).json({ message: 'The course component is not assigned in this schedule' });
-    const entryIndex = sameCourseComponent[0];
-    const current = schedule.entries[entryIndex];
-    const currentOffering = await CourseOffering.findById(current.offering).populate('course', 'code');
-    const currentSlot = currentOffering?.slots.id(current.slot);
-    const targetOffering = await CourseOffering.findOne({ course: courseId, term: termId, published: true });
-    const targetSlot = targetOffering?.slots.id(slotId);
-    if (!currentSlot || !targetSlot || targetSlot.type !== componentType) return res.status(400).json({ message: 'Choose an available slot for the same course component' });
-    if (String(current.offering) === String(targetOffering._id) && String(current.slot) === String(slotId)) return res.json({ message: 'This slot is already assigned' });
-    for (let i = 0; i < schedule.entries.length; i += 1) {
-      if (i === entryIndex) continue;
-      const entry = schedule.entries[i];
-      const offering = await CourseOffering.findById(entry.offering);
-      const slot = offering?.slots.id(entry.slot);
-      if (slot && overlap(slot, targetSlot)) return res.status(409).json({ message: 'The selected slot overlaps another assigned class' });
-    }
-    const reserve = await CourseOffering.updateOne({ _id: targetOffering._id, slots: { $elemMatch: { _id: slotId, assignedStudentCount: { $lt: targetSlot.maximumCapacity } } }, published: true }, { $inc: { 'slots.$[slot].assignedStudentCount': 1 } }, { arrayFilters: [{ 'slot._id': slotId, 'slot.assignedStudentCount': { $lt: targetSlot.maximumCapacity } }] });
-    if (!reserve.modifiedCount) return res.status(409).json({ message: 'The selected slot has no remaining capacity' });
-    const oldOfferingId = current.offering; const oldSlotId = current.slot;
-    let updated;
-    try {
-      updated = await StudentSchedule.updateOne({ _id: schedule._id, status: { $in: ['draft', 'readyForStudentReview', 'processed'] }, entries: { $elemMatch: { course: courseId, offering: oldOfferingId, slot: oldSlotId } } }, { $set: { 'entries.$.offering': targetOffering._id, 'entries.$.slot': targetSlot._id, status: 'draft' }, $unset: { reviewedAt: 1, reviewedBy: 1 } });
-      if (!updated.modifiedCount) throw Object.assign(new Error('The schedule changed while you were editing it. Reload and try again.'), { status: 409 });
-    } catch (error) {
-      await CourseOffering.updateOne({ _id: targetOffering._id }, { $inc: { 'slots.$[slot].assignedStudentCount': -1 } }, { arrayFilters: [{ 'slot._id': slotId, 'slot.assignedStudentCount': { $gt: 0 } }] });
-      throw error;
-    }
-    if (schedule.status !== 'processed') await CourseOffering.updateOne({ _id: oldOfferingId }, { $inc: { 'slots.$[slot].assignedStudentCount': -1 } }, { arrayFilters: [{ 'slot._id': oldSlotId, 'slot.assignedStudentCount': { $gt: 0 } }] });
-    res.json({ message: 'Assigned slot changed', status: 'draft' });
+    const result = await moveAssignedSlot(student, { termId, courseId, componentType, slotId });
+    res.status(result.status).json(result.body);
   } catch (error) { if (error.status) return res.status(error.status).json({ message: error.message }); res.status(500).json({ message: 'Unable to change the assigned slot' }); }
 };
 
@@ -201,4 +209,141 @@ exports.removeAssignedSlot = async (req, res) => {
     if (schedule.status !== 'processed') await CourseOffering.updateOne({ _id: removed.offering }, { $inc: { 'slots.$[slot].assignedStudentCount': -1 } }, { arrayFilters: [{ 'slot._id': removed.slot, 'slot.assignedStudentCount': { $gt: 0 } }] });
     res.json({ message: 'Assigned slot removed', status: 'draft' });
   } catch { res.status(500).json({ message: 'Unable to remove the assigned slot' }); }
+};
+
+// ---------------------------------------------------------------------------
+// Req 41 / 42: an advising student's slot-change requests (submitted under Req 40).
+// ---------------------------------------------------------------------------
+const SLOT_CHANGE_LABELS = { pending: 'Pending', approved: 'Approved', rejected: 'Rejected', withdrawn: 'Withdrawn' };
+const describeSlot = (slot) => slot ? { id: slot._id, type: slot.type, groupNumber: slot.groupNumber, day: slot.day, startTime: slot.startTime, endTime: slot.endTime, room: slot.room } : null;
+
+async function describeSlotChangeRequests(schedules) {
+  const offeringIds = new Set();
+  schedules.forEach((schedule) => (schedule.slotChangeRequests || []).forEach((request) => {
+    if (request.offering) offeringIds.add(String(request.offering));
+    if (request.replacementOffering) offeringIds.add(String(request.replacementOffering));
+  }));
+  const offerings = await CourseOffering.find({ _id: { $in: [...offeringIds] } }).populate('course', 'code name').lean();
+  const offeringById = new Map(offerings.map((offering) => [String(offering._id), offering]));
+  const findSlot = (offeringId, slotId) => (offeringById.get(String(offeringId))?.slots || []).find((slot) => String(slot._id) === String(slotId));
+  const rows = [];
+  for (const schedule of schedules) {
+    for (const request of schedule.slotChangeRequests || []) {
+      const offering = offeringById.get(String(request.offering));
+      rows.push({
+        id: request._id,
+        scheduleId: schedule._id,
+        term: schedule.term ? { id: schedule.term._id, name: schedule.term.name } : null,
+        course: { id: request.course, code: offering?.course?.code || '', name: offering?.course?.name || '' },
+        componentType: request.componentType,
+        currentSlot: describeSlot(findSlot(request.offering, request.slot)),
+        preferenceNote: request.preferenceNote || '',
+        status: request.status,
+        statusLabel: SLOT_CHANGE_LABELS[request.status] || request.status,
+        requestedAt: request.requestedAt || request.createdAt,
+        response: request.respondedAt ? { note: request.responseNote || '', by: request.respondedBy?.name || null, email: request.respondedBy?.email || null, role: request.respondedBy?.role || null, at: request.respondedAt } : null,
+        replacementSlot: request.status === 'approved' && request.replacementSlot ? describeSlot(findSlot(request.replacementOffering, request.replacementSlot)) : null,
+        withdrawnAt: request.withdrawnAt || null,
+        canWithdraw: request.status === 'pending'
+      });
+    }
+  }
+  return rows.sort((a, b) => new Date(b.requestedAt) - new Date(a.requestedAt));
+}
+
+// Req 41: the student's own slot-change requests with status and the Advisor or Coordinator response.
+exports.listMySlotChangeRequests = async (req, res) => {
+  try {
+    const student = await getStudent(req, res); if (!student) return;
+    const schedules = await StudentSchedule.find({ student: student._id, scheduleType: 'advising', 'slotChangeRequests.0': { $exists: true } }).populate('term', 'name').lean();
+    const requests = await describeSlotChangeRequests(schedules);
+    res.json({ count: requests.length, requests });
+  } catch (error) {
+    console.error('Unable to load slot-change requests:', error.message);
+    res.status(500).json({ message: 'Unable to load slot-change requests' });
+  }
+};
+
+// Req 42: the student withdraws a Pending slot-change request. Approved, rejected or withdrawn requests cannot be withdrawn.
+exports.withdrawMySlotChangeRequest = async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.requestId)) return res.status(400).json({ message: 'A valid request ID is required' });
+  try {
+    const student = await getStudent(req, res); if (!student) return;
+    const schedule = await StudentSchedule.findOne({ student: student._id, scheduleType: 'advising', 'slotChangeRequests._id': req.params.requestId }).select('slotChangeRequests').lean();
+    const request = schedule?.slotChangeRequests.find((item) => String(item._id) === String(req.params.requestId));
+    if (!request) return res.status(404).json({ message: 'Slot-change request not found' });
+    if (request.status !== 'pending') return res.status(409).json({ message: `Only a Pending request can be withdrawn. This request is already ${SLOT_CHANGE_LABELS[request.status] || request.status}.`, status: request.status });
+    // Conditional update so a response recorded at the same moment cannot be overwritten.
+    const updated = await StudentSchedule.updateOne(
+      { _id: schedule._id, slotChangeRequests: { $elemMatch: { _id: request._id, status: 'pending' } } },
+      { $set: { 'slotChangeRequests.$.status': 'withdrawn', 'slotChangeRequests.$.withdrawnAt': new Date() } }
+    );
+    if (!updated.modifiedCount) return res.status(409).json({ message: 'This request was answered before it could be withdrawn' });
+    if (student.assignedAdvisorEmail) {
+      const advisor = await User.findOne({ email: student.assignedAdvisorEmail, role: 'advisor', isActive: true }).select('_id').lean();
+      await notifyUser(advisor, 'Slot-change request withdrawn', `${student.fullName} (${student.studentId}) withdrew a ${request.componentType} slot-change request.`);
+    }
+    const fresh = await StudentSchedule.find({ _id: schedule._id }).populate('term', 'name').lean();
+    const rows = await describeSlotChangeRequests(fresh);
+    res.json({ message: 'Slot-change request withdrawn', request: rows.find((row) => String(row.id) === String(request._id)) });
+  } catch (error) {
+    console.error('Unable to withdraw slot-change request:', error.message);
+    res.status(500).json({ message: 'Unable to withdraw the slot-change request' });
+  }
+};
+
+// Req 41 (response side): the assigned Advisor or a Coordinator approves or rejects a Pending slot-change request with a note.
+// Approval may name a replacement slot of the same course component; the schedule is then moved to it (and returns to draft).
+exports.listStudentSlotChangeRequests = async (req, res) => {
+  try {
+    const student = await getStudent(req, res); if (!student) return;
+    if (req.user.role === 'advisor' && student.assignedAdvisorEmail !== req.user.email) return res.status(403).json({ message: 'You may view slot-change requests only for your assigned advising students' });
+    const schedules = await StudentSchedule.find({ student: student._id, scheduleType: 'advising', 'slotChangeRequests.0': { $exists: true } }).populate('term', 'name').lean();
+    const requests = await describeSlotChangeRequests(schedules);
+    res.json({ count: requests.length, requests });
+  } catch { res.status(500).json({ message: 'Unable to load slot-change requests' }); }
+};
+
+exports.decideSlotChangeRequest = async (req, res) => {
+  const { decision, note, replacementSlotId } = req.body || {};
+  if (!['approved', 'rejected'].includes(decision)) return res.status(400).json({ message: 'decision must be approved or rejected' });
+  if (note !== undefined && note !== null && typeof note !== 'string') return res.status(400).json({ message: 'note must be a string' });
+  const responseNote = typeof note === 'string' ? note.trim() : '';
+  if (!responseNote) return res.status(400).json({ message: 'A response note is required' });
+  if (responseNote.length > 1000) return res.status(400).json({ message: 'The response note must be 1000 characters or fewer' });
+  if (!mongoose.isValidObjectId(req.params.requestId)) return res.status(400).json({ message: 'A valid request ID is required' });
+  if (replacementSlotId && !mongoose.isValidObjectId(replacementSlotId)) return res.status(400).json({ message: 'replacementSlotId must be a valid slot ID' });
+  if (decision === 'rejected' && replacementSlotId) return res.status(400).json({ message: 'A replacement slot can only be given when approving' });
+  try {
+    const student = await getStudent(req, res); if (!student) return;
+    if (req.user.role === 'advisor' && student.assignedAdvisorEmail !== req.user.email) return res.status(403).json({ message: 'You may answer slot-change requests only for your assigned advising students' });
+    const schedule = await StudentSchedule.findOne({ student: student._id, scheduleType: 'advising', 'slotChangeRequests._id': req.params.requestId }).lean();
+    const request = schedule?.slotChangeRequests.find((item) => String(item._id) === String(req.params.requestId));
+    if (!request) return res.status(404).json({ message: 'Slot-change request not found' });
+    if (request.status !== 'pending') return res.status(409).json({ message: `This request is already ${SLOT_CHANGE_LABELS[request.status] || request.status} and cannot be answered again`, status: request.status });
+
+    let replacement = null;
+    if (decision === 'approved' && replacementSlotId) {
+      const moved = await moveAssignedSlot(student, { termId: schedule.term, courseId: request.course, componentType: request.componentType, slotId: replacementSlotId });
+      if (moved.status !== 200 || !moved.offeringId) return res.status(moved.status === 200 ? 409 : moved.status).json({ message: moved.status === 200 ? 'The replacement slot is already the assigned slot' : moved.body.message });
+      replacement = { offering: moved.offeringId, slot: moved.slotId };
+    }
+    const set = {
+      'slotChangeRequests.$.status': decision,
+      'slotChangeRequests.$.responseNote': responseNote,
+      'slotChangeRequests.$.respondedBy': { name: req.user.fullName, email: req.user.email, role: req.user.role },
+      'slotChangeRequests.$.respondedAt': new Date()
+    };
+    if (replacement) { set['slotChangeRequests.$.replacementOffering'] = replacement.offering; set['slotChangeRequests.$.replacementSlot'] = replacement.slot; }
+    const updated = await StudentSchedule.updateOne({ _id: schedule._id, slotChangeRequests: { $elemMatch: { _id: request._id, status: 'pending' } } }, { $set: set });
+    if (!updated.modifiedCount) return res.status(409).json({ message: 'This request was withdrawn or answered before your response was saved' });
+    await notifyUser(student, `Slot-change request ${decision}`, `Your ${request.componentType} slot-change request was ${decision}${replacement ? ' and your schedule was moved to the approved replacement slot' : ''}. Note: ${responseNote}`);
+    const fresh = await StudentSchedule.find({ _id: schedule._id }).populate('term', 'name').lean();
+    const rows = await describeSlotChangeRequests(fresh);
+    res.json({ message: `Slot-change request ${decision}${replacement ? '. The schedule now uses the replacement slot and is back in draft for review.' : ''}`, request: rows.find((row) => String(row.id) === String(request._id)) });
+  } catch (error) {
+    if (error.status) return res.status(error.status).json({ message: error.message });
+    console.error('Unable to answer slot-change request:', error.message);
+    res.status(500).json({ message: 'Unable to answer the slot-change request' });
+  }
 };

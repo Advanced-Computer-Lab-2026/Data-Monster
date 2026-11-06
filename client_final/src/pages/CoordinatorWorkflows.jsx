@@ -1,6 +1,11 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { coordinatorApi } from '../services/api.js';
 import ExtraHoursRequests from './ExtraHoursRequests.jsx';
+import ExitExamRequests from './ExitExamRequests.jsx';
+import GraduationPlansList from './GraduationPlansList.jsx';
+
+// A plain text box (written with createElement so this file can be shared as text in chat).
+const TextInput = (props) => React.createElement('input', props);
 
 const labels = { graduationPlan: 'Graduation plan', exitExam: 'Exit exam', mandatoryCourseRemoval: 'Mandatory-course removal', extraHours: 'Extra hours', financialReversal: 'Financial reversal', deferredCharge: 'Deferred charge', slotChange: 'Slot change' };
 const date = (value) => value ? new Date(value).toLocaleString() : '—';
@@ -73,7 +78,7 @@ export default function CoordinatorWorkflows() {
   };
   const updateRemovalFilter = (key, value) => setRemovalFilters((current) => ({ ...current, [key]: value }));
   // Req 87: extra-hours requests are decided in their own section (they need a response note and eligibility checks).
-  const otherRequests = requests.filter((request) => !['mandatoryCourseRemoval', 'extraHours'].includes(request.type));
+  const otherRequests = requests.filter((request) => !['mandatoryCourseRemoval', 'extraHours', 'exitExam'].includes(request.type));
   const selectedRemoval = removalRequests.find((request) => request._id === selectedRemovalId);
   const advisingStudents = dashboard.advisingWorkflow || [];
   const openSwaps = (dashboard.normalStudentSwaps || []).filter((swap) => swap.status === 'Open').length;
@@ -102,10 +107,10 @@ export default function CoordinatorWorkflows() {
       <p>Search by student ID, course code, Advisor name, or GUC email. Filters can be combined.</p>
       <div className="admin-form">
         <div className="admin-form-grid">
-          <label className="admin-field">Search<input value={removalFilters.search} maxLength={100} onChange={(event) => updateRemovalFilter('search', event.target.value)} placeholder="Student ID, course code, Advisor, or email" /></label>
+          <label className="admin-field">Search<TextInput value={removalFilters.search} maxLength={100} onChange={(event) => updateRemovalFilter('search', event.target.value)} placeholder="Student ID, course code, Advisor, or email" /></label>
           <label className="admin-field">Advisor<select value={removalFilters.advisor} onChange={(event) => updateRemovalFilter('advisor', event.target.value)}><option value="">All advisors</option>{removalAdvisors.map((advisor) => <option key={advisor.email} value={advisor.email}>{advisor.name} · {advisor.email}</option>)}</select></label>
           <label className="admin-field">Status<select value={removalFilters.status} onChange={(event) => updateRemovalFilter('status', event.target.value)}><option value="">All statuses</option><option value="requiresAction">Requires action</option><option value="approved">Approved</option><option value="rejected">Rejected</option><option value="settled">Settled</option><option value="completed">Completed</option><option value="withdrawn">Withdrawn</option></select></label>
-          <label className="admin-field">Submission date<input type="date" value={removalFilters.date} onChange={(event) => updateRemovalFilter('date', event.target.value)} /></label>
+          <label className="admin-field">Submission date<TextInput type="date" value={removalFilters.date} onChange={(event) => updateRemovalFilter('date', event.target.value)} /></label>
         </div>
         <div className="directory-actions"><button className="admin-secondary" type="button" onClick={clearRemovalFilters}>Clear filters</button>{removalLoading && <span role="status">Updating results…</span>}</div>
       </div>
@@ -133,5 +138,7 @@ export default function CoordinatorWorkflows() {
       {!otherRequests.length && <tr><td colSpan="6">No other requests yet.</td></tr>}
     </tbody></table></div><p className="admin-help">Workflow states are derived from saved schedules, request decisions, and wallet transactions. Advisors cannot edit coordinator request status.</p></div>
     <ExtraHoursRequests />
+    <ExitExamRequests />
+    <GraduationPlansList role="coordinator" />
   </section>;
 }
