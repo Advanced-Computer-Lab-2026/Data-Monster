@@ -125,10 +125,65 @@ exports.getExtraHoursHistory = async (req, res) => {
     const history = [
       { status: 'Submitted', at: request.createdAt, note: request.details || '' },
       ...(request.decidedAt ? [{ status: request.status === 'rejected' ? 'Rejected' : 'Coordinator Approved', at: request.decidedAt, note: request.decisionNote || '' }] : []),
+      ...(payment.withdrawnAt ? [{ status: 'Withdrawn', at: payment.withdrawnAt, note: payment.withdrawalNote || `Withdrawn by ${payment.withdrawnByName || 'the Advisor'}` }] : []),
       ...(payment.history || [])
     ];
     res.json({ request: { id: request._id, student: request.student, amount: payment.amount || null, decision: request.status, paymentStatus: payment.paymentStatus || (request.status === 'approved' ? 'Awaiting Payment Choice' : null), settlementOption: payment.settlementOption || null, transactionReference: payment.transactionReference || payment.deferredChargeReference || null, history } });
   } catch { res.status(500).json({ message: 'Unable to retrieve extra-hours request history' }); }
+};
+
+// Req 88: itemized cost of a Coordinator-approved request, as confirmed at approval.
+const APPROVED_STATES = ['approved', 'settled', 'completed'];
+function describeApprovedCost(request) {
+  const extra = request.extraHours || {};
+  const items = (extra.courses || []).map((item) => {
+    const creditHours = Number(item.creditHours || 0);
+    const pricePerHour = Number(item.pricePerHour || 0);
+    return { courseId: item.course?._id || item.course || null, courseCode: item.courseCode || item.course?.code || '', courseName: item.course?.name || '', creditHours, pricePerHour, costType: pricePerHour >= 1000 ? 'Repeated course' : 'New course', subtotal: creditHours * pricePerHour };
+  });
+  const totalHours = items.reduce((sum, item) => sum + item.creditHours, 0);
+  const itemsTotal = items.reduce((sum, item) => sum + item.subtotal, 0);
+  const paymentStatus = extra.paymentStatus || 'Awaiting Payment Choice';
+  return {
+    id: request._id,
+    approvedAt: request.decidedAt || null,
+    approvedBy: request.decidedByName || null,
+    coordinatorNote: request.decisionNote || '',
+    reason: request.details || '',
+    requestedBy: request.requestedBy?.name || null,
+    approvedHours: Number(extra.approvedHours || extra.requestedAmount || totalHours),
+    currency: 'EGP',
+    items,
+    totalHours,
+    totalCost: Number(extra.totalCost ?? itemsTotal),
+    amountDue: amountFor(request),
+    paymentStatus,
+    settlementOption: extra.settlementOption || null,
+    canSettle: request.status === 'approved' && openPaymentStates.includes(paymentStatus),
+    hoursActive: ['Paid', 'Deferred to Next Installment'].includes(paymentStatus)
+  };
+}
+
+// Req 88: the student's Coordinator-approved extra-hours requests with their itemized cost.
+exports.listMyApprovedExtraHours = async (req, res) => {
+  try {
+    const requests = await StudentActionRequest.find({ student: req.user._id, type: 'extraHours', status: { $in: APPROVED_STATES } }).populate('extraHours.courses.course', 'code name').sort({ decidedAt: -1, createdAt: -1 }).lean();
+    res.json({ count: requests.length, requests: requests.map(describeApprovedCost) });
+  } catch { res.status(500).json({ message: 'Unable to retrieve approved extra-hours requests' }); }
+};
+
+// Req 88: one Coordinator-approved extra-hours request with courses, credit hours, price per hour, subtotals and total.
+exports.getApprovedExtraHours = async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.requestId)) return res.status(400).json({ message: 'A valid request ID is required' });
+  try {
+    const request = await StudentActionRequest.findOne({ _id: req.params.requestId, student: req.user._id, type: 'extraHours' }).populate('extraHours.courses.course', 'code name').lean();
+    if (!request) return res.status(404).json({ message: 'Extra-hours request not found' });
+    if (!APPROVED_STATES.includes(request.status)) {
+      const label = { requiresAction: 'still awaiting a Coordinator decision', rejected: 'rejected by the Coordinator', withdrawn: 'withdrawn by your Advisor' }[request.status] || request.status;
+      return res.status(409).json({ message: `The cost breakdown is available only after Coordinator approval. This request is ${label}.`, status: request.status });
+    }
+    res.json({ request: describeApprovedCost(request) });
+  } catch { res.status(500).json({ message: 'Unable to retrieve the extra-hours request' }); }
 };
 
 exports.PAYMENT_STATES = PAYMENT_STATES;

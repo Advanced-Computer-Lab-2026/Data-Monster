@@ -8,7 +8,7 @@ const { getStudentSchedule, getScheduleExport, getWholeScheduleSwapOptions } = r
 const { submitSlotChangeRequest } = require('../controllers/advisingScheduleController');
 const { createSwapRequest, listOpenSwapRequests, completeSwapRequest, listMySwapRequests, withdrawSwapRequest } = require('../controllers/swapRequestController');
 const { submitActionRequest, listMyActionRequests, withdrawSlotChangeRequest } = require('../controllers/actionRequestController');
-const { getPaymentOptions, payExtraHours, deferExtraHours, retryGatewayPayment, getExtraHoursHistory } = require('../controllers/extraHoursPaymentController');
+const { getPaymentOptions, payExtraHours, deferExtraHours, retryGatewayPayment, getExtraHoursHistory, listMyApprovedExtraHours, getApprovedExtraHours } = require('../controllers/extraHoursPaymentController');
 const { listStudentScheduleHistory } = require('../controllers/scheduleHistoryController');
 const {
   getTranscript,
@@ -28,6 +28,11 @@ router.get(
   allowRoles('coordinator', 'administrator'),
   listStudents
 );
+
+// Req 88: Coordinator-approved extra-hours requests with their itemized cost.
+// Must stay above '/:studentId' so "extra-hours" is not read as a student ID.
+router.get('/extra-hours/approved', protect, allowRoles('advisingStudent'), listMyApprovedExtraHours);
+router.get('/extra-hours/:requestId', protect, allowRoles('advisingStudent'), getApprovedExtraHours);
 
 // Must stay above '/:studentId' so "advising-roster" is not read as a student ID.
 router.get(
