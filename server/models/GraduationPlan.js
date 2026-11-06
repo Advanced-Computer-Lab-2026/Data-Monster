@@ -4,6 +4,8 @@ const GraduationPlanSchema = new mongoose.Schema({
   student: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, unique: true, index: true },
   createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
   updatedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+  status: { type: String, enum: ['draft', 'submitted'], default: 'draft', index: true },
+  submittedAt: { type: Date, default: null },
   assignments: [{
     course: { type: mongoose.Schema.Types.ObjectId, ref: 'Course', required: true },
     term: { type: mongoose.Schema.Types.ObjectId, ref: 'AcademicTerm', required: true }
