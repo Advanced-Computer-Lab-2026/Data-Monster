@@ -38,7 +38,11 @@ const StudentActionRequestSchema = new mongoose.Schema({
   },
   extraHours: {
     requestedAmount: { type: Number, min: 0 },
+    // Amount due in EGP once a Coordinator approves (read by the payment flow).
     amount: { type: Number, min: 0 },
+    // Req 87: hours and itemized total confirmed by the Coordinator at approval.
+    approvedHours: { type: Number, min: 0 },
+    totalCost: { type: Number, min: 0 },
     courses: [{ course: { type: mongoose.Schema.Types.ObjectId, ref: 'Course' }, courseCode: String, creditHours: Number, pricePerHour: Number }],
     paymentStatus: { type: String, enum: ['Awaiting Payment Choice', 'Paid', 'Deferred to Next Installment', 'Failed', 'Cancelled', 'Refunded'] },
     settlementOption: { type: String, enum: ['wallet', 'gateway', 'deferred'] },
@@ -46,7 +50,12 @@ const StudentActionRequestSchema = new mongoose.Schema({
     deferredChargeReference: { type: String, trim: true },
     nextInstallment: { type: String, trim: true },
     confirmationDate: Date,
-    history: { type: [PaymentEventSchema], default: [] }
+    history: { type: [PaymentEventSchema], default: [] },
+    // Req 96: who withdrew the request before a Coordinator decision, and when.
+    withdrawnAt: Date,
+    withdrawnByName: { type: String, trim: true },
+    withdrawnByEmail: { type: String, trim: true, lowercase: true },
+    withdrawalNote: { type: String, trim: true, maxlength: 1000 }
   }
 }, { timestamps: true });
 

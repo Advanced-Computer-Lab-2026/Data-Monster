@@ -72,7 +72,8 @@ export default function CoordinatorWorkflows() {
     setRemovalFilters(empty);
   };
   const updateRemovalFilter = (key, value) => setRemovalFilters((current) => ({ ...current, [key]: value }));
-  const otherRequests = requests.filter((request) => request.type !== 'mandatoryCourseRemoval');
+  // Req 87: extra-hours requests are decided in their own section (they need a response note and eligibility checks).
+  const otherRequests = requests.filter((request) => !['mandatoryCourseRemoval', 'extraHours'].includes(request.type));
   const selectedRemoval = removalRequests.find((request) => request._id === selectedRemovalId);
   const advisingStudents = dashboard.advisingWorkflow || [];
   const openSwaps = (dashboard.normalStudentSwaps || []).filter((swap) => swap.status === 'Open').length;

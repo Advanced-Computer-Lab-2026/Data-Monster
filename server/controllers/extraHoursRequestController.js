@@ -56,3 +56,61 @@ exports.createExtraHoursRequest = async (req, res) => {
     res.status(500).json({ message: 'Unable to submit extra-hours request' });
   }
 };
+
+// Req 96: extra-hours requests for the Advisor's assigned students (or that the Advisor submitted).
+exports.listAdvisorExtraHoursRequests = async (req, res) => {
+  try {
+    const filter = { type: 'extraHours' };
+    if (req.query?.studentId) {
+      const student = await findStudent(String(req.query.studentId));
+      if (!student) return res.status(404).json({ message: 'Advising student not found' });
+      if (student.assignedAdvisorEmail !== req.user.email) return res.status(403).json({ message: 'You may view extra-hours requests only for an assigned advising student' });
+      filter.student = student._id;
+    } else {
+      const students = await User.find({ role: 'advisingStudent', assignedAdvisorEmail: req.user.email }).select('_id').lean();
+      filter.$or = [{ student: { $in: students.map((student) => student._id) } }, { 'requestedBy.email': req.user.email }];
+    }
+    const requests = await StudentActionRequest.find(filter).populate('student', 'fullName studentId').sort({ createdAt: -1 }).lean();
+    res.json({ count: requests.length, requests: requests.map((request) => ({ ...request, canWithdraw: request.status === 'requiresAction' })) });
+  } catch { res.status(500).json({ message: 'Unable to load extra-hours requests' }); }
+};
+
+// Req 96: an Advisor withdraws an extra-hours request while it is still awaiting a Coordinator decision.
+// Approved, rejected, paid or deferred requests cannot be withdrawn; approved ones use the cancellation or refund flow.
+exports.withdrawExtraHoursRequest = async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.requestId)) return res.status(400).json({ message: 'A valid request ID is required' });
+  const note = req.body?.note;
+  if (note !== undefined && note !== null && typeof note !== 'string') return res.status(400).json({ message: 'note must be a string' });
+  const withdrawalNote = typeof note === 'string' ? note.trim() : '';
+  if (withdrawalNote.length > 1000) return res.status(400).json({ message: 'The withdrawal note must be 1000 characters or fewer' });
+  try {
+    const request = await StudentActionRequest.findOne({ _id: req.params.requestId, type: 'extraHours' }).populate('student', 'fullName studentId assignedAdvisorEmail');
+    if (!request) return res.status(404).json({ message: 'Extra-hours request not found' });
+    const isRequester = request.requestedBy?.email === req.user.email;
+    const isAssignedAdvisor = request.student?.assignedAdvisorEmail === req.user.email;
+    if (!isRequester && !isAssignedAdvisor) return res.status(403).json({ message: 'You may withdraw only extra-hours requests for your assigned advising students' });
+    if (request.status !== 'requiresAction') {
+      const paymentStatus = request.extraHours?.paymentStatus;
+      const reasons = {
+        approved: 'it has already been approved by the Coordinator. Use the cancellation or refund flow instead',
+        settled: `it has already been approved and ${paymentStatus === 'Deferred to Next Installment' ? 'deferred to the next installment' : 'paid'}. Use the cancellation or refund flow instead`,
+        rejected: 'it has already been rejected by the Coordinator',
+        withdrawn: 'it has already been withdrawn'
+      };
+      return res.status(409).json({ message: `This extra-hours request cannot be withdrawn because ${reasons[request.status] || `its status is ${request.status}`}.`, status: request.status, paymentStatus: paymentStatus || null });
+    }
+    // Conditional update so a Coordinator decision made at the same moment cannot be overwritten.
+    const updated = await StudentActionRequest.findOneAndUpdate(
+      { _id: request._id, status: 'requiresAction' },
+      { $set: { status: 'withdrawn', 'extraHours.withdrawnAt': new Date(), 'extraHours.withdrawnByName': req.user.fullName, 'extraHours.withdrawnByEmail': req.user.email, 'extraHours.withdrawalNote': withdrawalNote } },
+      { new: true }
+    );
+    if (!updated) return res.status(409).json({ message: 'This extra-hours request was decided by the Coordinator before it could be withdrawn' });
+    const studentLabel = request.student ? `${request.student.fullName} (${request.student.studentId})` : request.studentId;
+    await notifyCoordinators('Extra-hours request withdrawn', `${req.user.fullName} withdrew the extra-hours request for ${studentLabel}. It no longer needs a decision.${withdrawalNote ? ` Note: ${withdrawalNote}` : ''}`);
+    res.json({ message: 'Extra-hours request withdrawn', request: updated });
+  } catch (error) {
+    console.error('Unable to withdraw extra-hours request:', error.message);
+    res.status(500).json({ message: 'Unable to withdraw the extra-hours request' });
+  }
+};

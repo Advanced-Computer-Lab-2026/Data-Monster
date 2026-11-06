@@ -4,6 +4,7 @@ const Course = require('../models/Course');
 const StudentActionRequest = require('../models/StudentActionRequest');
 const StudentSchedule = require('../models/StudentSchedule');
 const { notifyCoordinators, notifyUser } = require('../services/notifications');
+const { decideExtraHoursRequest } = require('./workflowController');
 
 const labels = { graduationPlan: 'graduation plan', exitExam: 'exit-exam', mandatoryCourseRemoval: 'mandatory-course removal', extraHours: 'extra-hours', financialReversal: 'financial-reversal', deferredCharge: 'deferred-charge', slotChange: 'slot-change' };
 const coordinatorKinds = ['graduationPlan', 'exitExam', 'mandatoryCourseRemoval', 'extraHours', 'financialReversal', 'deferredCharge'];
@@ -75,7 +76,7 @@ exports.withdrawSlotChangeRequest = async (req, res) => {
 };
 
 exports.decideCoordinatorRequest = async (req, res) => {
-  const { decision, note, approvedAmount, courses = [] } = req.body || {};
+  const { decision, note } = req.body || {};
   if (!['approved', 'rejected'].includes(decision)) return res.status(400).json({ message: 'decision must be approved or rejected' });
   if (note !== undefined && note !== null && typeof note !== 'string') return res.status(400).json({ message: 'note must be a string' });
   const decisionNote = typeof note === 'string' ? note.trim() : '';
@@ -84,22 +85,12 @@ exports.decideCoordinatorRequest = async (req, res) => {
   try {
     const request = await StudentActionRequest.findOne({ _id: req.params.requestId, type: { $in: coordinatorKinds }, status: 'requiresAction' }).populate('student', 'fullName studentId email');
     if (!request) return res.status(404).json({ message: 'Open coordinator request not found' });
+    // Req 87: extra-hours decisions need eligibility checks, cost confirmation and a response note.
+    if (request.type === 'extraHours') return decideExtraHoursRequest(req, res);
     if (request.type === 'mandatoryCourseRemoval' && decision === 'approved' && !request.mandatoryCourseRemoval?.course) {
       return res.status(409).json({ message: 'This mandatory-course removal request has no course attached and cannot be approved' });
     }
     request.status = decision; request.decisionNote = decisionNote; request.decidedByName = req.user.fullName; request.decidedByEmail = req.user.email; request.decidedByRole = req.user.role; request.decidedAt = new Date();
-    if (request.type === 'extraHours' && decision === 'approved') {
-      const amount = Number(approvedAmount ?? request.extraHours?.requestedAmount);
-      if (!Number.isFinite(amount) || amount <= 0) return res.status(400).json({ message: 'A positive approvedAmount is required when approving an extra-hours request' });
-      const approvedCourses = req.body?.courses ?? request.extraHours?.courses;
-      if (!Array.isArray(approvedCourses)) return res.status(400).json({ message: 'courses must be a list when approving an extra-hours request' });
-      if (request.extraHours?.requestedAmount && amount > request.extraHours.requestedAmount) return res.status(400).json({ message: 'Approved hours cannot exceed the advisor-requested amount' });
-      request.extraHours = request.extraHours || {};
-      request.extraHours.amount = amount;
-      request.extraHours.courses = approvedCourses.map((course) => ({ course: course.courseId || course.course, courseCode: String(course.courseCode || '').trim(), creditHours: Number(course.creditHours || 0), pricePerHour: Number(course.pricePerHour || 0) }));
-      request.extraHours.paymentStatus = 'Awaiting Payment Choice';
-      request.extraHours.history = [...(request.extraHours.history || []), { status: 'Awaiting Payment Choice', at: new Date(), note: 'Coordinator approval recorded' }];
-    }
     await request.save();
     if (request.type === 'mandatoryCourseRemoval' && decision === 'approved' && request.mandatoryCourseRemoval?.course) {
       await StudentSchedule.updateMany(
