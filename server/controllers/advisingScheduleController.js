@@ -304,6 +304,57 @@ exports.listStudentSlotChangeRequests = async (req, res) => {
   } catch { res.status(500).json({ message: 'Unable to load slot-change requests' }); }
 };
 
+// Req 44 / 45: staff listing across advising schedules, with authorization and
+// filters applied before pagination so page counts reflect the selected criteria.
+exports.listStaffSlotChangeRequests = async (req, res) => {
+  const { search = '', status = '', advisorEmail = '', courseId = '', from = '', to = '', page = '1', pageSize = '20' } = req.query;
+  const statuses = { Pending: 'pending', Approved: 'approved', Rejected: 'rejected', Withdrawn: 'withdrawn', pending: 'pending', approved: 'approved', rejected: 'rejected', withdrawn: 'withdrawn' };
+  if (status && !statuses[status]) return res.status(400).json({ message: 'Invalid request status' });
+  if (courseId && !mongoose.isValidObjectId(courseId)) return res.status(400).json({ message: 'Invalid course' });
+  const pageNumber = Math.max(1, Math.min(100000, Number.parseInt(page, 10) || 1));
+  const limit = Math.max(1, Math.min(100, Number.parseInt(pageSize, 10) || 20));
+  const parseDate = (value, end = false) => {
+    if (!value) return null;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(value))) return false;
+    const date = new Date(`${value}T${end ? '23:59:59.999' : '00:00:00.000'}Z`);
+    return Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== value ? false : date;
+  };
+  const fromDate = parseDate(from); const toDate = parseDate(to, true);
+  if (fromDate === false || toDate === false || (fromDate && toDate && fromDate > toDate)) return res.status(400).json({ message: 'Provide a valid submission date range' });
+  try {
+    const studentQuery = { role: 'advisingStudent' };
+    const selectedAdvisorEmail = (advisorEmail || (req.user.role === 'advisor' ? req.user.email : '')).trim().toLowerCase();
+    if (selectedAdvisorEmail) {
+      const selectedAdvisor = await User.findOne({ role: 'advisor', email: selectedAdvisorEmail }).select('_id').lean();
+      if (!selectedAdvisor) return res.status(400).json({ message: 'Select a valid advisor' });
+      studentQuery.assignedAdvisorEmail = selectedAdvisorEmail;
+    }
+    const students = await User.find(studentQuery).select('_id fullName studentId assignedAdvisorEmail').lean();
+    const studentById = new Map(students.map((student) => [String(student._id), student]));
+    const schedules = students.length ? await StudentSchedule.find({ student: { $in: students.map((student) => student._id) }, scheduleType: 'advising', 'slotChangeRequests.0': { $exists: true } }).populate('term', 'name').lean() : [];
+    let requests = await describeSlotChangeRequests(schedules);
+    const query = String(search).trim().toLocaleLowerCase();
+    const scheduleStudent = new Map(schedules.map((schedule) => [String(schedule._id), studentById.get(String(schedule.student)) || null]));
+    requests = requests.map((request) => ({ ...request, student: scheduleStudent.get(String(request.scheduleId)) || null }));
+    const courses = await Course.find({}).select('code name').sort({ code: 1 }).lean();
+    const courseOptions = courses.map(({ _id, code, name }) => ({ id: _id, code, name }));
+    requests = requests.filter((request) => {
+      const requestedAt = new Date(request.requestedAt);
+      return (!statuses[status] || request.status === statuses[status])
+        && (!courseId || request.course.id && String(request.course.id) === String(courseId))
+        && (!fromDate || requestedAt >= fromDate) && (!toDate || requestedAt <= toDate)
+        && (!query || [request.student?.studentId, request.student?.fullName, request.course?.code].some((value) => String(value || '').toLocaleLowerCase().includes(query)));
+    });
+    requests.sort((a, b) => new Date(b.requestedAt) - new Date(a.requestedAt));
+    const total = requests.length;
+    const advisors = await User.find({ role: 'advisor', isActive: true }).select('fullName email').sort({ fullName: 1 }).lean();
+    res.json({ count: total, page: pageNumber, pageSize: limit, totalPages: Math.ceil(total / limit), requests: requests.slice((pageNumber - 1) * limit, pageNumber * limit), advisors: advisors.map(({ _id, fullName, email }) => ({ id: _id, fullName, email })), courses: courseOptions });
+  } catch (error) {
+    console.error('Unable to search slot-change requests:', error.message);
+    res.status(500).json({ message: 'Unable to load slot-change requests' });
+  }
+};
+
 exports.decideSlotChangeRequest = async (req, res) => {
   const { decision, note, replacementSlotId } = req.body || {};
   if (!['approved', 'rejected'].includes(decision)) return res.status(400).json({ message: 'decision must be approved or rejected' });

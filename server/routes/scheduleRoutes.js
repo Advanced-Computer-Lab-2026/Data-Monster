@@ -5,7 +5,7 @@ const {
   markReadyForReview, processSchedule, assignStandardTemplate, getAdvisingDraftOptions, saveAdvisingDraft,
   getAdvisingDraft, removeAdvisingDraftCourse
 } = require('../controllers/scheduleController');
-const { listEligibleCourses, getCourseSlots, changeAssignedSlot, removeAssignedSlot, getBachelorProjectEligibility, setBachelorProjectSeason, listStudentSlotChangeRequests, decideSlotChangeRequest } = require('../controllers/advisingScheduleController');
+const { listEligibleCourses, getCourseSlots, changeAssignedSlot, removeAssignedSlot, getBachelorProjectEligibility, setBachelorProjectSeason, listStudentSlotChangeRequests, listStaffSlotChangeRequests, decideSlotChangeRequest } = require('../controllers/advisingScheduleController');
 const { listGlobalScheduleHistory } = require('../controllers/scheduleHistoryController');
 const { getProcessedAdvisingSchedule, reopenAdvisingSchedule } = require('../controllers/scheduleReopenController');
 
@@ -14,6 +14,7 @@ router.use(protect);
 router.get('/options', allowRoles('coordinator'), getScheduleOptions);
 router.get('/history', allowRoles('coordinator', 'administrator'), listGlobalScheduleHistory);
 router.get('/advising-assignment-options', allowRoles('advisor', 'coordinator'), getAdvisingAssignmentOptions);
+router.get('/advising-slot-change-requests', allowRoles('advisor', 'coordinator'), listStaffSlotChangeRequests);
 router.get('/templates', allowRoles('coordinator'), listTemplates);
 router.put('/templates', allowRoles('coordinator'), saveTemplate);
 router.put('/students/:studentId', allowRoles('advisor', 'coordinator'), saveStudentSchedule);
