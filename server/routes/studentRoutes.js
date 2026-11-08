@@ -8,7 +8,7 @@ const { getStudentSchedule, getScheduleExport, getWholeScheduleSwapOptions } = r
 const { submitSlotChangeRequest, listMySlotChangeRequests, withdrawMySlotChangeRequest } = require('../controllers/advisingScheduleController');
 const { createSwapRequest, listOpenSwapRequests, completeSwapRequest, listMySwapRequests, withdrawSwapRequest } = require('../controllers/swapRequestController');
 const { submitActionRequest, listMyActionRequests, withdrawSlotChangeRequest } = require('../controllers/actionRequestController');
-const { getPaymentOptions, payExtraHours, deferExtraHours, retryGatewayPayment, getExtraHoursHistory, listMyApprovedExtraHours, getApprovedExtraHours } = require('../controllers/extraHoursPaymentController');
+const { getPaymentOptions, payExtraHours, deferExtraHours, retryGatewayPayment, getExtraHoursHistory, listMyApprovedExtraHours, getApprovedExtraHours, downloadSettlementDocument } = require('../controllers/extraHoursPaymentController');
 const { listStudentScheduleHistory } = require('../controllers/scheduleHistoryController');
 const {
   getTranscript,
@@ -61,6 +61,7 @@ router.post('/action-requests/me', protect, allowRoles('normalStudent', 'advisin
 router.get('/action-requests/me', protect, allowRoles('normalStudent', 'advisingStudent'), listMyActionRequests);
 router.patch('/action-requests/me/:requestId/withdraw', protect, allowRoles('advisingStudent'), withdrawSlotChangeRequest);
 router.get('/extra-hours/:requestId/payment-options', protect, allowRoles('advisingStudent'), getPaymentOptions);
+router.get('/extra-hours/:requestId/settlement-document', protect, allowRoles('advisingStudent'), downloadSettlementDocument);
 router.post('/extra-hours/:requestId/pay', protect, allowRoles('advisingStudent'), payExtraHours);
 router.post('/extra-hours/:requestId/defer', protect, allowRoles('advisingStudent'), deferExtraHours);
 router.post('/extra-hours/:requestId/retry-gateway', protect, allowRoles('advisingStudent'), retryGatewayPayment);

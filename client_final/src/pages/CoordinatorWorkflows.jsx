@@ -85,7 +85,7 @@ export default function CoordinatorWorkflows() {
   const drafts = advisingStudents.filter((item) => item.schedule?.status === 'draft').length;
   const pendingRequests = requests.filter((request) => request.status === 'requiresAction').length;
 
-  return <section className="admin-workspace">
+  return <section className="admin-workspace workflow-dashboard">
     <div className="admin-heading"><div><span className="admin-eyebrow">COORDINATOR WORKSPACE</span><h2>Workflow dashboard</h2><p>Track schedule progress, group swaps, and requests that need a decision.</p></div><span className="workflow-live-status" role="status">Updates automatically</span></div>
     {message && <div className="admin-message" role="status">{message}</div>}
     <div className="workflow-summary" aria-label="Workflow summary">
