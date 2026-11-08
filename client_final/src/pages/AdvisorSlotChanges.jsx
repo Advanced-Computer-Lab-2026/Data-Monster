@@ -12,7 +12,7 @@ export default function AdvisorSlotChanges({ user }) {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const params = Object.fromEntries(Object.entries({ ...filters, page: 1, pageSize: 1 }).filter(([, value]) => value !== ''));
+      const params = Object.fromEntries(Object.entries({ ...filters, page: 1, pageSize: 20 }).filter(([, value]) => value !== ''));
       const { data: response } = await schedulesApi.get('/advising-slot-change-requests', { params });
       setData(response); setMessage('');
     } catch (error) {
@@ -42,5 +42,9 @@ export default function AdvisorSlotChanges({ user }) {
       <div className="directory-actions" style={{ marginTop: 12 }}><button type="button" className="admin-secondary" onClick={clear}>Clear search and filters</button></div>
     </div>
     {message && <div className="admin-message" role="alert">{message}</div>}
+    <div className="admin-card"><h3>Requests ({data.count})</h3><div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Student</th><th>Course</th><th>Component</th><th>Current slot</th><th>Submitted</th><th>Status</th><th>Student preference note</th></tr></thead><tbody>
+      {data.requests.map((request) => <tr key={request.id}><td>{request.student?.fullName || 'Student'}<br /><small>{request.student?.studentId || '—'}</small></td><td>{request.course?.code || '—'} · {request.course?.name || ''}</td><td>{request.componentType}</td><td>{request.currentSlot ? `${request.currentSlot.groupNumber} · ${request.currentSlot.day} ${request.currentSlot.startTime}–${request.currentSlot.endTime}` : '—'}</td><td>{request.requestedAt ? new Date(request.requestedAt).toLocaleString() : '—'}</td><td>{statusNames[request.status] || request.status}</td><td>{request.preferenceNote ? <span>{request.preferenceNote}</span> : <span className="admin-muted">No preference note provided</span>}</td></tr>)}
+      {!data.requests.length && <tr><td colSpan="7">{loading ? 'Loading…' : 'No slot-change requests match these filters.'}</td></tr>}
+    </tbody></table></div></div>
   </section>;
 }

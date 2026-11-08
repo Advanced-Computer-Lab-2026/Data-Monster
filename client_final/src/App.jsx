@@ -19,6 +19,7 @@ import CoordinatorWorkflows from './pages/CoordinatorWorkflows.jsx';
 import ScheduleHistory from './pages/ScheduleHistory.jsx';
 import StudentRequests from './pages/StudentRequests.jsx';
 import AdvisorSlotChanges from './pages/AdvisorSlotChanges.jsx';
+import ExtraHoursFinancialRecords from './pages/ExtraHoursFinancialRecords.jsx';
 
 const seasons = ['Winter', 'Spring', 'Summer'];
 const dateFields = [
@@ -222,6 +223,8 @@ const Dashboard = () => {
     workspace = <AdvisorSlotChanges user={user} />;
   } else if (page === 'slot-change-requests' && user.role === 'coordinator') {
     workspace = <AdvisorSlotChanges user={user} />;
+  } else if (page === 'extra-hours-financial' && user.role === 'coordinator') {
+    workspace = <ExtraHoursFinancialRecords />;
   } else if (page === 'profile') {
     workspace = <ProfilePage />;
   } else if (page === 'notifications') {
@@ -292,6 +295,7 @@ const Dashboard = () => {
           {user.role === 'coordinator' &&
             navButton('advisors', 'Advisor management')}
           {user.role === 'coordinator' && navButton('slot-change-requests', 'Slot-change requests')}
+          {user.role === 'coordinator' && navButton('extra-hours-financial', 'Extra-hours finances')}
           {user.role === 'advisor' &&
             navButton('advisor-students', 'My advising students')}
           {user.role === 'advisor' && navButton('slot-change-requests', 'Slot-change requests')}

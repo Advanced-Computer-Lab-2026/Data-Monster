@@ -4,6 +4,7 @@ const StudentActionRequest = require('../models/StudentActionRequest');
 const StudentSchedule = require('../models/StudentSchedule');
 const WalletTransaction = require('../models/WalletTransaction');
 const { notifyUser } = require('../services/notifications');
+const { SimplePdf } = require('../utils/simplePdf');
 
 const PAYMENT_STATES = ['Awaiting Payment Choice', 'Paid', 'Deferred to Next Installment', 'Failed', 'Cancelled', 'Refunded'];
 const openPaymentStates = ['Awaiting Payment Choice', 'Failed', 'Cancelled'];
@@ -130,6 +131,27 @@ exports.getExtraHoursHistory = async (req, res) => {
     ];
     res.json({ request: { id: request._id, student: request.student, amount: payment.amount || null, decision: request.status, paymentStatus: payment.paymentStatus || (request.status === 'approved' ? 'Awaiting Payment Choice' : null), settlementOption: payment.settlementOption || null, transactionReference: payment.transactionReference || payment.deferredChargeReference || null, history } });
   } catch { res.status(500).json({ message: 'Unable to retrieve extra-hours request history' }); }
+};
+
+// Req 94: generate a paid receipt or a clearly distinct deferred-charge confirmation.
+exports.downloadSettlementDocument = async (req, res) => {
+  try {
+    const request = await findPaymentRequest(req.params.requestId, req.user._id);
+    if (!request) return res.status(404).json({ message: 'Extra-hours request not found' });
+    const extra = request.extraHours || {};
+    const status = extra.paymentStatus;
+    if (!['Paid', 'Deferred to Next Installment'].includes(status)) return res.status(409).json({ message: 'A document is available only after payment or deferral is confirmed' });
+    const pdf = new SimplePdf();
+    const deferred = status === 'Deferred to Next Installment';
+    const title = deferred ? 'Deferred-Payment Confirmation' : 'Extra-Hours Payment Receipt';
+    const fields = deferred
+      ? [['Request', request._id], ['Amount due', `EGP ${Number(extra.amount).toFixed(2)}`], ['Related installment', extra.nextInstallment], ['Deferred-charge reference', extra.deferredChargeReference], ['Confirmation date', extra.confirmationDate?.toISOString() || '']]
+      : [['Request', request._id], ['Amount paid', `EGP ${Number(extra.amount).toFixed(2)}`], ['Payment method', extra.settlementOption === 'wallet' ? 'Wallet' : 'Sandbox payment gateway'], ['Transaction reference', extra.transactionReference], ['Payment date', extra.confirmationDate?.toISOString() || '']];
+    pdf.text(48, 70, title, { size: 18, bold: true });
+    fields.forEach(([label, value], index) => { pdf.text(48, 115 + index * 28, `${label}: ${value || '—'}`, { size: 11 }); });
+    res.set({ 'Content-Type': 'application/pdf', 'Content-Disposition': `attachment; filename="${deferred ? 'deferred-payment-confirmation' : 'payment-receipt'}-${request._id}.pdf"` });
+    return res.send(pdf.toBuffer());
+  } catch { return res.status(500).json({ message: 'Unable to create settlement document' }); }
 };
 
 // Req 88: itemized cost of a Coordinator-approved request, as confirmed at approval.

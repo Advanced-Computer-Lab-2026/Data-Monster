@@ -378,7 +378,7 @@
 
 .admin-primary:disabled {
   opacity: .6;
-  cursor: wait;
+  cursor: not-allowed;
 }
 
 .admin-course-list,
@@ -877,6 +877,23 @@
   gap: 9px;
 }
 
+.extra-hours-decision-actions {
+  flex-wrap: wrap;
+  align-items: stretch;
+  margin-top: 8px;
+}
+
+.extra-hours-confirm-actions {
+  flex-wrap: wrap;
+  align-items: stretch;
+  margin-top: 8px;
+}
+
+.extra-hours-decision-actions > button,
+.extra-hours-confirm-actions > button {
+  flex: 1 1 8rem;
+}
+
 .directory-results-layout {
   display: grid;
   grid-template-columns: minmax(320px, .9fr) minmax(380px, 1.1fr);
@@ -1162,6 +1179,8 @@
   }
 
   .sidebar {
+    position: static;
+    height: auto;
     padding: 18px;
     border-right: 0;
     border-bottom: 1px solid var(--glass-border);
@@ -1261,6 +1280,7 @@
 .admin-tabs button { border: 0; border-bottom: 2px solid transparent; padding: 12px 16px; background: transparent; color: var(--text-muted); cursor: pointer; font: inherit; }
 .admin-tabs button.active { border-color: var(--success-glow); color: var(--text-bright); }
 .admin-message { border: 1px solid var(--glass-border); border-radius: 10px; padding: 12px 16px; margin-bottom: 16px; color: var(--text-bright); }
+.admin-message.insufficient-funds { border-color: #b4232c; background: #b4232c; color: #fff; }
 .calendar-feedback { display: flex; align-items: center; gap: 10px; }
 .calendar-feedback.success { border-color: #3f9b70; color: #d5f4e4; background: rgba(31, 119, 78, 0.16); }
 .calendar-feedback.error { border-color: #bd5960; color: #ffe0e2; background: rgba(150, 39, 48, 0.16); }
@@ -1285,7 +1305,7 @@
 .admin-season legend { margin-bottom: 9px; font-size: 12px; }
 .admin-season label { display: flex; align-items: center; gap: 6px; }
 .admin-primary { border: 0; border-radius: 9px; background: var(--success-glow); color: #09211a; padding: 11px 16px; font-weight: 700; cursor: pointer; }
-.admin-primary:disabled { opacity: .6; cursor: wait; }
+.admin-primary:disabled { opacity: .6; cursor: not-allowed; }
 .admin-course-list, .admin-term-list { max-height: 420px; overflow: auto; }
 .admin-course-row { display: flex; justify-content: space-between; align-items: center; width: 100%; padding: 12px 8px; border: 0; border-bottom: 1px solid var(--glass-border); background: transparent; color: var(--text-bright); text-align: left; cursor: pointer; }
 .admin-course-row:hover, .admin-course-row.selected { background: rgba(255,255,255,.07); }
@@ -1332,6 +1352,16 @@
 .workflow-summary strong { color: var(--text-bright); font-size: 28px; line-height: 1.1; }
 .workflow-summary small { line-height: 1.4; }
 .workflow-section { margin-bottom: 18px; }
+.workflow-dashboard { min-width: 0; }
+.workflow-dashboard .admin-table-wrap { width: 100%; max-width: 100%; overflow-x: auto; }
+.workflow-dashboard .admin-table { width: 100%; min-width: 960px; table-layout: fixed; border-collapse: collapse; }
+.workflow-dashboard .admin-table th,
+.workflow-dashboard .admin-table th,
+.workflow-dashboard .admin-table td { position: relative; max-width: 240px; padding: 8px 10px; overflow-wrap: anywhere; text-align: center; vertical-align: middle; border: 0; }
+.workflow-dashboard .admin-table th:not(:last-child)::after,
+.workflow-dashboard .admin-table td:not(:last-child)::after { content: ''; position: absolute; top: 12.5%; right: 0; height: 75%; width: 1px; background: rgba(255, 255, 255, .1); pointer-events: none; }
+.workflow-dashboard .admin-table thead th { border-bottom: 2px solid rgba(255, 255, 255, .22); }
+.workflow-dashboard .admin-table tbody td { border-bottom: 2px solid rgba(255, 255, 255, .16); }
 .workflow-section-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 12px; }
 .workflow-section-heading h3, .workflow-section-heading p { margin: 0; }
 .workflow-section-heading p { margin-top: 5px; }
