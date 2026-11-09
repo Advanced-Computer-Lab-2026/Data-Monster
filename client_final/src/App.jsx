@@ -223,8 +223,8 @@ const Dashboard = () => {
     workspace = <AdvisorSlotChanges user={user} />;
   } else if (page === 'slot-change-requests' && user.role === 'coordinator') {
     workspace = <AdvisorSlotChanges user={user} />;
-  } else if (page === 'extra-hours-financial' && user.role === 'coordinator') {
-    workspace = <ExtraHoursFinancialRecords />;
+  } else if (page === 'extra-hours-financial' && ['coordinator', 'administrator'].includes(user.role)) {
+    workspace = <ExtraHoursFinancialRecords user={user} />;
   } else if (page === 'profile') {
     workspace = <ProfilePage />;
   } else if (page === 'notifications') {
@@ -295,7 +295,7 @@ const Dashboard = () => {
           {user.role === 'coordinator' &&
             navButton('advisors', 'Advisor management')}
           {user.role === 'coordinator' && navButton('slot-change-requests', 'Slot-change requests')}
-          {user.role === 'coordinator' && navButton('extra-hours-financial', 'Extra-hours finances')}
+          {canManageStudents && navButton('extra-hours-financial', 'Extra-hours finances')}
           {user.role === 'advisor' &&
             navButton('advisor-students', 'My advising students')}
           {user.role === 'advisor' && navButton('slot-change-requests', 'Slot-change requests')}

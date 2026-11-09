@@ -1,28 +1,142 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { coordinatorApi } from '../services/api.js';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { adminApi, coordinatorApi } from '../services/api.js';
 
-export default function ExtraHoursFinancialRecords() {
+const PAGE_SIZE = 25;
+const STATUSES = ['Awaiting Payment Choice', 'Paid', 'Deferred to Next Installment', 'Failed', 'Cancelled', 'Refunded', 'Not settled'];
+const OPTIONS = ['wallet', 'gateway', 'deferred'];
+
+export default function ExtraHoursFinancialRecords({ user }) {
+  const recordsApi = user?.role === 'administrator' ? adminApi : coordinatorApi;
   const [filters, setFilters] = useState({ search: '', from: '', to: '', settlementOption: '', status: '' });
-  const [records, setRecords] = useState([]);
+  const [page, setPage] = useState(1);
+  const [result, setResult] = useState({ records: [], count: 0, totalPages: 0 });
   const [selected, setSelected] = useState(null);
-  const detailsRef = useRef(null);
-  const [message, setMessage] = useState('');
   const [loading, setLoading] = useState(false);
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [modalScale, setModalScale] = useState(1);
+  const [message, setMessage] = useState('');
+  const [detailMessage, setDetailMessage] = useState('');
+  const closeButtonRef = useRef(null);
+  const modalRef = useRef(null);
+  const returnFocusRef = useRef(null);
+
   const load = useCallback(async () => {
     setLoading(true);
-    try { const { data } = await coordinatorApi.get('/extra-hours-financial-records', { params: Object.fromEntries(Object.entries(filters).filter(([, v]) => v)) }); setRecords(data.records || []); setMessage(''); }
-    catch (error) { setMessage(error.response?.data?.message || 'Unable to load financial records.'); }
-    finally { setLoading(false); }
-  }, [filters]);
-  useEffect(() => { const timer = setTimeout(load, filters.search ? 250 : 0); return () => clearTimeout(timer); }, [load]);
+    try {
+      const params = Object.fromEntries(Object.entries({ ...filters, page, pageSize: PAGE_SIZE }).filter(([, value]) => value !== ''));
+      const { data } = await recordsApi.get('/extra-hours-financial-records', { params });
+      setResult(data);
+      setMessage('');
+    } catch (error) {
+      setMessage(error.response?.data?.message || 'Unable to load financial records.');
+    } finally {
+      setLoading(false);
+    }
+  }, [filters, page, recordsApi]);
+
   useEffect(() => {
-    if (selected) detailsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    const timer = setTimeout(load, 250);
+    return () => clearTimeout(timer);
+  }, [load]);
+
+  useEffect(() => {
+    if (!selected) return undefined;
+    closeButtonRef.current?.focus();
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const closeOnEscape = (event) => {
+      if (event.key === 'Escape') {
+        setSelected(null);
+        return;
+      }
+      if (event.key === 'Tab') {
+        const focusable = modalRef.current?.querySelectorAll('button:not(:disabled), a[href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])');
+        if (!focusable?.length) return;
+        const first = focusable[0]; const last = focusable[focusable.length - 1];
+        if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+        else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+      }
+    };
+    document.addEventListener('keydown', closeOnEscape);
+    return () => {
+      document.removeEventListener('keydown', closeOnEscape);
+      document.body.style.overflow = previousOverflow;
+      returnFocusRef.current?.focus?.();
+    };
   }, [selected]);
-  const field = (key, label, options) => <label className="admin-field">{label}{options ? <select value={filters[key]} onChange={(e) => setFilters({ ...filters, [key]: e.target.value })}><option value="">All</option>{options.map((value) => <option key={value} value={value}>{value}</option>)}</select> : <input type={key === 'from' || key === 'to' ? 'date' : 'search'} value={filters[key]} onChange={(e) => setFilters({ ...filters, [key]: e.target.value })} />}</label>;
-  return <section className="admin-workspace"><div className="admin-heading"><div><span className="admin-eyebrow">FINANCE</span><h2>Extra-hours financial records</h2><p>Search and filter paid and deferred extra-hours charges.</p></div><button className="admin-secondary" onClick={load} disabled={loading}>Refresh</button></div>
-    <div className="admin-card"><div className="admin-form-grid">{field('search', 'Student ID, request ID, or transaction reference')}{field('from', 'Date from')}{field('to', 'Date through')}{field('settlementOption', 'Settlement option', ['wallet', 'gateway', 'deferred'])}{field('status', 'Status', ['Awaiting Payment Choice', 'Paid', 'Deferred to Next Installment', 'Failed', 'Cancelled', 'Refunded'])}</div></div>
+
+  useLayoutEffect(() => {
+    if (!selected || !modalRef.current) return undefined;
+    const fitModal = () => {
+      const modal = modalRef.current;
+      if (!modal) return;
+      const heightScale = (window.innerHeight - 36) / modal.scrollHeight;
+      const widthScale = (window.innerWidth - 36) / modal.scrollWidth;
+      setModalScale(Math.min(1, heightScale, widthScale));
+    };
+    fitModal();
+    window.addEventListener('resize', fitModal);
+    return () => window.removeEventListener('resize', fitModal);
+  }, [selected]);
+
+  const changeFilter = (key, value) => {
+    setFilters((current) => ({ ...current, [key]: value }));
+    setPage(1);
+  };
+
+  const clearFilters = () => {
+    setFilters({ search: '', from: '', to: '', settlementOption: '', status: '' });
+    setPage(1);
+  };
+
+  const openRecord = async (record) => {
+    returnFocusRef.current = document.activeElement;
+    setSelected(null);
+    setDetailMessage('');
+    setDetailLoading(true);
+    try {
+      const { data } = await recordsApi.get(`/extra-hours-financial-records/${record.id}`);
+      setSelected(data.record);
+    } catch (error) {
+      setDetailMessage(error.response?.data?.message || 'Unable to load financial record details.');
+    } finally {
+      setDetailLoading(false);
+    }
+  };
+
+  const field = (key, label, options) => <label className="admin-field" key={key}>
+    {label}
+    {options ? <select value={filters[key]} onChange={(event) => changeFilter(key, event.target.value)}>
+      <option value="">All</option>{options.map((value) => <option key={value} value={value}>{value}</option>)}
+    </select> : <input type={key === 'from' || key === 'to' ? 'date' : 'search'} value={filters[key]} onChange={(event) => changeFilter(key, event.target.value)} />}
+  </label>;
+
+  const records = result.records || [];
+  return <section className="admin-workspace financial-records-page">
+    <div className="financial-hero"><div><span className="admin-eyebrow">FINANCE LEDGER</span><h2>Extra-hours records</h2><p>Find a charge, review its settlement, and inspect the request details.</p></div><button className="admin-secondary" onClick={load} disabled={loading}><span aria-hidden="true">↻</span> Refresh</button></div>
+
+    <div className="admin-card financial-filter-card"><div className="financial-filter-heading"><div><span className="financial-section-kicker">RECORD SEARCH</span><h3>Find a financial record</h3></div><button className="financial-clear-button" onClick={clearFilters} disabled={!Object.values(filters).some(Boolean)}>Clear filters</button></div>
+      <div className="financial-filter-grid">{field('search', 'Student ID, request ID, or reference')}{field('from', 'From date')}{field('to', 'Through date')}{field('settlementOption', 'Settlement method', OPTIONS)}{field('status', 'Payment status', STATUSES)}</div>
+    </div>
+
     {message && <div className="admin-message" role="alert">{message}</div>}
-    <div className="admin-card"><h3>Records ({records.length})</h3><div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Student</th><th>Request</th><th>Amount</th><th>Settlement</th><th>Reference</th><th>Date</th><th>Status</th><th>Details</th></tr></thead><tbody>{records.map((r) => <tr key={r.id}><td>{r.student?.fullName || '—'}<br /><small>{r.student?.studentId || '—'}</small></td><td>{r.requestId}</td><td>EGP {r.amount.toFixed(2)}</td><td>{r.settlementOption}</td><td>{r.reference}</td><td>{r.date ? new Date(r.date).toLocaleString() : '—'}</td><td>{r.status}</td><td><button className="admin-secondary" onClick={async () => { try { setSelected((await coordinatorApi.get(`/extra-hours-financial-records/${r.id}`)).data.record); } catch (e) { setMessage(e.response?.data?.message || 'Unable to load record details.'); } }}>Open</button></td></tr>)}{!records.length && <tr><td colSpan="8">{loading ? 'Loading…' : 'No financial records match these filters.'}</td></tr>}</tbody></table></div></div>
-    {selected && <div ref={detailsRef} className="admin-card" style={{ scrollMarginTop: 20 }}><h3>Financial record details</h3><p>{selected.student?.fullName} · {selected.student?.studentId} · Request {selected._id}</p><p>Amount: EGP {Number(selected.extraHours?.amount || 0).toFixed(2)} · Status: {selected.extraHours?.paymentStatus || 'Not settled'}</p><p>Settlement: {selected.extraHours?.settlementOption || '—'} · Reference: {selected.reference || '—'}{selected.extraHours?.nextInstallment ? ` · Installment: ${selected.extraHours.nextInstallment}` : ''}</p><h4>Settlement history</h4>{(selected.extraHours?.history || []).map((h, i) => <p key={i}>{h.status} · {new Date(h.at).toLocaleString()} · {h.reference || '—'}{h.note ? ` · ${h.note}` : ''}</p>)}<button className="admin-secondary" onClick={() => setSelected(null)}>Close</button></div>}
+    <div className="admin-card financial-results-card"><div className="financial-results-heading"><div><span className="financial-section-kicker">LEDGER</span><h3>Search results</h3><p>{result.count || 0} {result.count === 1 ? 'record' : 'records'} found</p></div><span className="financial-page-count">Page {page} <span>of {Math.max(1, result.totalPages || 0)}</span></span></div>
+      <div className="admin-table-wrap financial-table-wrap"><table className="admin-table financial-table"><thead><tr><th>Student</th><th>Request ID</th><th>Amount</th><th>Method</th><th>Reference</th><th>Date</th><th>Status</th><th aria-label="Actions"></th></tr></thead><tbody>
+      {records.map((record) => <tr key={record.id}><td><strong>{record.student?.fullName || '—'}</strong><small className="financial-subline">{record.student?.studentId || '—'}</small></td><td><span className="financial-request-id">{record.requestId}</span></td><td className="financial-amount">EGP {Number(record.amount || 0).toFixed(2)}</td><td><span className="financial-method">{record.settlementOption}</span></td><td><span className="financial-reference" title={record.reference}>{record.reference}</span></td><td>{record.date ? new Date(record.date).toLocaleDateString() : '—'}</td><td><span className={`financial-status financial-status-${String(record.status).toLowerCase().replaceAll(' ', '-')}`}>{record.status}</span></td><td><button className="financial-open-button" onClick={() => openRecord(record)} disabled={detailLoading}>View <span aria-hidden="true">→</span></button></td></tr>)}
+      {!records.length && <tr><td colSpan="8" className="financial-empty-cell"><span className="financial-empty-icon" aria-hidden="true">⌕</span><strong>{loading ? 'Loading records…' : 'No records found'}</strong><span>{loading ? 'Searching the financial ledger.' : 'Try changing or clearing your search filters.'}</span></td></tr>}
+    </tbody></table></div>
+      <div className="financial-pagination"><span>Showing {records.length ? (page - 1) * PAGE_SIZE + 1 : 0}–{(page - 1) * PAGE_SIZE + records.length} of {result.count || 0}</span><div><button className="admin-secondary" onClick={() => setPage((current) => Math.max(1, current - 1))} disabled={loading || page <= 1}>← Previous</button><button className="admin-secondary" onClick={() => setPage((current) => current + 1)} disabled={loading || page >= (result.totalPages || 0)}>Next →</button></div></div>
+    </div>
+    {detailLoading && <div className="admin-message financial-loading" role="status">Loading financial record details…</div>}
+    {detailMessage && <div className="admin-message" role="alert">{detailMessage}</div>}
+    {selected && <div className="financial-modal-overlay" role="presentation" onClick={() => setSelected(null)}><section ref={modalRef} style={{ '--financial-modal-scale': modalScale }} className="admin-card financial-detail-card" role="dialog" aria-modal="true" aria-labelledby="financial-detail-title" onClick={(event) => event.stopPropagation()}><div className="financial-detail-heading"><div><span className="admin-eyebrow">RECORD DETAILS</span><h3 id="financial-detail-title">{selected.student?.fullName || 'Financial record'}</h3><p>{selected.student?.studentId || '—'} <span>·</span> Request {selected._id}</p></div><button ref={closeButtonRef} className="financial-modal-close" aria-label="Close financial record details" onClick={() => setSelected(null)}>×</button></div>
+      <div className="financial-detail-stats"><div><span>Total charge</span><strong>EGP {Number(selected.extraHours?.totalCost ?? selected.extraHours?.amount ?? 0).toFixed(2)}</strong></div><div><span>Approved hours</span><strong>{selected.extraHours?.approvedHours ?? '—'}</strong></div><div><span>Payment status</span><strong>{selected.extraHours?.paymentStatus || 'Not settled'}</strong></div><div><span>Settlement method</span><strong>{selected.extraHours?.settlementOption || '—'}</strong></div></div>
+      <div className="financial-detail-grid"><section><h4>Request</h4><dl><div><dt>Request status</dt><dd>{selected.status}</dd></div><div><dt>Requested hours</dt><dd>{selected.extraHours?.requestedAmount ?? '—'}</dd></div><div><dt>Request details</dt><dd>{selected.details || '—'}</dd></div><div><dt>Decision note</dt><dd>{selected.decisionNote || '—'}</dd></div><div><dt>Decision by</dt><dd>{selected.decidedByName || '—'}</dd></div></dl></section><section><h4>Settlement</h4><dl><div><dt>Reference</dt><dd>{selected.reference || '—'}</dd></div><div><dt>Installment</dt><dd>{selected.extraHours?.nextInstallment || '—'}</dd></div><div><dt>Confirmed</dt><dd>{selected.extraHours?.confirmationDate ? new Date(selected.extraHours.confirmationDate).toLocaleString() : '—'}</dd></div><div><dt>Decision date</dt><dd>{selected.decidedAt ? new Date(selected.decidedAt).toLocaleString() : '—'}</dd></div></dl></section></div>
+      <div className="financial-modal-lower-grid"><div className="financial-detail-section"><h4>Approved courses</h4><div className="admin-table-wrap"><table className="admin-table financial-table"><thead><tr><th>Course</th><th>Hours</th><th>Rate</th></tr></thead><tbody>
+        {(selected.extraHours?.courses || []).map((item, index) => <tr key={`${item.courseCode || item.course?.code || index}-${index}`}><td>{item.course?.code || item.courseCode || '—'}{item.course?.name ? ` · ${item.course.name}` : ''}</td><td>{item.creditHours ?? '—'}</td><td>{item.pricePerHour == null ? '—' : `EGP ${Number(item.pricePerHour).toFixed(2)}`}</td></tr>)}
+        {!selected.extraHours?.courses?.length && <tr><td colSpan="3">No course items recorded.</td></tr>}
+      </tbody></table></div>
+      </div><div className="financial-detail-section"><h4>Settlement history</h4>{(selected.extraHours?.history || []).length ? <ol className="financial-history">{selected.extraHours.history.map((event, index) => <li key={`${event.status}-${event.at}-${index}`}><strong>{event.status}</strong><span>{event.at ? new Date(event.at).toLocaleString() : '—'}</span><span>{event.reference || '—'}</span>{event.note && <span className="financial-history-note">{event.note}</span>}</li>)}</ol> : <p className="financial-no-history">No settlement history recorded.</p>}</div></div>
+    </section></div>}
   </section>;
 }

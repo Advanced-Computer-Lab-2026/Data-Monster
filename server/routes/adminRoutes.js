@@ -13,6 +13,7 @@ const {
   deleteStudentNotification
 } = require('../controllers/studentDataController');
 const { recordAcademicStanding } = require('../controllers/advisingRequirementController');
+const { listExtraHoursFinancialRecords, getExtraHoursFinancialRecord } = require('../controllers/extraHoursFinancialController');
 
 const router = express.Router();
 router.use(protect, allowRoles('administrator'));
@@ -34,6 +35,8 @@ router.get('/terms', listTerms);
 router.post('/terms', createTerm);
 router.patch('/terms/:id', updateTerm);
 router.get('/offerings', listOfferings);
+router.get('/extra-hours-financial-records', listExtraHoursFinancialRecords); // Req 101
+router.get('/extra-hours-financial-records/:requestId', getExtraHoursFinancialRecord); // Req 101
 router.post('/offerings/duplicate', duplicateOfferings);
 router.post('/offerings', createOffering);
 router.patch('/offerings/:offeringId', updateOffering);
