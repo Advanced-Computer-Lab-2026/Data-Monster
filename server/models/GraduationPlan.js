@@ -7,6 +7,9 @@ const GraduationPlanSchema = new mongoose.Schema({
   // 'accepted' is reserved for the Coordinator's decision (Req 113).
   status: { type: String, enum: ['draft', 'submitted', 'accepted'], default: 'draft', index: true },
   submittedAt: { type: Date, default: null },
+  decisionNote: { type: String, trim: true, maxlength: 1000, default: '' },
+  decidedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
+  decidedAt: { type: Date, default: null },
   // Req 110: the Advisor who submitted the plan.
   submittedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
   assignments: [{

@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { schedulesApi } from '../services/api.js';
+import SlotChangeComparison from './SlotChangeComparison.jsx';
 
 const statusNames = { pending: 'Pending', approved: 'Approved', rejected: 'Rejected', withdrawn: 'Withdrawn' };
 
@@ -10,6 +11,9 @@ export default function AdvisorSlotChanges({ user }) {
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState('');
   const [selectedRequest, setSelectedRequest] = useState(null);
+  const [comparison, setComparison] = useState(null);
+  const [comparisonLoading, setComparisonLoading] = useState(false);
+  const [comparisonError, setComparisonError] = useState('');
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -36,6 +40,14 @@ export default function AdvisorSlotChanges({ user }) {
 
   const update = (key, value) => { setFilters((current) => ({ ...current, [key]: value })); setPage(1); };
   const clear = () => { setFilters({ search: '', status: '', advisorEmail: '', courseId: '', from: '', to: '' }); setPage(1); };
+  const openRequest = async (request) => {
+    setSelectedRequest(request); setComparison(null); setComparisonError(''); setComparisonLoading(true);
+    try {
+      const { data: detail } = await schedulesApi.get(`/advising/${encodeURIComponent(request.student?.studentId || '')}/slot-change-requests/${request.id}/alternatives`);
+      setComparison(detail);
+    } catch (error) { setComparisonError(error.response?.data?.message || 'Unable to load slot alternatives.'); }
+    finally { setComparisonLoading(false); }
+  };
 
   return <section className="admin-workspace slot-change-page">
     <div className="admin-heading slot-change-page-heading"><div><span className="admin-eyebrow">ADVISING WORKSPACE</span><h2>Slot-change requests</h2><p>{user?.role === 'coordinator' ? 'Find and review advising student requests.' : 'Find requests by student, course, status, advisor, or date.'}</p></div><button className="admin-secondary" onClick={load} disabled={loading}>{loading ? 'Refreshing…' : 'Refresh'}</button></div>
@@ -55,7 +67,7 @@ export default function AdvisorSlotChanges({ user }) {
     <div className="slot-change-results-heading"><div><h3>Matching requests</h3><p>Select a request to open its details.</p></div><span>{data.count} total</span></div>
     {loading && <div className="admin-card slot-change-empty" role="status"><span className="slot-change-spinner" /> Loading matching requests…</div>}
     {!loading && !data.requests.length && <div className="admin-card slot-change-empty" role="status"><strong>No requests found</strong><span>Try changing or clearing your filters.</span></div>}
-    {!loading && <div className="slot-change-results">{data.requests.map((request) => <button type="button" className="slot-change-result" key={request.id} onClick={() => setSelectedRequest(request)}>
+    {!loading && <div className="slot-change-results">{data.requests.map((request) => <button type="button" className="slot-change-result" key={request.id} onClick={() => openRequest(request)}>
       <span className="slot-change-result-main"><span className="slot-change-course-code">{request.course?.code || 'Course'} <i>·</i> {request.componentType}</span><strong>{request.student?.fullName || 'Student'}</strong><span className="slot-change-result-meta">Student ID {request.student?.studentId || '—'} <i>·</i> {request.course?.name || 'Course name unavailable'}</span></span>
       <span className={`slot-change-status is-${request.status}`}>{statusNames[request.status] || request.status}</span>
       <span className="slot-change-result-date">{request.requestedAt ? new Date(request.requestedAt).toLocaleDateString() : '—'}</span>
@@ -78,6 +90,9 @@ export default function AdvisorSlotChanges({ user }) {
           {selectedRequest.response && <div><dt>Response</dt><dd>{selectedRequest.response.note || '—'}{selectedRequest.response.by ? ` · ${selectedRequest.response.by}` : ''}{selectedRequest.response.at ? ` · ${new Date(selectedRequest.response.at).toLocaleString()}` : ''}</dd></div>}
           {selectedRequest.replacementSlot && <div><dt>Approved replacement slot</dt><dd>{`${selectedRequest.replacementSlot.groupNumber} · ${selectedRequest.replacementSlot.day} ${selectedRequest.replacementSlot.startTime}–${selectedRequest.replacementSlot.endTime}${selectedRequest.replacementSlot.room ? ` · ${selectedRequest.replacementSlot.room}` : ''}`}</dd></div>}
         </dl>
+        {comparisonLoading && <div className="slot-compare-loading">Comparing available slots…</div>}
+        {comparisonError && <div className="admin-message" role="alert">{comparisonError}</div>}
+        {!comparisonLoading && comparison && <SlotChangeComparison comparison={comparison} />}
       </section>
     </div>}
   </section>;

@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { schedulesApi, studentsApi } from '../services/api.js';
+import SlotChangeComparison from './SlotChangeComparison.jsx';
 
 // Req 41 / 42: slot-change requests submitted from the student's schedule (Req 40).
 // mode="student": the advising student sees status and response, and can withdraw a Pending request.
@@ -14,7 +15,9 @@ export default function SlotChangeRequestsPanel({ mode = 'student', studentId })
   const [responding, setResponding] = useState(null);
   const [decision, setDecision] = useState('approved');
   const [note, setNote] = useState('');
-  const [slots, setSlots] = useState([]);
+  const [comparison, setComparison] = useState(null);
+  const [comparisonLoading, setComparisonLoading] = useState(false);
+  const [comparisonError, setComparisonError] = useState('');
   const [replacementSlotId, setReplacementSlotId] = useState('');
   const base = `/${encodeURIComponent(studentId || '')}`;
 
@@ -38,12 +41,14 @@ export default function SlotChangeRequestsPanel({ mode = 'student', studentId })
   };
 
   const startResponse = async (request, nextDecision) => {
-    setResponding(request); setDecision(nextDecision); setNote(''); setReplacementSlotId(''); setSlots([]); setMessage('');
+    setResponding(request); setDecision(nextDecision); setNote(''); setReplacementSlotId(''); setComparison(null); setComparisonError(''); setMessage('');
     if (nextDecision !== 'approved' || !request.term?.id) return;
+    setComparisonLoading(true);
     try {
-      const { data } = await schedulesApi.get(`/advising${base}/courses/${encodeURIComponent(request.course.id)}/slots`, { params: { termId: request.term.id } });
-      setSlots((data.slots || []).filter((slot) => slot.type === request.componentType && String(slot._id) !== String(request.currentSlot?.id)));
-    } catch { setSlots([]); }
+      const { data } = await schedulesApi.get(`/advising${base}/slot-change-requests/${request.id}/alternatives`);
+      setComparison(data);
+    } catch (error) { setComparisonError(error.response?.data?.message || 'Unable to compare available slots.'); }
+    finally { setComparisonLoading(false); }
   };
 
   const respond = async (event) => {
@@ -54,7 +59,7 @@ export default function SlotChangeRequestsPanel({ mode = 'student', studentId })
       const body = { decision, note };
       if (decision === 'approved' && replacementSlotId) body.replacementSlotId = replacementSlotId;
       const { data } = await schedulesApi.patch(`/advising${base}/slot-change-requests/${responding.id}/decision`, body);
-      setResponding(null); await load(); setMessage(`${data.message} The student was notified.`);
+      setResponding(null); setComparison(null); await load(); setMessage(`${data.message} The student was notified.`);
     } catch (error) { setMessage(error.response?.data?.message || 'Unable to record the response.'); await load(); }
     finally { setBusy(false); }
   };
@@ -85,19 +90,18 @@ export default function SlotChangeRequestsPanel({ mode = 'student', studentId })
     {staff && responding && <form className="admin-form" onSubmit={respond} style={{ marginTop: 16 }}>
       <h4>{decision === 'approved' ? 'Approve' : 'Reject'} {responding.course.code} {responding.componentType} request</h4>
       <div className="admin-form-grid">
-        {decision === 'approved' && <label className="admin-field">Replacement slot (optional)
-          <select value={replacementSlotId} onChange={(event) => setReplacementSlotId(event.target.value)}>
-            <option value="">Keep the current slot</option>
-            {slots.map((slot) => <option key={slot._id} value={slot._id}>{slotText(slot)} · {slot.remainingCapacity} seats left</option>)}
-          </select>
-        </label>}
+        {decision === 'approved' && <div style={{ gridColumn: '1 / -1' }}>
+          {comparisonLoading && <div className="slot-compare-loading">Comparing available slots…</div>}
+          {comparisonError && <div className="admin-message" role="alert">{comparisonError}</div>}
+          {!comparisonLoading && comparison && <><SlotChangeComparison comparison={comparison} selectable selectedSlotId={replacementSlotId} onSelect={setReplacementSlotId} />{replacementSlotId && <button type="button" className="admin-secondary" style={{ marginTop: 8 }} onClick={() => setReplacementSlotId('')}>Clear replacement (keep current slot)</button>}</>}
+        </div>}
         <label className="admin-field" style={{ gridColumn: '1 / -1' }}>Response note (required)
           <textarea rows="3" maxLength={1000} value={note} onChange={(event) => setNote(event.target.value)} placeholder="Explain your decision to the student" />
         </label>
       </div>
       <div className="directory-actions">
         <button className={decision === 'approved' ? 'admin-primary' : 'admin-danger'} disabled={busy || !note.trim()}>{busy ? 'Saving…' : `Confirm ${decision === 'approved' ? 'approval' : 'rejection'}`}</button>
-        <button type="button" className="admin-secondary" onClick={() => setResponding(null)}>Cancel</button>
+        <button type="button" className="admin-secondary" onClick={() => { setResponding(null); setComparison(null); }}>Cancel</button>
       </div>
     </form>}
   </div>;

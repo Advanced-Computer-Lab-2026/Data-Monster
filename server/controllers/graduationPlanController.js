@@ -136,7 +136,7 @@ exports.getGraduationPlanOptions = async (req, res) => {
       allowedCreditHours: context.allowedCreditHours,
       standardCreditHours: studentHourAllowance(student),
       approvedExitExam: context.exitExam ? { id: context.exitExam._id, courseCode: context.waivedCode, decisionNote: context.exitExam.decisionNote } : null,
-      plan: context.saved ? { id: context.saved._id, status: context.saved.status || 'draft', submittedAt: context.saved.submittedAt || null, assignments: context.saved.assignments.map((item) => ({ courseId: item.course?._id, courseCode: item.course?.code, termId: item.term?._id, termName: item.term?.name, season: item.term?.season })), updatedAt: context.saved.updatedAt } : null
+      plan: context.saved ? { id: context.saved._id, status: context.saved.status || 'draft', submittedAt: context.saved.submittedAt || null, decisionNote: context.saved.decisionNote || '', decidedAt: context.saved.decidedAt || null, assignments: context.saved.assignments.map((item) => ({ courseId: item.course?._id, courseCode: item.course?.code, termId: item.term?._id, termName: item.term?.name, season: item.term?.season })), updatedAt: context.saved.updatedAt } : null
     });
   } catch { res.status(500).json({ message: 'Unable to load graduation plan options' }); }
 };
@@ -296,6 +296,9 @@ exports.submitGraduationPlan = async (req, res) => {
     plan.status = 'submitted';
     plan.submittedAt = new Date();
     plan.submittedBy = req.user._id;
+    plan.decisionNote = '';
+    plan.decidedBy = null;
+    plan.decidedAt = null;
     await plan.save();
     await notifyCoordinators('Graduation plan submitted for review', `${req.user.fullName} submitted a graduation plan for ${student.fullName} (${student.studentId}).`);
     res.json({ message: 'Graduation plan submitted and is read-only while awaiting the Coordinator\'s decision', planId: plan._id, status: plan.status });
@@ -406,6 +409,8 @@ function describePlan(plan, advisorsById) {
     advisor: advisor ? { id: advisor._id, name: advisor.fullName, email: advisor.email } : null,
     status: plan.status,
     statusLabel: PLAN_LABELS[plan.status] || plan.status,
+    decisionNote: plan.decisionNote || '',
+    decidedAt: plan.decidedAt || null,
     submittedAt: plan.submittedAt,
     allowedCreditHours: plan.allowedCreditHours,
     waivedCourseCodes: plan.waivedCourseCodes || [],
@@ -428,12 +433,13 @@ async function findPlans(filter) {
 }
 
 exports.listSubmittedGraduationPlans = async (req, res) => {
-  const { status = '', advisor = '', submittedFrom = '', submittedTo = '' } = req.query || {};
+  const { status = '', advisor = '', submittedFrom = '', submittedTo = '', search = '' } = req.query || {};
   if (status && status !== 'all' && !PLAN_STATUSES.includes(String(status))) return res.status(400).json({ message: `status must be one of: ${PLAN_STATUSES.join(', ')}` });
   if (submittedFrom && !validDate(submittedFrom)) return res.status(400).json({ message: 'submittedFrom must be a date in YYYY-MM-DD format' });
   if (submittedTo && !validDate(submittedTo)) return res.status(400).json({ message: 'submittedTo must be a date in YYYY-MM-DD format' });
   if (submittedFrom && submittedTo && submittedFrom > submittedTo) return res.status(400).json({ message: 'submittedFrom must be on or before submittedTo' });
   const advisorEmail = String(advisor || '').trim().toLowerCase();
+  const searchText = String(search || '').trim();
   if (req.user.role === 'coordinator' && advisorEmail && advisorEmail !== 'all' && !/^[^\s@]+@guc\.edu\.eg$/.test(advisorEmail)) return res.status(400).json({ message: 'Advisor filter must be a valid GUC email' });
   try {
     // Drafts are private to their creating Advisor (Req 106), so only submitted plans are ever listed.
@@ -444,6 +450,24 @@ exports.listSubmittedGraduationPlans = async (req, res) => {
       const advisorUser = await User.findOne({ email: advisorEmail, role: 'advisor' }).select('_id').lean();
       if (!advisorUser) return res.json({ count: 0, plans: [], advisors: [] });
       filter.$or = [{ submittedBy: advisorUser._id }, { submittedBy: null, createdBy: advisorUser._id }];
+    }
+    if (req.user.role === 'coordinator' && searchText) {
+      const escapedSearch = searchText.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const containsSearch = new RegExp(escapedSearch, 'i');
+      const [students, matchingAdvisors] = await Promise.all([
+        User.find({ role: 'advisingStudent', studentId: containsSearch }).select('_id').lean(),
+        User.find({ role: 'advisor', $or: [{ fullName: containsSearch }, { email: containsSearch }] }).select('_id').lean()
+      ]);
+      const matchingStudentIds = students.map((student) => student._id);
+      const matchingAdvisorIds = matchingAdvisors.map((advisorUser) => advisorUser._id);
+      const searchBranches = [];
+      if (matchingStudentIds.length) searchBranches.push({ student: { $in: matchingStudentIds } });
+      if (matchingAdvisorIds.length) {
+        searchBranches.push({ submittedBy: { $in: matchingAdvisorIds } });
+        searchBranches.push({ submittedBy: null, createdBy: { $in: matchingAdvisorIds } });
+      }
+      if (!searchBranches.length) return res.json({ count: 0, plans: [], advisors: [], statuses: PLAN_STATUSES.map((value) => ({ value, label: PLAN_LABELS[value] })) });
+      filter.$and = [...(filter.$and || []), { $or: searchBranches }];
     }
     if (submittedFrom || submittedTo) {
       filter.submittedAt = { $ne: null };
@@ -461,6 +485,42 @@ exports.listSubmittedGraduationPlans = async (req, res) => {
   }
 };
 
+exports.decideGraduationPlan = async (req, res) => {
+  const decision = String(req.body?.decision || '').trim().toLowerCase();
+  const note = String(req.body?.note || '').trim();
+  if (!['accepted', 'rejected'].includes(decision)) return res.status(400).json({ message: 'decision must be accepted or rejected' });
+  if (!note) return res.status(400).json({ message: 'A response note is required' });
+  if (note.length > 1000) return res.status(400).json({ message: 'The response note must be 1000 characters or fewer' });
+  if (!mongoose.isValidObjectId(req.params.planId)) return res.status(400).json({ message: 'A valid plan ID is required' });
+  try {
+    const plan = await GraduationPlan.findOne({ _id: req.params.planId, status: 'submitted', submittedAt: { $ne: null } }).populate('student', 'fullName studentId').populate('createdBy', 'fullName email').populate('submittedBy', 'fullName email');
+    if (!plan) return res.status(404).json({ message: 'Submitted graduation plan not found or already decided' });
+    const advisor = plan.createdBy;
+    const student = plan.student;
+    plan.decisionNote = note;
+    plan.decidedBy = req.user._id;
+    plan.decidedAt = new Date();
+    if (decision === 'accepted') {
+      plan.status = 'accepted';
+    } else {
+      // Keep assignments as the Advisor's private, correctable draft.
+      plan.status = 'draft';
+      plan.submittedAt = null;
+      plan.submittedBy = null;
+      plan.updatedBy = req.user._id;
+    }
+    await plan.save();
+    const label = decision === 'accepted' ? 'accepted' : 'returned for correction';
+    await notifyUser(advisor, `Graduation plan ${label}`, `${req.user.fullName} ${label} the graduation plan for ${student.fullName} (${student.studentId}). Coordinator note: ${note}`);
+    if (decision === 'accepted') await notifyUser(student, 'Graduation plan accepted', `Your graduation plan was accepted. Coordinator note: ${note}`);
+    res.json({ message: decision === 'accepted' ? 'Graduation plan accepted' : 'Graduation plan returned to the creating Advisor as a private draft', status: plan.status, planId: plan._id });
+  } catch (error) {
+    if (error.name === 'ValidationError' || error.name === 'CastError') return res.status(400).json({ message: error.message });
+    console.error('Unable to decide graduation plan:', error.message);
+    res.status(500).json({ message: 'Unable to record the graduation-plan decision' });
+  }
+};
+
 exports.getSubmittedGraduationPlan = async (req, res) => {
   if (!mongoose.isValidObjectId(req.params.planId)) return res.status(400).json({ message: 'A valid plan ID is required' });
   try {
@@ -469,4 +529,16 @@ exports.getSubmittedGraduationPlan = async (req, res) => {
     if (req.user.role === 'advisor' && String(plan.advisor?.id) !== String(req.user._id)) return res.status(403).json({ message: 'An Advisor can view only the graduation plans they submitted' });
     res.json({ plan });
   } catch { res.status(500).json({ message: 'Unable to load the graduation plan' }); }
+};
+
+// A student can see only their own accepted plan. Submitted and rejected drafts stay private.
+exports.getMyAcceptedGraduationPlan = async (req, res) => {
+  if (req.user.role !== 'advisingStudent') return res.status(403).json({ message: 'Only advising students can view an accepted graduation plan' });
+  try {
+    const [plan] = await findPlans({ student: req.user._id, status: 'accepted', submittedAt: { $ne: null } });
+    res.json({ plan: plan || null, message: plan ? undefined : 'Your graduation plan will appear here after it is accepted by the Coordinator.' });
+  } catch (error) {
+    console.error('Unable to load accepted graduation plan:', error.message);
+    res.status(500).json({ message: 'Unable to load your accepted graduation plan' });
+  }
 };

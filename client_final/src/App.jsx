@@ -20,6 +20,7 @@ import ScheduleHistory from './pages/ScheduleHistory.jsx';
 import StudentRequests from './pages/StudentRequests.jsx';
 import AdvisorSlotChanges from './pages/AdvisorSlotChanges.jsx';
 import ExtraHoursFinancialRecords from './pages/ExtraHoursFinancialRecords.jsx';
+import StudentGraduationPlan from './pages/StudentGraduationPlan.jsx';
 
 const seasons = ['Winter', 'Spring', 'Summer'];
 const dateFields = [
@@ -207,6 +208,8 @@ const Dashboard = () => {
     workspace = <Transcript user={user} />;
   } else if (page === 'preferences' && user.role === 'advisingStudent') {
     workspace = <SchedulingPreferences />;
+  } else if (page === 'graduation-plan' && user.role === 'advisingStudent') {
+    workspace = <StudentGraduationPlan />;
   } else if (page === 'students' && canManageStudents) {
     workspace = <StudentDirectory />;
   } else if (page === 'workflows' && user.role === 'coordinator') {
@@ -280,6 +283,8 @@ const Dashboard = () => {
 
           {user.role === 'advisingStudent' &&
             navButton('preferences', 'Scheduling preferences')}
+          {user.role === 'advisingStudent' &&
+            navButton('graduation-plan', 'Graduation plan')}
 
           {canViewTranscript && navButton('transcript', 'Transcript')}
 

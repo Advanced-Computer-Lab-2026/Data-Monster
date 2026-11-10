@@ -66,3 +66,9 @@ exports.sendAdvisorRemovedEmail = (advisor, coordinator) => exports.sendMail({
   subject: 'You have been removed from the GUC advising system',
   text: `Dear ${advisor.fullName},\n\nYou have been removed from the GUC advising system by ${coordinator.fullName}. Any advising students assigned to you have been returned to the Coordinator for reassignment. Your previous actions remain in the schedule activity history.\n\nGUC Advising`
 });
+
+exports.sendPasswordResetOtp = (user, email, otp) => exports.sendMail({
+  to: email,
+  subject: 'Your GUC account password reset code',
+  text: `Dear ${user.fullName},\n\nYour one-time password reset code is: ${otp}\n\nIt expires in 10 minutes and can be used once. If you did not request this code, you can ignore this email.\n\nGUC Portal`
+});

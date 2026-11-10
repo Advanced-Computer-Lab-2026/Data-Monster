@@ -1,5 +1,17 @@
 const User = require('../models/User');
 const { createAccessToken } = require('../utils/authToken');
+const crypto = require('crypto');
+const { sendPasswordResetOtp } = require('../services/mailer');
+
+const makeOtp = () => crypto.randomInt(100000, 1000000).toString();
+const hashOtp = (otp) => crypto.createHash('sha256').update(String(otp)).digest('hex');
+const validEmail = (value) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
+const matchesOtp = (storedHash, otp) => {
+  if (!storedHash || !/^([a-f\d]{64})$/i.test(storedHash)) return false;
+  const expected = Buffer.from(storedHash, 'hex');
+  const received = Buffer.from(hashOtp(otp), 'hex');
+  return crypto.timingSafeEqual(expected, received);
+};
 
 exports.login = async (req, res) => {
   const { password } = req.body;
@@ -47,29 +59,36 @@ exports.login = async (req, res) => {
 };
 
 exports.forgotPassword = async (req, res) => {
-  const { email } = req.body;
+  const email = String(req.body?.email || '').trim().toLowerCase();
+  if (!validEmail(email)) return res.status(400).json({ message: 'Enter a valid email address' });
   try {
-    const user = await User.findOne({ email });
-    if (!user) return res.status(404).json({ message: 'User not found' });
+    const user = await User.findOne({ email, isActive: true });
+    if (!user) return res.status(404).json({ message: 'No active account uses this email address' });
 
-    const otp = Math.floor(100000 + Math.random() * 900000).toString();
-    user.otp = otp;
-    user.otpExpires = new Date(Date.now() + 10 * 60 * 1000); // 10 mins
+    const otp = makeOtp();
+    user.otp = hashOtp(otp);
+    user.otpExpires = new Date(Date.now() + 10 * 60 * 1000);
     await user.save();
-
-    // Mocking email send
-    console.log(`OTP for ${email}: ${otp}`);
-    res.status(200).json({ message: 'OTP sent to email' });
-  } catch (err) {
-    res.status(500).json({ message: 'Server error' });
+    if (await sendPasswordResetOtp(user, email, otp) !== 'sent') {
+      user.otp = null; user.otpExpires = null; await user.save();
+      return res.status(503).json({ message: 'We could not send the reset email. Please try again later.' });
+    }
+    res.status(200).json({ message: `A one-time code was sent to ${email}. It expires in 10 minutes.` });
+  } catch (error) {
+    console.error('Unable to request password reset:', error.message);
+    res.status(500).json({ message: 'Unable to request a password reset' });
   }
 };
 
 exports.resetPassword = async (req, res) => {
-  const { email, otp, newPassword } = req.body;
+  const email = String(req.body?.email || '').trim().toLowerCase();
+  const otp = String(req.body?.otp || '').trim();
+  const newPassword = String(req.body?.newPassword || '');
+  if (!validEmail(email) || !/^\d{6}$/.test(otp)) return res.status(400).json({ message: 'Enter the account email and six-digit code' });
+  if (newPassword.length < 8) return res.status(400).json({ message: 'The new password must be at least 8 characters' });
   try {
-    const user = await User.findOne({ email });
-    if (!user || user.otp !== otp || user.otpExpires < new Date()) {
+    const user = await User.findOne({ email, isActive: true }).select('+otp');
+    if (!user || !matchesOtp(user.otp, otp) || !user.otpExpires || user.otpExpires < new Date()) {
       return res.status(400).json({ message: 'Invalid or expired OTP' });
     }
 

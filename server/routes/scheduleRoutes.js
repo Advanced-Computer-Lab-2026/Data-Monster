@@ -5,7 +5,7 @@ const {
   markReadyForReview, processSchedule, assignStandardTemplate, getAdvisingDraftOptions, saveAdvisingDraft,
   getAdvisingDraft, removeAdvisingDraftCourse
 } = require('../controllers/scheduleController');
-const { listEligibleCourses, getCourseSlots, changeAssignedSlot, removeAssignedSlot, getBachelorProjectEligibility, setBachelorProjectSeason, listStudentSlotChangeRequests, listStaffSlotChangeRequests, decideSlotChangeRequest } = require('../controllers/advisingScheduleController');
+const { listEligibleCourses, getCourseSlots, changeAssignedSlot, removeAssignedSlot, getBachelorProjectEligibility, setBachelorProjectSeason, listStudentSlotChangeRequests, getSlotChangeAlternatives, listStaffSlotChangeRequests, decideSlotChangeRequest } = require('../controllers/advisingScheduleController');
 const { listGlobalScheduleHistory } = require('../controllers/scheduleHistoryController');
 const { getProcessedAdvisingSchedule, reopenAdvisingSchedule } = require('../controllers/scheduleReopenController');
 
@@ -35,5 +35,6 @@ router.put('/advising/:studentId/slot', allowRoles('advisor', 'coordinator'), ch
 router.delete('/advising/:studentId/slot', allowRoles('advisor', 'coordinator'), removeAssignedSlot);
 // Req 41: the Advisor or Coordinator answers a student's slot-change request (optionally with a replacement slot).
 router.get('/advising/:studentId/slot-change-requests', allowRoles('advisor', 'coordinator'), listStudentSlotChangeRequests);
+router.get('/advising/:studentId/slot-change-requests/:requestId/alternatives', allowRoles('advisor', 'coordinator'), getSlotChangeAlternatives);
 router.patch('/advising/:studentId/slot-change-requests/:requestId/decision', allowRoles('advisor', 'coordinator'), decideSlotChangeRequest);
 module.exports = router;
