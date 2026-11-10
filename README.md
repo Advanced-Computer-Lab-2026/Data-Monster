@@ -16,7 +16,7 @@ Student action requests are submitted and listed at `POST/GET /api/students/acti
 
 ## Requirements 118, 119, and 121 — Advising notifications and reminders
 
-- **Requirement 118:** Administrators record a student's academic standing for a specific term with `PUT /api/admin/students/:studentId/academic-standing` and JSON `{"termId":"TERM_ID","academicStanding":"Probation"}` (or `Good Academic Standing`). If the current and immediately previous academic terms are both recorded as Probation, the student receives one warning email for the current term. The email warns that continued probation in the following semester may expose the student to termination. Configure `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, and `MAIL_FROM` for email delivery; without SMTP configuration the message is written to the server terminal.
+- **Requirement 118:** Administrators record a student's academic standing for a specific term with `PUT /api/admin/students/:studentId/academic-standing` and JSON `{"termId":"TERM_ID","academicStanding":"Probation"}` (or `Good Academic Standing`). If the current and immediately previous academic terms are both recorded as Probation, the student receives one warning email for the current term. The email warns that continued probation in the following semester may expose the student to termination. Configure `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, and `MAIL_FROM` in `server/.env` for email delivery.
 - **Requirement 119:** Advisors receive an in-app notification when an advising student is assigned or reassigned to them, submits a slot-change request, or withdraws an open slot-change request. Students can withdraw their own open slot-change request from **My requests**; the API is `PATCH /api/students/action-requests/me/:requestId/withdraw`.
 - **Requirement 121:** A background check runs every six hours. During the seven days before an academic term's advising deadline, it sends one in-app reminder for each open advising student schedule to that student's assigned advisor and to coordinators. A schedule is open until it is processed. Reminders are deduplicated by recipient, student, and term.
 
@@ -32,7 +32,7 @@ The current implementation includes:
 
 - Role-aware login for students, advisors, coordinators, and administrators.
 - Active and inactive account handling.
-- Password-reset OTP generation with a ten-minute expiry. The current development version prints the OTP in the server terminal instead of sending a real email.
+- Password-reset OTPs sent through SMTP to the email address used to sign in. Reset codes expire after ten minutes and are single-use. Configure `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, and `MAIL_FROM` in `server/.env` for delivery.
 - Client-side logout.
 - Curriculum catalogue data for MET and DMET.
 - Curriculum requirements by major and semester.

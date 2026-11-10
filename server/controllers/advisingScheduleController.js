@@ -304,6 +304,53 @@ exports.listStudentSlotChangeRequests = async (req, res) => {
   } catch { res.status(500).json({ message: 'Unable to load slot-change requests' }); }
 };
 
+// Req 46: compare the current component slot with alternatives, live capacity,
+// and conflicts against the student's other assigned schedule entries.
+exports.getSlotChangeAlternatives = async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.requestId)) return res.status(400).json({ message: 'A valid request ID is required' });
+  try {
+    const student = await getStudent(req, res); if (!student) return;
+    if (req.user.role === 'advisor' && student.assignedAdvisorEmail !== req.user.email) return res.status(403).json({ message: 'You may compare slots only for your assigned advising students' });
+    const schedule = await StudentSchedule.findOne({ student: student._id, scheduleType: 'advising', 'slotChangeRequests._id': req.params.requestId })
+      .populate('term', 'name academicYear season')
+      .populate('entries.course', 'code name')
+      .populate('entries.offering', 'slots')
+      .lean();
+    const request = schedule?.slotChangeRequests.find((item) => String(item._id) === String(req.params.requestId));
+    if (!schedule || !request) return res.status(404).json({ message: 'Slot-change request not found' });
+    const [course, currentOffering, targetOffering] = await Promise.all([
+      Course.findById(request.course).select('code name').lean(),
+      CourseOffering.findById(request.offering).lean(),
+      CourseOffering.findOne({ course: request.course, term: schedule.term?._id || schedule.term, published: true }).lean()
+    ]);
+    if (!targetOffering) return res.status(404).json({ message: 'No published offering exists for this course and term' });
+    const current = currentOffering?.slots?.find((slot) => String(slot._id) === String(request.slot)) || null;
+    const asSlot = (slot) => ({ id: slot._id, type: slot.type, groupNumber: slot.groupNumber, day: slot.day, startTime: slot.startTime, endTime: slot.endTime, room: slot.room, remainingSeats: Math.max(0, Number(slot.maximumCapacity || 0) - Number(slot.assignedStudentCount || 0)) });
+    const clashesFor = (candidate) => (schedule.entries || []).flatMap((entry) => {
+      if (String(entry.course?._id || entry.course) === String(request.course) && String(entry.slot) === String(request.slot)) return [];
+      const slot = entry.offering?.slots?.find((item) => String(item._id) === String(entry.slot));
+      if (!slot || !overlap(slot, candidate)) return [];
+      return [{ courseCode: entry.course?.code || 'Course', courseName: entry.course?.name || '', groupNumber: slot.groupNumber, day: slot.day, startTime: slot.startTime, endTime: slot.endTime }];
+    });
+    const alternatives = (targetOffering.slots || []).filter((slot) => slot.type === request.componentType && String(slot._id) !== String(request.slot)).map((slot) => {
+      const remainingSeats = Math.max(0, Number(slot.maximumCapacity || 0) - Number(slot.assignedStudentCount || 0));
+      const clashes = clashesFor(slot);
+      return { ...asSlot(slot), clashes, available: remainingSeats > 0 && clashes.length === 0 };
+    });
+    res.json({
+      student: { id: student._id, fullName: student.fullName, studentId: student.studentId },
+      term: schedule.term ? { id: schedule.term._id, name: schedule.term.name, academicYear: schedule.term.academicYear, season: schedule.term.season } : null,
+      course: course ? { id: course._id, code: course.code, name: course.name } : null,
+      componentType: request.componentType,
+      currentSlot: current ? asSlot(current) : null,
+      alternatives
+    });
+  } catch (error) {
+    console.error('Unable to compare slot alternatives:', error.message);
+    res.status(500).json({ message: 'Unable to compare slot alternatives' });
+  }
+};
+
 // Req 44 / 45: staff listing across advising schedules, with authorization and
 // filters applied before pagination so page counts reflect the selected criteria.
 exports.listStaffSlotChangeRequests = async (req, res) => {
