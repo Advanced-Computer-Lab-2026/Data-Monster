@@ -129,7 +129,7 @@ exports.getExtraHoursHistory = async (req, res) => {
       ...(payment.withdrawnAt ? [{ status: 'Withdrawn', at: payment.withdrawnAt, note: payment.withdrawalNote || `Withdrawn by ${payment.withdrawnByName || 'the Advisor'}` }] : []),
       ...(payment.history || [])
     ];
-    res.json({ request: { id: request._id, student: request.student, amount: payment.amount || null, decision: request.status, paymentStatus: payment.paymentStatus || (request.status === 'approved' ? 'Awaiting Payment Choice' : null), settlementOption: payment.settlementOption || null, transactionReference: payment.transactionReference || payment.deferredChargeReference || null, history } });
+    res.json({ request: { id: request._id, student: request.student, amount: payment.amount || null, decision: request.status, paymentStatus: payment.paymentStatus || (request.status === 'approved' ? 'Awaiting Payment Choice' : null), settlementOption: payment.settlementOption || null, nextInstallment: payment.nextInstallment || null, transactionReference: payment.transactionReference || payment.deferredChargeReference || null, history } });
   } catch { res.status(500).json({ message: 'Unable to retrieve extra-hours request history' }); }
 };
 

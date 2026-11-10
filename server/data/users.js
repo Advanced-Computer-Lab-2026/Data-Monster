@@ -85,6 +85,7 @@ module.exports = [
   student('Youssef Amin Farid', 'youssef.amin@student.guc.edu.eg', '61-2315', 'advising', 'CS', 8, '8th Semester - Group 2', 2.77, 'Good Academic Standing', 'Reopened', undefined, true, { pendingRequestType: 'Schedule' }),
   // Dedicated fixture account; requirement evaluation students use IDs 61-2401 through 61-2404.
   student('Bachelor Project Eligibility Fixture', 'bachelor.project.fixture@student.guc.edu.eg', '61-2405', 'advising', 'CS', 7, '7th Semester - Group 1', 3.2, 'Good Academic Standing', 'Draft', 'advisor@guc.edu.eg'),
+  student('Omar Requirement Workflow Fixture', 'omar.requirements.fixture@student.guc.edu.eg', '61-2406', 'advising', 'CS', 5, '5th Semester - Group 1', 2.8, 'Good Academic Standing', 'Ready for Student Review', 'advisor@guc.edu.eg'),
 
   // Normal-looking advising students for bachelor-project and credit-limit evaluation cases.
   student('Farida Hassan Mostafa', 'farida.hassan@student.guc.edu.eg', '61-2401', 'advising', 'CS', 8, '8th Semester - Group 1', 2.86, 'Good Academic Standing', 'Not Started', 'advisor@guc.edu.eg'),

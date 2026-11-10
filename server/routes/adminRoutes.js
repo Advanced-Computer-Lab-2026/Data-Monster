@@ -13,7 +13,8 @@ const {
   deleteStudentNotification
 } = require('../controllers/studentDataController');
 const { recordAcademicStanding } = require('../controllers/advisingRequirementController');
-const { listExtraHoursFinancialRecords, getExtraHoursFinancialRecord } = require('../controllers/extraHoursFinancialController');
+const { listExtraHoursFinancialRecords, getExtraHoursFinancialRecord, exportExtraHoursFinancialRecords } = require('../controllers/extraHoursFinancialController');
+const { decideCoordinatorRequest } = require('../controllers/actionRequestController');
 
 const router = express.Router();
 router.use(protect, allowRoles('administrator'));
@@ -36,7 +37,9 @@ router.post('/terms', createTerm);
 router.patch('/terms/:id', updateTerm);
 router.get('/offerings', listOfferings);
 router.get('/extra-hours-financial-records', listExtraHoursFinancialRecords); // Req 101
+router.get('/extra-hours-financial-records/export', exportExtraHoursFinancialRecords); // Req 127
 router.get('/extra-hours-financial-records/:requestId', getExtraHoursFinancialRecord); // Req 101
+router.patch('/action-requests/:requestId/decision', decideCoordinatorRequest); // Req 102 financial reversals and admin decisions
 router.post('/offerings/duplicate', duplicateOfferings);
 router.post('/offerings', createOffering);
 router.patch('/offerings/:offeringId', updateOffering);

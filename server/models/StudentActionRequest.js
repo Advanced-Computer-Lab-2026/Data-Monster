@@ -51,6 +51,13 @@ const StudentActionRequestSchema = new mongoose.Schema({
     nextInstallment: { type: String, trim: true },
     confirmationDate: Date,
     history: { type: [PaymentEventSchema], default: [] },
+    reversal: {
+      requestId: { type: mongoose.Schema.Types.ObjectId, ref: 'StudentActionRequest' },
+      status: { type: String, enum: ['Refunded', 'Cancelled'] },
+      at: Date,
+      byName: String,
+      note: { type: String, trim: true, maxlength: 1000 }
+    },
     // Req 96: who withdrew the request before a Coordinator decision, and when.
     withdrawnAt: Date,
     withdrawnByName: { type: String, trim: true },

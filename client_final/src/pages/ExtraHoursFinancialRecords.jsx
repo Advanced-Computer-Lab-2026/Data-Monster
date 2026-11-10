@@ -16,6 +16,7 @@ export default function ExtraHoursFinancialRecords({ user }) {
   const [modalScale, setModalScale] = useState(1);
   const [message, setMessage] = useState('');
   const [detailMessage, setDetailMessage] = useState('');
+  const [exporting, setExporting] = useState(false);
   const closeButtonRef = useRef(null);
   const modalRef = useRef(null);
   const returnFocusRef = useRef(null);
@@ -89,6 +90,23 @@ export default function ExtraHoursFinancialRecords({ user }) {
     setPage(1);
   };
 
+  const exportRecords = async () => {
+    setExporting(true);
+    try {
+      const params = Object.fromEntries(Object.entries(filters).filter(([, value]) => value !== ''));
+      const { data } = await recordsApi.get('/extra-hours-financial-records/export', { params, responseType: 'blob' });
+      const url = URL.createObjectURL(data);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'extra-hours-financial-records.csv';
+      link.click();
+      URL.revokeObjectURL(url);
+      setMessage('Filtered financial records exported.');
+    } catch (error) {
+      setMessage(error.response?.data?.message || 'Unable to export financial records.');
+    } finally { setExporting(false); }
+  };
+
   const openRecord = async (record) => {
     returnFocusRef.current = document.activeElement;
     setSelected(null);
@@ -113,7 +131,7 @@ export default function ExtraHoursFinancialRecords({ user }) {
 
   const records = result.records || [];
   return <section className="admin-workspace financial-records-page">
-    <div className="financial-hero"><div><span className="admin-eyebrow">FINANCE LEDGER</span><h2>Extra-hours records</h2><p>Find a charge, review its settlement, and inspect the request details.</p></div><button className="admin-secondary" onClick={load} disabled={loading}><span aria-hidden="true">↻</span> Refresh</button></div>
+    <div className="financial-hero"><div><span className="admin-eyebrow">FINANCE LEDGER</span><h2>Extra-hours records</h2><p>Find a charge, review its settlement, and inspect the request details.</p></div><div className="directory-actions"><button className="admin-secondary" onClick={exportRecords} disabled={exporting}>{exporting ? 'Exporting…' : 'Export filtered CSV'}</button><button className="admin-secondary" onClick={load} disabled={loading}><span aria-hidden="true">↻</span> Refresh</button></div></div>
 
     <div className="admin-card financial-filter-card"><div className="financial-filter-heading"><div><span className="financial-section-kicker">RECORD SEARCH</span><h3>Find a financial record</h3></div><button className="financial-clear-button" onClick={clearFilters} disabled={!Object.values(filters).some(Boolean)}>Clear filters</button></div>
       <div className="financial-filter-grid">{field('search', 'Student ID, request ID, or reference')}{field('from', 'From date')}{field('to', 'Through date')}{field('settlementOption', 'Settlement method', OPTIONS)}{field('status', 'Payment status', STATUSES)}</div>

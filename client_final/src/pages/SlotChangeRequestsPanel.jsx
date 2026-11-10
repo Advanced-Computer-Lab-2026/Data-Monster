@@ -67,7 +67,7 @@ export default function SlotChangeRequestsPanel({ mode = 'student', studentId })
   const staff = mode === 'staff';
   return <div className="admin-card">
     <h3>Slot-change requests</h3>
-    <p>{staff ? 'Answer each Pending request with a note. When approving, you may move the student to a replacement slot; the schedule then returns to draft for review.' : 'Requests you sent from your schedule. You can withdraw a request only while it is Pending.'}</p>
+    <p>{staff ? 'Answer each Pending request. Add an optional note, and when approving, you may move the student to a replacement slot; the schedule then returns to draft for review.' : 'Requests you sent from your schedule. You can withdraw a request only while it is Pending.'}</p>
     {message && <div className="admin-message" role="status">{message}</div>}
     <div className="admin-table-wrap"><table className="admin-table">
       <thead><tr><th>Course</th><th>Component</th><th>Current slot</th><th>Submitted</th><th>Status</th><th>Response</th><th>Replacement slot</th><th>Action</th></tr></thead>
@@ -93,14 +93,14 @@ export default function SlotChangeRequestsPanel({ mode = 'student', studentId })
         {decision === 'approved' && <div style={{ gridColumn: '1 / -1' }}>
           {comparisonLoading && <div className="slot-compare-loading">Comparing available slots…</div>}
           {comparisonError && <div className="admin-message" role="alert">{comparisonError}</div>}
-          {!comparisonLoading && comparison && <><SlotChangeComparison comparison={comparison} selectable selectedSlotId={replacementSlotId} onSelect={setReplacementSlotId} />{replacementSlotId && <button type="button" className="admin-secondary" style={{ marginTop: 8 }} onClick={() => setReplacementSlotId('')}>Clear replacement (keep current slot)</button>}</>}
+          {!comparisonLoading && comparison && <><SlotChangeComparison comparison={comparison} selectable selectedSlotId={replacementSlotId} onSelect={setReplacementSlotId} />{replacementSlotId && <button type="button" className="admin-secondary" style={{ marginTop: 8 }} onClick={() => setReplacementSlotId('')}>Clear replacement selection</button>}</>}
         </div>}
-        <label className="admin-field" style={{ gridColumn: '1 / -1' }}>Response note (required)
+        <label className="admin-field" style={{ gridColumn: '1 / -1' }}>Response note (optional)
           <textarea rows="3" maxLength={1000} value={note} onChange={(event) => setNote(event.target.value)} placeholder="Explain your decision to the student" />
         </label>
       </div>
       <div className="directory-actions">
-        <button className={decision === 'approved' ? 'admin-primary' : 'admin-danger'} disabled={busy || !note.trim()}>{busy ? 'Saving…' : `Confirm ${decision === 'approved' ? 'approval' : 'rejection'}`}</button>
+        <button className={decision === 'approved' ? 'admin-primary' : 'admin-danger'} disabled={busy || (decision === 'approved' && !replacementSlotId)}>{busy ? 'Saving…' : `Confirm ${decision === 'approved' ? 'approval' : 'rejection'}`}</button>
         <button type="button" className="admin-secondary" onClick={() => { setResponding(null); setComparison(null); }}>Cancel</button>
       </div>
     </form>}
