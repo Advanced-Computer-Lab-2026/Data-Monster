@@ -6,6 +6,7 @@ const StudentSchedule = require('../models/StudentSchedule');
 const { notifyCoordinators, notifyUser } = require('../services/notifications');
 const { decideExtraHoursRequest } = require('./workflowController');
 const { decideExitExamRequest } = require('./graduationPlanController');
+const { applyExtraHoursReversal } = require('./extraHoursFinancialController');
 
 const labels = { graduationPlan: 'graduation plan', exitExam: 'exit-exam', mandatoryCourseRemoval: 'mandatory-course removal', extraHours: 'extra-hours', financialReversal: 'financial-reversal', deferredCharge: 'deferred-charge', slotChange: 'slot-change' };
 const coordinatorKinds = ['graduationPlan', 'exitExam', 'mandatoryCourseRemoval', 'extraHours', 'financialReversal', 'deferredCharge'];
@@ -30,6 +31,18 @@ exports.submitActionRequest = async (req, res) => {
   if (type === 'slotChange' && req.user.role !== 'advisingStudent') return res.status(403).json({ message: 'Slot-change requests are available to advising students only' });
   if (type === 'extraHours' && req.user.role !== 'advisingStudent') return res.status(403).json({ message: 'Extra-hours requests are available to advising students only' });
   if (type === 'deferredCharge' && req.user.role !== 'advisingStudent') return res.status(403).json({ message: 'Deferred-charge requests are available to advising students only' });
+  if (['financialReversal', 'deferredCharge'].includes(type)) {
+    if (req.user.role !== 'advisingStudent') return res.status(403).json({ message: 'Financial requests are available to advising students only' });
+    if (!mongoose.isValidObjectId(relatedId)) return res.status(400).json({ message: 'Select the extra-hours request to reverse' });
+    if (!String(details || '').trim()) return res.status(400).json({ message: 'Describe why the extra-hours request was cancelled' });
+    try {
+      const target = await StudentActionRequest.findOne({ _id: relatedId, student: req.user._id, type: 'extraHours' }).select('status extraHours.paymentStatus extraHours.reversal').lean();
+      const expected = type === 'financialReversal' ? 'Paid' : 'Deferred to Next Installment';
+      if (!target || target.extraHours?.paymentStatus !== expected || target.extraHours?.reversal) return res.status(409).json({ message: `Only an unreversed ${expected.toLowerCase()} extra-hours charge is eligible` });
+      const alreadyRequested = await StudentActionRequest.exists({ student: req.user._id, type, relatedId: String(relatedId), status: { $in: ['requiresAction', 'approved', 'settled'] } });
+      if (alreadyRequested) return res.status(409).json({ message: 'A financial request for this charge is already open or completed' });
+    } catch { return res.status(500).json({ message: 'Unable to validate the financial request' }); }
+  }
   try {
     const advisor = type === 'slotChange' && req.user.assignedAdvisorEmail
       ? await User.findOne({ email: req.user.assignedAdvisorEmail, role: 'advisor', isActive: true }) : null;
@@ -90,6 +103,17 @@ exports.decideCoordinatorRequest = async (req, res) => {
     if (request.type === 'extraHours') return decideExtraHoursRequest(req, res);
     // Req 109: exit-exam decisions need a response note and a re-check of the single failed course.
     if (request.type === 'exitExam') return decideExitExamRequest(req, res);
+    if (['financialReversal', 'deferredCharge'].includes(request.type)) {
+      if (decision === 'approved') {
+        const reversal = await applyExtraHoursReversal({ actionRequest: request, actor: req.user, note: decisionNote });
+        if (reversal.error) return res.status(reversal.status || 409).json({ message: reversal.error });
+        request.status = 'settled';
+      } else request.status = 'rejected';
+      request.decisionNote = decisionNote; request.decidedByName = req.user.fullName; request.decidedByEmail = req.user.email; request.decidedByRole = req.user.role; request.decidedAt = new Date();
+      await request.save();
+      if (decision === 'rejected') await notifyUser(request.student, `${labels[request.type]} request rejected`, `Your request was rejected.${decisionNote ? ` Note: ${decisionNote}` : ''}`);
+      return res.json({ message: 'Financial request decision saved', request });
+    }
     if (request.type === 'mandatoryCourseRemoval' && decision === 'approved' && !request.mandatoryCourseRemoval?.course) {
       return res.status(409).json({ message: 'This mandatory-course removal request has no course attached and cannot be approved' });
     }

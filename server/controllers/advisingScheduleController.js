@@ -140,44 +140,48 @@ exports.setBachelorProjectSeason = async (req, res) => {
 // Moves one assigned course component to another slot of the same course (used by Req 41 approvals too).
 // Returns { status, body } instead of writing the response so callers can reuse it.
 async function moveAssignedSlot(student, { termId, courseId, componentType, slotId }) {
-  const schedule = await StudentSchedule.findOne({ student: student._id, term: termId, scheduleType: 'advising', status: { $in: ['draft', 'readyForStudentReview', 'processed'] } }).sort({ updatedAt: -1 });
+  const session = await mongoose.startSession();
+  try {
+    return await session.withTransaction(async () => {
+  const schedule = await StudentSchedule.findOne({ student: student._id, term: termId, scheduleType: 'advising', status: { $in: ['draft', 'readyForStudentReview', 'processed'] } }).sort({ updatedAt: -1 }).session(session);
   if (!schedule) return { status: 404, body: { message: 'Editable advising schedule not found' } };
   const sameCourseComponent = [];
   for (let i = 0; i < schedule.entries.length; i += 1) {
     const entry = schedule.entries[i];
-    const offering = await CourseOffering.findById(entry.offering).populate('course', 'code');
+    const offering = await CourseOffering.findById(entry.offering).populate('course', 'code').session(session);
     const slot = offering?.slots.id(entry.slot);
     if (String(entry.course) === String(courseId) && slot?.type === componentType) sameCourseComponent.push(i);
   }
   if (!sameCourseComponent.length) return { status: 404, body: { message: 'The course component is not assigned in this schedule' } };
   const entryIndex = sameCourseComponent[0];
   const current = schedule.entries[entryIndex];
-  const currentOffering = await CourseOffering.findById(current.offering).populate('course', 'code');
+  const currentOffering = await CourseOffering.findById(current.offering).populate('course', 'code').session(session);
   const currentSlot = currentOffering?.slots.id(current.slot);
-  const targetOffering = await CourseOffering.findOne({ course: courseId, term: termId, published: true });
+  const targetOffering = await CourseOffering.findOne({ course: courseId, term: termId, published: true }).session(session);
   const targetSlot = targetOffering?.slots.id(slotId);
   if (!currentSlot || !targetSlot || targetSlot.type !== componentType) return { status: 400, body: { message: 'Choose an available slot for the same course component' } };
   if (String(current.offering) === String(targetOffering._id) && String(current.slot) === String(slotId)) return { status: 200, body: { message: 'This slot is already assigned' } };
   for (let i = 0; i < schedule.entries.length; i += 1) {
     if (i === entryIndex) continue;
     const entry = schedule.entries[i];
-    const offering = await CourseOffering.findById(entry.offering);
+    const offering = await CourseOffering.findById(entry.offering).session(session);
     const slot = offering?.slots.id(entry.slot);
     if (slot && overlap(slot, targetSlot)) return { status: 409, body: { message: 'The selected slot overlaps another assigned class' } };
   }
-  const reserve = await CourseOffering.updateOne({ _id: targetOffering._id, slots: { $elemMatch: { _id: slotId, assignedStudentCount: { $lt: targetSlot.maximumCapacity } } }, published: true }, { $inc: { 'slots.$[slot].assignedStudentCount': 1 } }, { arrayFilters: [{ 'slot._id': slotId, 'slot.assignedStudentCount': { $lt: targetSlot.maximumCapacity } }] });
+  const reserve = await CourseOffering.updateOne({ _id: targetOffering._id, slots: { $elemMatch: { _id: slotId, assignedStudentCount: { $lt: targetSlot.maximumCapacity } } }, published: true }, { $inc: { 'slots.$[slot].assignedStudentCount': 1 } }, { arrayFilters: [{ 'slot._id': slotId, 'slot.assignedStudentCount': { $lt: targetSlot.maximumCapacity } }], session });
   if (!reserve.modifiedCount) return { status: 409, body: { message: 'The selected slot has no remaining capacity' } };
   const oldOfferingId = current.offering; const oldSlotId = current.slot;
   let updated;
   try {
-    updated = await StudentSchedule.updateOne({ _id: schedule._id, status: { $in: ['draft', 'readyForStudentReview', 'processed'] }, entries: { $elemMatch: { course: courseId, offering: oldOfferingId, slot: oldSlotId } } }, { $set: { 'entries.$.offering': targetOffering._id, 'entries.$.slot': targetSlot._id, status: 'draft' }, $unset: { reviewedAt: 1, reviewedBy: 1 } });
+    updated = await StudentSchedule.updateOne({ _id: schedule._id, status: { $in: ['draft', 'readyForStudentReview', 'processed'] }, entries: { $elemMatch: { course: courseId, offering: oldOfferingId, slot: oldSlotId } } }, { $set: { 'entries.$.offering': targetOffering._id, 'entries.$.slot': targetSlot._id, status: 'draft' }, $unset: { reviewedAt: 1, reviewedBy: 1 } }, { session });
     if (!updated.modifiedCount) throw Object.assign(new Error('The schedule changed while you were editing it. Reload and try again.'), { status: 409 });
   } catch (error) {
-    await CourseOffering.updateOne({ _id: targetOffering._id }, { $inc: { 'slots.$[slot].assignedStudentCount': -1 } }, { arrayFilters: [{ 'slot._id': slotId, 'slot.assignedStudentCount': { $gt: 0 } }] });
     throw error;
   }
-  if (schedule.status !== 'processed') await CourseOffering.updateOne({ _id: oldOfferingId }, { $inc: { 'slots.$[slot].assignedStudentCount': -1 } }, { arrayFilters: [{ 'slot._id': oldSlotId, 'slot.assignedStudentCount': { $gt: 0 } }] });
+  await CourseOffering.updateOne({ _id: oldOfferingId }, { $inc: { 'slots.$[slot].assignedStudentCount': -1 } }, { arrayFilters: [{ 'slot._id': oldSlotId, 'slot.assignedStudentCount': { $gt: 0 } }], session });
   return { status: 200, body: { message: 'Assigned slot changed', status: 'draft' }, offeringId: targetOffering._id, slotId: targetSlot._id };
+    });
+  } finally { await session.endSession(); }
 }
 
 exports.changeAssignedSlot = async (req, res) => {
@@ -407,10 +411,10 @@ exports.decideSlotChangeRequest = async (req, res) => {
   if (!['approved', 'rejected'].includes(decision)) return res.status(400).json({ message: 'decision must be approved or rejected' });
   if (note !== undefined && note !== null && typeof note !== 'string') return res.status(400).json({ message: 'note must be a string' });
   const responseNote = typeof note === 'string' ? note.trim() : '';
-  if (!responseNote) return res.status(400).json({ message: 'A response note is required' });
   if (responseNote.length > 1000) return res.status(400).json({ message: 'The response note must be 1000 characters or fewer' });
   if (!mongoose.isValidObjectId(req.params.requestId)) return res.status(400).json({ message: 'A valid request ID is required' });
   if (replacementSlotId && !mongoose.isValidObjectId(replacementSlotId)) return res.status(400).json({ message: 'replacementSlotId must be a valid slot ID' });
+  if (decision === 'approved' && !replacementSlotId) return res.status(400).json({ message: 'Choose an exact replacement slot before approving this request' });
   if (decision === 'rejected' && replacementSlotId) return res.status(400).json({ message: 'A replacement slot can only be given when approving' });
   try {
     const student = await getStudent(req, res); if (!student) return;

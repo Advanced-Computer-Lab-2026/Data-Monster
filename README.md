@@ -5,11 +5,20 @@
 Students can connect Google Calendar from **Weekly schedule**. The OAuth consent requests only the Google Calendar events scope; the application never requests or stores a calendar password. Calendar refresh tokens are encrypted in MongoDB using `CALENDAR_TOKEN_ENCRYPTION_KEY`. Configure a Google OAuth web client with the callback URI from `server/.env.example`. Sync creates or updates weekly recurring events from the processed schedule for the term's teaching period using `UNIVERSITY_TIMEZONE` (default `Africa/Cairo`), and removes stale events for that term. Events include course code/name, slot type, time, room, and listed instructor.
 add to .env:
 ```
+PORT=5000
+MONGO_URI=mongodb+srv://warsha:warsha@cluster0.kmazucj.mongodb.net/UniversityScheduleDB?retryWrites=true&w=majority
+
 GOOGLE_OAUTH_CLIENT_ID=819661556769-e54e6krr0eecjbnqbbgh1hj4gas588vs.apps.googleusercontent.com
 GOOGLE_OAUTH_CLIENT_SECRET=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
 GOOGLE_CALENDAR_REDIRECT_URI=http://localhost:5000/api/calendar/google/callback
 CALENDAR_TOKEN_ENCRYPTION_KEY=370cd096da39cdf4ab951e92dc143ceeed6a54fc64826b4328711694ab4347a9
 UNIVERSITY_TIMEZONE=Africa/Cairo
+
+SMTP_HOST=smtp.gmail.com
+SMTP_PORT=587
+SMTP_USER=mohamed.hesham.elsegeeny@gmail.com
+SMTP_PASS=mnnxxhcdhsnncdln
+MAIL_FROM=mohamed.hesham.elsegeeny@gmail.com
 ```
 
 Student action requests are submitted and listed at `POST/GET /api/students/action-requests/me`. Request `type` may be `graduationPlan`, `exitExam`, `mandatoryCourseRemoval`, `extraHours`, `financialReversal`, `deferredCharge`, or `slotChange`. Graduation-plan, exit-exam, mandatory-course-removal, extra-hours, financial-reversal, and deferred-charge submissions create coordinator in-app notifications. Slot-change requests notify the student's assigned advisor and can be decided at `/api/advisor/slot-change-requests/:requestId/decision`. Coordinators resolve their action queue at `/api/coordinator/action-requests/:requestId/decision`. Students receive in-app notifications for decisions, relevant group-swap openings/completions, schedule review/processing/reopening, and wallet payments/refunds. Deferred charges and financial reversals become settled only after their matching wallet payment/refund is recorded.
@@ -300,6 +309,20 @@ For a complete local/evaluation dataset, run the idempotent full fixture seeder 
 
 ```powershell
 npm run seed:all
+```
+
+Add the dedicated Requirement 48, 97, 102, and 127 workflow cases after the full seed:
+
+```powershell
+npm run seed:requirement-workflows
+```
+
+This adds the advising test account `61-2406` (`omar.requirements.fixture@student.guc.edu.eg`, password `password123`), a ready-for-review schedule with pending/approved/rejected slot-change examples, and financial records covering wallet/gateway payment, deferral, awaiting choice, failed/cancelled payment, completed reversal, and pending refund/cancellation decisions. The seed upserts only that fixture student, its schedule, and fixed test record IDs; it does not clear collections or rewrite other students.
+
+With the backend running on port `5000`, exercise the API cases and restore the fixture afterward:
+
+```powershell
+npm run test:requirement-workflows
 ```
 
 This upserts the role accounts and MET/DMET curriculum, adds 10 real elective catalogue entries plus two disposable course-validation fixtures, creates open Winter/Spring/Summer 2027 terms and a closed Winter 2026 term, and prepares published/draft offerings and two-group standard templates for both majors wherever the loaded curriculum has course requirements. Semester 8 has a bachelor-project requirement but no schedulable catalogue course in this branch. The seeder also adds processed normal-student schedules, ready/draft/processed advising schedules, transcript history, all six preference types, read and unread notifications, refund/payment wallet history, and advisor assignment/roster audit examples. It never clears collections; the named demo records are refreshed, and unrelated records are retained.
