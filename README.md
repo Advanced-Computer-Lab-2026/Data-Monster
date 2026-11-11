@@ -652,3 +652,253 @@ The requirements seed is repeatable and does not clear data. It adds four fictio
 ## License
 
 This project is developed for the Advanced Computer Lab course and is not currently distributed under a separate open-source license.
+
+
+# University Schedule Management System: Course README
+
+## Project Title
+
+**University Schedule Management System**
+
+## Motivation
+
+The course defines this project as a centralized web platform for students, advisors, coordinators, and administrators. Its purpose is to help advisors set advising students' schedules and streamline related work that is usually handled on paper. The system requirements workbook defines the detailed behavior.
+
+## Build Status
+
+Last recorded checks found that the frontend production build succeeded and all 73 backend JavaScript files passed syntax checks. Database-backed API checks and seed scripts could not be verified because the configured MongoDB Atlas host returned a DNS connection error (`ECONNREFUSED`).
+
+Known issues and limits:
+
+- Database-dependent workflows need a reachable MongoDB database and have not been verified against it.
+- User passwords are stored and compared as plaintext in the current development implementation.
+- The access-token helper is a development implementation, not a production authentication system.
+- SMTP email and Google Calendar features need valid external-service configuration.
+- Five real application screenshots still need to be added to this README.
+- The original README text above this section still contains a literal placeholder, an outdated note about graduation plans, and credential-like values in an environment example. Replace those safely after deciding what original material to retain; rotate any exposed values that are real.
+- The course says to use its linked README template. That template is not present in the project folder, so this section follows the rubric headings and still needs to be checked against the official template.
+- The README should describe only features that work across the frontend, backend, and database; unverified items must be identified as such.
+
+## Code Style
+
+The backend uses CommonJS modules. Express routes delegate work to controller functions; Mongoose models describe stored records; authentication and role middleware protect routes. The frontend uses React function components and hooks, React Router for navigation, and Axios for API requests.
+
+Names generally use `camelCase` for variables and functions, `PascalCase` for React components and model names, and uppercase names for constants. Backend validation and authorization are required even when the frontend also validates a form.
+
+## Screenshots
+
+The course rubric accepts screenshots or a video. When using screenshots, it requires at least five. No application screenshots are included here yet. Add actual captures of the running system in the following places, then replace these notes with Markdown image links:
+
+1. Login: `docs/screenshots/login.png`
+2. Student weekly schedule: `docs/screenshots/student-weekly-schedule.png`
+3. Advisor advising-student list: `docs/screenshots/advisor-students.png`
+4. Coordinator workflow dashboard: `docs/screenshots/coordinator-workflow-dashboard.png`
+5. Administrator academic setup: `docs/screenshots/administrator-academic-setup.png`
+
+Use test data and ensure screenshots do not show passwords, tokens, connection strings, or private account credentials.
+
+## Tech/Framework Used
+
+MERN is required by the course: **MongoDB, Express.js, React.js, and Node.js**. The project also uses:
+
+- Mongoose for MongoDB models and queries.
+- Vite to run and build the React client.
+- React Router for client-side navigation.
+- Axios for HTTP requests.
+- Nodemailer for SMTP email.
+- Google OAuth and Google Calendar API for optional calendar synchronization.
+- The `xlsx` package for workbook-related frontend functionality.
+
+## Features
+
+The project implements the system requirements in the workbook. Its current feature areas include:
+
+- Role-based login for normal students, advising students, advisors, coordinators, and administrators.
+- Student directory, search and filters, profile management, account activation status, and academic history.
+- MET/DMET curriculum, course catalogue, academic terms, course offerings, and CSV course import.
+- Standard schedule templates, group assignment, weekly schedule display, schedule export, and whole-schedule swaps.
+- Advising preferences and schedules, mandatory-course handling, review, processing, reopening, and schedule history.
+- Slot-change requests, advisor assignments, extra-hours requests, payment and deferred-charge records, and financial reversals.
+- Graduation plans, exit-exam requests, notifications, coordinator workflow views, reminders, and optional Google Calendar synchronization.
+
+Requirements are considered complete only when their frontend, backend, and database behavior work together. The course does not award partial credit for a requirement that is only partly implemented. No extra Sprint 3 features are required in this Sprint 2 feature list.
+
+## Code Examples
+
+These are short excerpts from project functions. The full implementations are in the referenced source files.
+
+### 1. Generate a one-time password
+Source: `server/controllers/authController.js`
+
+```js
+const makeOtp = () => crypto.randomInt(100000, 1000000).toString();
+```
+
+### 2. Hash an OTP before storing it
+Source: `server/controllers/authController.js`
+
+```js
+const hashOtp = (otp) =>
+  crypto.createHash('sha256').update(String(otp)).digest('hex');
+```
+
+### 3. Compare OTP hashes safely
+Source: `server/controllers/authController.js`
+
+```js
+const matchesOtp = (storedHash, otp) => {
+  if (!storedHash || !/^([a-f\d]{64})$/i.test(storedHash)) return false;
+  const expected = Buffer.from(storedHash, 'hex');
+  const received = Buffer.from(hashOtp(otp), 'hex');
+  return crypto.timingSafeEqual(expected, received);
+};
+```
+
+### 4. Authenticate a user
+Source: `server/controllers/authController.js`
+
+```js
+exports.login = async (req, res) => {
+  const { password } = req.body;
+  const email = req.body.email?.trim().toLowerCase();
+
+  if (!email || !password) {
+    return res.status(400).json({ message: 'Email and password are required' });
+  }
+
+  const user = await User.findOne({ email });
+  if (!user) return res.status(404).json({ message: 'User not found' });
+  if (!user.isActive) return res.status(403).json({ message: 'Account is inactive' });
+  if (user.password !== password) return res.status(401).json({ message: 'Invalid credentials' });
+
+  // The full function creates and returns the authenticated session data.
+};
+```
+
+### 5. Validate and import catalogue courses from CSV
+Source: `server/controllers/courseImportController.js`
+
+```js
+exports.importCourses = async (req, res) => {
+  if (typeof req.body !== 'string' || !req.body.trim()) {
+    return res.status(400).json({ message: 'Upload a non-empty CSV file.' });
+  }
+
+  const result = parseCourseCsv(req.body);
+  if (result.errors.length) {
+    return res.status(400).json({
+      message: 'No courses were imported.',
+      errors: result.errors
+    });
+  }
+
+  const operations = result.courses.map((course) => ({
+    updateOne: {
+      filter: { code: course.code },
+      update: { $set: course },
+      upsert: true
+    }
+  }));
+  const outcome = await Course.bulkWrite(operations, { ordered: true });
+  res.json({
+    message: 'Course CSV imported successfully.',
+    imported: outcome.upsertedCount + outcome.matchedCount,
+    created: outcome.upsertedCount,
+    updated: outcome.matchedCount
+  });
+};
+```
+
+## Installation
+
+Install Node.js and npm, Git, MongoDB locally or use a reachable MongoDB Atlas database, and Postman. VS Code is used as the project editor.
+
+Install the dependencies:
+
+```powershell
+cd server
+npm install
+
+cd ..\client_final
+npm install
+```
+
+Create `server/.env` with your own database connection. Do not paste real credentials into this README or commit them:
+
+```env
+PORT=5000
+MONGO_URI=<your-mongodb-connection-string>
+```
+
+Configure SMTP and Google OAuth environment variables only if you intend to use those integrations. Seed a test database from the `server` directory:
+
+```powershell
+npm run seed:all
+```
+
+Run the backend in one terminal:
+
+```powershell
+cd server
+npm start
+```
+
+Run the frontend in another terminal:
+
+```powershell
+cd client_final
+npm install
+npm run dev
+```
+
+Open `http://localhost:5001`. The Vite development server proxies API requests to the backend at `http://localhost:5000`.
+
+## API References
+
+Protected routes require an `Authorization: Bearer <token>` header. The following routes are examples; the existing README above documents more endpoints and request details.
+
+| Method | Route | Purpose |
+| --- | --- | --- |
+| `POST` | `/api/auth/login` | Sign in and receive an access token. |
+| `GET` | `/api/auth/me` | Get the signed-in user's profile. |
+| `GET` | `/api/students/:studentId/schedule` | View an authorized student's weekly schedule. |
+| `GET` | `/api/students/:studentId/schedule/export` | Download a processed schedule as CSV. |
+| `GET` | `/api/advisor/advising-students` | List and filter advising students. |
+| `GET` | `/api/coordinator/workflow-dashboard` | View coordinator workflow status. |
+| `POST` | `/api/admin/courses/import` | Import courses from CSV. |
+
+## Tests
+
+The repository includes database-backed integration tests and API-check scripts. Use an isolated local test database for the integration tests; do not point them at production data. The tests have not been rerun as part of this README update.
+
+Run the integration suites from `server`:
+
+```powershell
+npm run test:graduation
+npm run test:mandatory-removals
+node --test tests/extraHoursFinancialRecords.test.js
+```
+
+The suite includes more than five test cases. Examples are:
+
+1. Graduation options use transcript records and exclude courses from the other major.
+2. Graduation plans reject omitted, duplicate, and unknown remaining courses.
+3. Graduation plans enforce prerequisite ordering.
+4. Mandatory-course requests support combined advisor, status, and date filters.
+5. Financial-record APIs reject unauthorized users and invalid paging or IDs.
+
+The repository also includes `npm run test:reqs` and `npm run test:requirement-workflows` for API checks against seeded data. Postman can be used for manual checks; the course accepts Postman test screenshots as evidence.
+
+## Contribute
+
+Contribute through a feature branch and pull request. Keep each change focused on a requirement, preserve role-based access, add or update tests, run the relevant checks, and describe the requirement and test results in the pull request. Each team member should make meaningful commits that show their own contribution.
+
+## Credits
+
+The project scope, functional requirements, and MET/DMET curriculum come from the Advanced Computer Lab course materials and the system requirements workbook. The project uses the frameworks and libraries listed in the technologies section and package manifests.
+
+Add the exact URLs for online documentation, tutorials, videos, and other sources the team used. The existing project files do not record those sources, so the team must supply them here; include YouTube videos if used.
+
+## License
+
+The project does not currently declare a separate open-source license. The `ISC` value in `server/package.json` is package metadata and should not be treated as the license for the entire project. Check the licenses of third-party packages and services used, and list the applicable license names and notices here before submission.
