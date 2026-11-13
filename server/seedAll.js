@@ -19,6 +19,10 @@ const { courses, requirements } = require('./data/curriculum');
 
 dotenv.config();
 
+const userSeedFilter = (user) => user.studentId
+  ? { studentId: user.studentId }
+  : { email: user.email };
+
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const termSpecs = [
   { name: 'Winter 2027', academicYear: '2026/2027', season: 'Winter', termStart: '2026-10-01', termEnd: '2027-02-28', teachingStart: '2026-10-15', teachingEnd: '2027-02-15', advisingDeadline: '2026-11-15', wholeScheduleSwapDeadline: '2027-02-01' },
@@ -72,7 +76,7 @@ function slotAt(index, groupNumber, code, type, maximumCapacity = 30) {
 }
 
 async function seedUsersAndCurriculum() {
-  await User.bulkWrite(users.map((user) => ({ updateOne: { filter: { email: user.email }, update: { $set: user }, upsert: true } })));
+  await User.bulkWrite(users.map((user) => ({ updateOne: { filter: userSeedFilter(user), update: { $set: user }, upsert: true } })));
   const preparedCourses = courses.map((item) => {
     const placements = requirements.filter((requirement) => requirement.courseCode === item.code);
     const majors = [...new Set(placements.map((requirement) => requirement.major).filter((major) => major !== 'ALL'))];
@@ -109,7 +113,7 @@ async function upsertEvaluationOffering(courseCode, term, slot, instructors, eli
 
 async function seedRequirementEvaluationData(termsByName) {
   const fixtureStudents = users.filter((user) => requirementTestStudentIds.has(user.studentId));
-  await User.bulkWrite(fixtureStudents.map((user) => ({ updateOne: { filter: { email: user.email }, update: { $set: user }, upsert: true } })));
+  await User.bulkWrite(fixtureStudents.map((user) => ({ updateOne: { filter: userSeedFilter(user), update: { $set: user }, upsert: true } })));
   await Course.bulkWrite(requirementTestCourses.map((item) => ({ updateOne: { filter: { code: item.code }, update: { $set: item }, upsert: true } })));
   // bulkWrite does not apply mongoose schema defaults; write the documented default
   // so the seeded curriculum and the advising eligibility query use the same scope.
