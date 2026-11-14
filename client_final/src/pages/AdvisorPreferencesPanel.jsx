@@ -11,6 +11,14 @@ export default function AdvisorPreferencesPanel() {
   const [termId, setTermId] = useState('');
   const [result, setResult] = useState(null);
   const [message, setMessage] = useState('');
+  const [detailsOpen, setDetailsOpen] = useState(false);
+
+  useEffect(() => {
+    if (!detailsOpen) return undefined;
+    const closeOnEscape = (event) => { if (event.key === 'Escape') setDetailsOpen(false); };
+    document.addEventListener('keydown', closeOnEscape);
+    return () => document.removeEventListener('keydown', closeOnEscape);
+  }, [detailsOpen]);
 
   useEffect(() => {
     Promise.all([studentsApi.get('/advising-roster'), preferencesApi.get('/terms')])
@@ -53,13 +61,15 @@ export default function AdvisorPreferencesPanel() {
     {result && <>
       <p><strong>{result.message}</strong></p>
       {result.submitted && <>
-        <p>Last updated: {new Date(result.preferences.lastUpdatedAt).toLocaleString()}</p>
-        {result.preferences.items.length > 0
-          ? <div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Priority</th><th>Type</th><th>Preference</th></tr></thead>
-            <tbody>{result.preferences.items.map((item) => <tr key={item.priority}><td>{item.priority}</td><td>{KIND_LABELS[item.kind]}</td><td>{describeItem(item)}</td></tr>)}</tbody></table></div>
-          : <p>The student submitted no ranked preferences.</p>}
-        {result.preferences.note && <p><strong>Student note:</strong> {result.preferences.note}</p>}
+        <p>{result.preferences.items.length} ranked preference{result.preferences.items.length === 1 ? '' : 's'} · Updated {new Date(result.preferences.lastUpdatedAt).toLocaleString()}</p>
+        <button type="button" className="admin-secondary" onClick={() => setDetailsOpen(true)}>View preferences</button>
       </>}
     </>}
+    {detailsOpen && result?.submitted && <div className="advisor-info-modal-overlay" role="presentation" onClick={() => setDetailsOpen(false)}><section className="admin-card advisor-info-modal" role="dialog" aria-modal="true" aria-labelledby="advisor-preferences-title" onClick={(event) => event.stopPropagation()}>
+      <header className="advisor-info-modal-heading"><div><span className="admin-eyebrow">ADVISING</span><h3 id="advisor-preferences-title">Student scheduling preferences</h3><p>{students.find((student) => String(student.id) === String(studentKey))?.fullName || 'Selected student'} · {terms.find((term) => String(term.id) === String(termId))?.name || 'Selected term'}</p></div><button type="button" className="slot-change-modal-close" aria-label="Close preferences" onClick={() => setDetailsOpen(false)}>×</button></header>
+      <p>Last updated: {new Date(result.preferences.lastUpdatedAt).toLocaleString()}</p>
+      {result.preferences.items.length > 0 ? <div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Priority</th><th>Type</th><th>Preference</th></tr></thead><tbody>{result.preferences.items.map((item) => <tr key={item.priority}><td>{item.priority}</td><td>{KIND_LABELS[item.kind]}</td><td>{describeItem(item)}</td></tr>)}</tbody></table></div> : <p>The student submitted no ranked preferences.</p>}
+      {result.preferences.note && <div className="advisor-student-note"><strong>Student note</strong><p>{result.preferences.note}</p></div>}
+    </section></div>}
   </section>;
 }

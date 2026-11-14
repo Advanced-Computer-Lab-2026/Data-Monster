@@ -1,8 +1,8 @@
 const scheduleNavigationByRole = {
   normalStudent: [
     ['schedules', 'My Schedule'],
-    ['schedule-swap', 'Schedule Swap'],
     ['registered-courses', 'Registered Courses'],
+    ['schedule-swap', 'Schedule Swap'],
     ['scheduling-requests', 'My Requests'],
   ],
   advisingStudent: [

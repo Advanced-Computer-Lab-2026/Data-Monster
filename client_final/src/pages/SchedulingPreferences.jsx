@@ -25,7 +25,7 @@ const isDayKind = (k) => ['preferredDay', 'avoidedDay', 'dayOff'].includes(k);
 const isTimeKind = (k) => ['preferredTime', 'avoidedTime'].includes(k);
 
 // Req 57: advising students submit / update ranked scheduling preferences before the advising deadline.
-export default function SchedulingPreferences() {
+export default function SchedulingPreferences({ embedded = false }) {
   const { requestConfirmation } = useConfirmation();
   const [terms, setTerms] = useState([]);
   const [termId, setTermId] = useState('');
@@ -92,11 +92,12 @@ export default function SchedulingPreferences() {
 
   const closed = term && !term.isOpen;
 
-  return <section className="admin-workspace preferences-page">
-    <div className="admin-heading preferences-heading">
+  return <section className={`admin-workspace preferences-page${embedded ? ' preferences-embedded' : ''}`}>
+    {!embedded && <div className="admin-heading preferences-heading">
       <div><span className="admin-eyebrow">ADVISING</span><h2>Scheduling Preferences</h2></div>
       {meta && <p className="preferences-updated"><span>Last updated</span><strong>{new Date(meta.lastUpdatedAt).toLocaleString()}</strong></p>}
-    </div>
+    </div>}
+    {embedded && meta && <p className="preferences-updated preferences-embedded-updated"><span>Last updated</span><strong>{new Date(meta.lastUpdatedAt).toLocaleString()}</strong></p>}
     {message && <div className="admin-message" role="status">{message}</div>}
     <form className="admin-card admin-form" onSubmit={save}>
       <div className="admin-form-grid preferences-term-grid">

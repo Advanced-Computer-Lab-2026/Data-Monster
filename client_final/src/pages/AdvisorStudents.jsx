@@ -43,6 +43,12 @@ export default function AdvisorStudents({ user }) {
   };
 
   useEffect(() => { load(); }, []);
+  useEffect(() => {
+    if (!selectedStudent) return undefined;
+    const closeOnEscape = (event) => { if (event.key === 'Escape') { setShowGraduationPlan(false); setSelectedStudent(null); } };
+    document.addEventListener('keydown', closeOnEscape);
+    return () => document.removeEventListener('keydown', closeOnEscape);
+  }, [selectedStudent]);
 
   const updateFilter = (key, value) => setFilters((current) => ({ ...current, [key]: value }));
   const clearFilters = () => {
@@ -69,17 +75,14 @@ export default function AdvisorStudents({ user }) {
 
   if (selectedStudent) {
     const isMyStudent = String(selectedStudent.assignedAdvisor?.email || selectedStudent.assignedAdvisorEmail || '').toLowerCase() === String(user.email || '').toLowerCase();
-    if (showGraduationPlan) return <GraduationPlan student={selectedStudent} onBack={() => setShowGraduationPlan(false)} />;
-    return <section className="admin-workspace">
-      <div className="admin-heading"><div>
-        <span className="admin-eyebrow">ADVISING</span>
-        <h2>{selectedStudent.fullName}</h2>
-        <p>{selectedStudent.studentId || 'Student ID unavailable'} · {selectedStudent.email}</p>
-      </div></div>
-      <div className="admin-card advisor-student-detail">
-        <button className="admin-secondary" type="button" onClick={() => setSelectedStudent(null)}>Back to students</button>
-        {isMyStudent && <button className="admin-primary" type="button" onClick={() => setShowGraduationPlan(true)}>Graduation plan</button>}
-        {!isMyStudent && <div className="admin-message" role="alert">You cannot set a graduation plan for this student because you are not their advisor.</div>}
+    if (showGraduationPlan) return <section className="advisor-info-modal-overlay" role="presentation" onClick={() => setShowGraduationPlan(false)}><div className="advisor-info-modal advisor-graduation-modal" role="dialog" aria-modal="true" aria-label={`Graduation plan for ${selectedStudent.fullName}`} onClick={(event) => event.stopPropagation()}><GraduationPlan student={selectedStudent} onBack={() => setShowGraduationPlan(false)} /></div></section>;
+    return <section className="advisor-student-modal-overlay" role="presentation" onClick={() => setSelectedStudent(null)}>
+      <div className="advisor-student-modal admin-card" role="dialog" aria-modal="true" aria-labelledby="advisor-student-title" onClick={(event) => event.stopPropagation()}>
+        <header className="advisor-student-modal-heading"><div><span className="admin-eyebrow">STUDENT DETAILS</span><h2 id="advisor-student-title">{selectedStudent.fullName}</h2><p>{selectedStudent.studentId || 'Student ID unavailable'} · {selectedStudent.email}</p></div><button className="slot-change-modal-close" type="button" aria-label="Close student details" onClick={() => setSelectedStudent(null)}>×</button></header>
+        <div className="advisor-student-modal-actions">
+          {isMyStudent && <button className="admin-primary" type="button" onClick={() => setShowGraduationPlan(true)}>Graduation plan</button>}
+          {!isMyStudent && <span className="advisor-student-readonly">Graduation plan actions are available only for your assigned students.</span>}
+        </div>
         <dl>
           <dt>Major</dt><dd>{selectedStudent.major || 'Not available'}</dd>
           <dt>Current semester</dt><dd>{selectedStudent.currentSemester || 'Not available'}</dd>
@@ -90,9 +93,9 @@ export default function AdvisorStudents({ user }) {
           <dt>Blocking step</dt><dd>{selectedStudent.blockingStep || 'None'}</dd>
           <dt>Last updated</dt><dd>{formatDate(selectedStudent.updatedAt)}</dd>
         </dl>
+        {isMyStudent && <ExtraHoursRequestPanel student={selectedStudent} />}
+        {isMyStudent && <SlotChangeRequestsPanel mode="staff" studentId={selectedStudent.studentId} />}
       </div>
-      {isMyStudent && <ExtraHoursRequestPanel student={selectedStudent} />}
-      {isMyStudent && <SlotChangeRequestsPanel mode="staff" studentId={selectedStudent.studentId} />}
     </section>;
   }
 
@@ -142,28 +145,14 @@ export default function AdvisorStudents({ user }) {
 
     {message && <div className="admin-message" role="alert">{message}</div>}
 
-    <div className="admin-card">
-      <h3>{students.length} advising student{students.length === 1 ? '' : 's'}</h3>
-      <div className="admin-table-wrap">
-        <table className="admin-table">
-          <thead><tr>
-            <th>Student</th><th>Major</th><th>Assigned advisor</th><th>Advising reason</th>
-            <th>Workflow status</th><th>Schedule status</th><th>Blocking step</th><th>Last updated</th><th>Pending request</th>
-          </tr></thead>
-          <tbody>{students.map((student) => <tr key={student.id}>
-            <td><strong>{student.studentId || 'ID unavailable'}</strong><br />{student.fullName}<br /><small>{student.email}</small><br /><button className="admin-secondary" type="button" onClick={() => openStudent(student)} aria-label={`View details for ${student.fullName}`}>View details</button></td>
-            <td>{student.major || 'Not available'}</td>
-            <td>{student.assignedAdvisor
-              ? <>{student.assignedAdvisor.fullName}<br /><small>{student.assignedAdvisor.email}</small></>
-              : 'Not assigned'}</td>
-            <td>{student.advisingReason || 'None'}</td>
-            <td>{student.workflowStatus || 'Not available'}</td>
-            <td>{student.scheduleStatus || 'Not available'}</td>
-            <td>{student.blockingStep || 'None'}</td>
-            <td>{formatDate(student.lastUpdatedAt)}</td>
-            <td>{student.pendingRequestType || 'None'}</td>
-          </tr>)}</tbody>
-        </table>
+    <div className="admin-card advisor-students-list-card">
+      <div className="advisor-students-list-heading"><h3>Advising students</h3><span>{students.length} result{students.length === 1 ? '' : 's'}</span></div>
+      <div className="advisor-student-list">
+        {students.map((student) => <article className="advisor-student-row" key={student.id}>
+          <div className="advisor-student-identity"><strong>{student.fullName}</strong><span>{student.studentId || 'ID unavailable'} · {student.major || 'Major unavailable'}</span></div>
+          <span className="advisor-student-status">{student.scheduleStatus || student.workflowStatus || 'Status unavailable'}</span>
+          <button className="admin-secondary" type="button" onClick={() => openStudent(student)} aria-label={`View details for ${student.fullName}`}>View details</button>
+        </article>)}
       </div>
       {!students.length && <p>{loading ? 'Loading advising students…' : 'No advising students match these filters.'}</p>}
     </div>

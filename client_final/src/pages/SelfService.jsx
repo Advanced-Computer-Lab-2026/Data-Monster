@@ -11,17 +11,22 @@ export function ProfilePage() {
       .catch((requestError) => setError(requestError.response?.data?.message || 'Unable to load profile.'));
   }, []);
 
-  if (error) return <section className="admin-card self-service"><p role="alert">{error}</p></section>;
-  if (!profile) return <section className="admin-card self-service"><p>Loading profile…</p></section>;
-  const fields = [['Full name', profile.fullName], ['GUC email', profile.email], ['Role', roleName(profile.role)]];
+  if (error) return <section className="admin-card self-service self-service-profile"><p role="alert">{error}</p></section>;
+  if (!profile) return <section className="admin-card self-service self-service-profile"><p>Loading profile…</p></section>;
+  const fields = [['GUC email', profile.email]];
   if (['normalStudent', 'advisingStudent'].includes(profile.role)) fields.push(
-    ['Student ID', profile.studentId], ['Student type', profile.studentType], ['Major', profile.major],
-    ['Current semester', profile.currentSemester], ['Academic standing', profile.academicStanding],
+    ['Student ID', profile.studentId], ['Student type', profile.studentType], ['Faculty', profile.faculty],
+    ['Major', profile.major], ['Current semester', profile.currentSemester], ['Study group', profile.studyGroup],
+    ['GPA', profile.gpa === undefined || profile.gpa === null ? null : Number(profile.gpa).toFixed(2)],
+    ['Academic standing', profile.academicStanding],
     ['Assigned advisor', profile.assignedAdvisor ? `${profile.assignedAdvisor.fullName} (${profile.assignedAdvisor.email})` : 'Not assigned'],
     ['Schedule status', profile.scheduleStatus]
   );
-  return <section className="admin-card self-service"><span className="admin-eyebrow">MY ACCOUNT</span><h2>My profile</h2>
-    <dl className="self-service-grid">{fields.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value ?? 'Not available'}</dd></div>)}</dl>
+  const initials = (profile.fullName || 'User').trim().split(/\s+/).map((part) => part[0]).slice(0, 2).join('').toUpperCase();
+  return <section className="admin-card self-service self-service-profile">
+    <span className="admin-eyebrow">ACCOUNT</span><h2>My profile</h2>
+    <div className="profile-identity-card"><span className="profile-identity-avatar" aria-hidden="true">{initials}</span><div><strong>{profile.fullName}</strong><span>Account profile</span></div><span className="profile-identity-role">{roleName(profile.role)}</span></div>
+    <div className="self-service-profile-details"><h3>Account details</h3><dl className="self-service-grid">{fields.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value ?? 'Not available'}</dd></div>)}</dl></div>
   </section>;
 }
 

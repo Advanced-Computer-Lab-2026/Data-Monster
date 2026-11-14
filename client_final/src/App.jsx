@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { BrowserRouter as Router, Routes, Route } from 'react-router-dom';
 import Login from './pages/Login.jsx';
 import ForgotPassword from './pages/ForgotPassword.jsx';
@@ -27,6 +27,44 @@ import ScheduleSwap from './pages/ScheduleSwap.jsx';
 import SchedulingMyRequests from './pages/SchedulingMyRequests.jsx';
 import { getScheduleNavigationItems } from './utils/scheduleNavigation.js';
 import ConfirmationProvider, { useConfirmation } from './components/ConfirmationProvider.jsx';
+import StudentDashboard from './pages/StudentDashboard.jsx';
+import StaffDashboard from './pages/StaffDashboard.jsx';
+
+function NavigationIcon({ name }) {
+  const common = { fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round', strokeLinejoin: 'round' };
+  const shapes = {
+    overview: <><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></>,
+    schedule: <><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18M8 14h3M14 14h2M8 17h3"/></>,
+    schedules: <><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18M8 14h3M14 14h2M8 17h3"/></>,
+    'registered-courses': <><path d="M6 3h12v18H6zM9 8h6M9 12h6M9 16h4"/><path d="M4 6v15"/></>,
+    'schedule-swap': <><path d="M4 7h15l-3-3M20 17H5l3 3"/></>,
+    'scheduling-requests': <><path d="M6 3h9l4 4v14H6zM14 3v5h5M9 12h7M9 16h7"/></>,
+    'slot-changes': <><path d="M4 7h15l-3-3M20 17H5l3 3M8 12h8"/></>,
+    preferences: <><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="9" cy="6" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="11" cy="18" r="2"/></>,
+    'graduation-plan': <><path d="m2 9 10-5 10 5-10 5L2 9Z"/><path d="M6 11v5c3 3 9 3 12 0v-5M22 9v6"/></>,
+    transcript: <><path d="M6 3h9l4 4v14H6zM14 3v5h5M9 12h7M9 16h7"/></>,
+    'service-requests': <><path d="M4 5h16v14H4zM8 9h8M8 13h5M8 17h3"/></>,
+    students: <><circle cx="9" cy="8" r="3"/><path d="M3 20a6 6 0 0 1 12 0M16 5a3 3 0 0 1 0 6M18 14a5 5 0 0 1 3 5"/></>,
+    workflows: <><rect x="3" y="3" width="7" height="6" rx="1"/><rect x="14" y="15" width="7" height="6" rx="1"/><rect x="3" y="15" width="7" height="6" rx="1"/><path d="M10 6h3a2 2 0 0 1 2 2v7M10 18h4"/></>,
+    'academic-setup': <><path d="M4 4h16v16H4zM8 8h8M8 12h8M8 16h4"/><path d="M7 2v4M17 2v4"/></>,
+    'schedule-history': <><path d="M4 5h16v16H4zM8 3v4M16 3v4M4 10h16"/><path d="M8 14h3M8 17h6"/></>,
+    advisors: <><circle cx="9" cy="8" r="3"/><path d="M3 20a6 6 0 0 1 12 0M17 8h4M19 6v4M17 15a5 5 0 0 1 4 5"/></>,
+    'extra-hours-financial': <><rect x="3" y="5" width="18" height="15" rx="2"/><path d="M3 9h18M7 15h4M16 14v4M14 16h4"/></>,
+    'advisor-students': <><circle cx="9" cy="8" r="3"/><path d="M3 20a6 6 0 0 1 12 0M17 8h4M17 12h4M17 16h4"/></>,
+    'slot-change-requests': <><path d="M4 7h15l-3-3M20 17H5l3 3M8 12h8"/><circle cx="12" cy="12" r="9"/></>,
+    profile: <><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></>,
+    notifications: <><path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></>,
+    wallet: <><rect x="3" y="6" width="18" height="15" rx="2"/><path d="M3 9h18M16 15h2"/></>,
+    collapse: <><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M14 12h4M16 10l2 2-2 2"/></>,
+  };
+  return <svg className="navigation-icon" viewBox="0 0 24 24" aria-hidden="true" {...common}>{shapes[name] || shapes.overview}</svg>;
+}
+
+function AccountIcon({ name }) {
+  return name === 'profile'
+    ? <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>
+    : <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 17l5-5-5-5M15 12H3M21 4v16"/></svg>;
+}
 
 const seasons = ['Winter', 'Spring', 'Summer'];
 const dateFields = [
@@ -174,6 +212,23 @@ const Dashboard = () => {
 
   const [page, setPage] = useState('overview');
   const [scheduleExpanded, setScheduleExpanded] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [profileMenuOpen, setProfileMenuOpen] = useState(false);
+  const profileMenuRef = useRef(null);
+
+  useEffect(() => {
+    if (!profileMenuOpen) return undefined;
+    const closeOnOutsideClick = (event) => {
+      if (!profileMenuRef.current?.contains(event.target)) setProfileMenuOpen(false);
+    };
+    const closeOnEscape = (event) => { if (event.key === 'Escape') setProfileMenuOpen(false); };
+    document.addEventListener('mousedown', closeOnOutsideClick);
+    document.addEventListener('keydown', closeOnEscape);
+    return () => {
+      document.removeEventListener('mousedown', closeOnOutsideClick);
+      document.removeEventListener('keydown', closeOnEscape);
+    };
+  }, [profileMenuOpen]);
 
   const handleLogout = async () => {
     try {
@@ -200,22 +255,31 @@ const Dashboard = () => {
 
   const canViewTranscript = ['advisingStudent', 'advisor', 'coordinator'].includes(user.role);
 
+  const navigateWorkspacePage = (targetPage) => {
+    setPage(targetPage);
+    if (getScheduleNavigationItems(user.role).some(([key]) => key === targetPage)) setScheduleExpanded(true);
+  };
+
   const navButton = (key, label) => (
     <button
       type="button"
-      className={page === key ? 'active' : ''}
+      className={`${page === key ? 'active' : ''} has-navigation-icon`}
+      title={sidebarCollapsed ? label : undefined}
+      aria-label={sidebarCollapsed ? label : undefined}
       onClick={() => setPage(key)}
     >
-      {label}
+      <NavigationIcon name={key} /><span className="navigation-label">{label}</span>
     </button>
   );
   const scheduleNavItem = (key, label) => <button
     type="button"
     key={key}
-    className={`schedule-nav-item${page === key ? ' active' : ''}`}
+    className={`schedule-nav-item has-navigation-icon${page === key ? ' active' : ''}`}
     aria-current={page === key ? 'page' : undefined}
-    onClick={() => { setPage(key); setScheduleExpanded(true); }}
-  >{label}</button>;
+    title={sidebarCollapsed ? label : undefined}
+    aria-label={sidebarCollapsed ? label : undefined}
+    onClick={() => { navigateWorkspacePage(key); setScheduleExpanded(true); }}
+  ><NavigationIcon name={key} /><span className="navigation-label">{label}</span></button>;
 
   let workspace;
 
@@ -261,6 +325,10 @@ const Dashboard = () => {
     workspace = <NotificationsPage />;
   } else if (page === 'wallet' && user.role === 'advisingStudent') {
     workspace = <WalletPage />;
+  } else if (page === 'overview' && ['normalStudent', 'advisingStudent'].includes(user.role)) {
+    workspace = <StudentDashboard user={user} onNavigate={navigateWorkspacePage} />;
+  } else if (page === 'overview' && ['advisor', 'coordinator', 'administrator'].includes(user.role)) {
+    workspace = <StaffDashboard user={user} onNavigate={navigateWorkspacePage} />;
   } else {
     workspace = (
       <div className="glass-card dashboard-overview">
@@ -299,15 +367,15 @@ const Dashboard = () => {
   }
 
   return (
-    <div className="dashboard-layout">
+    <div className={`dashboard-layout${sidebarCollapsed ? ' is-collapsed' : ''}`}>
       <div className="sidebar">
-        <div className="sidebar-logo">GUC PORTAL</div>
+        <div className="sidebar-brand-row"><div className="sidebar-logo">GUC PORTAL</div><button type="button" className="sidebar-collapse-toggle" onClick={() => setSidebarCollapsed((value) => !value)} aria-label={sidebarCollapsed ? 'Expand navigation' : 'Collapse navigation'} aria-expanded={!sidebarCollapsed}><NavigationIcon name="collapse" /></button></div>
 
         <nav className="dashboard-nav" aria-label="Main navigation">
           {navButton('overview', 'Dashboard')}
 
-          <button type="button" className={`schedule-nav-toggle${['schedules', 'schedule-swap', 'scheduling-requests', 'registered-courses', 'slot-changes', 'preferences', 'slot-change-requests'].includes(page) ? ' active' : ''}`} aria-expanded={scheduleExpanded} onClick={() => setScheduleExpanded((expanded) => !expanded)}>
-            <span>Schedule</span><span className={`schedule-nav-chevron${scheduleExpanded ? ' is-open' : ''}`} aria-hidden="true">⌄</span>
+          <button type="button" className={`schedule-nav-toggle has-navigation-icon${['schedules', 'schedule-swap', 'scheduling-requests', 'registered-courses', 'slot-changes', 'preferences', 'slot-change-requests'].includes(page) ? ' active' : ''}`} title={sidebarCollapsed ? 'Schedule' : undefined} aria-label={sidebarCollapsed ? 'Schedule' : undefined} aria-expanded={scheduleExpanded} onClick={() => setScheduleExpanded((expanded) => !expanded)}>
+            <NavigationIcon name="schedule" /><span className="navigation-label">Schedule</span><span className={`schedule-nav-chevron${scheduleExpanded ? ' is-open' : ''}`} aria-hidden="true">⌄</span>
           </button>
           {scheduleExpanded && <div className="schedule-nav-items">{getScheduleNavigationItems(user.role).map(([key, label]) => scheduleNavItem(key, label))}</div>}
           {user.role === 'advisingStudent' &&
@@ -334,15 +402,9 @@ const Dashboard = () => {
           {user.role === 'advisingStudent' && navButton('wallet', 'Wallet')}
         </nav>
 
-        <div className="sidebar-account">
-          <span>{user.fullName || user.email}</span>
-          <button onClick={handleLogout} className="btn-logout">
-            Sign out
-          </button>
-        </div>
       </div>
 
-      <main className="main-content"><header className="dashboard-topbar"><div className="dashboard-user-summary"><strong>{user.username || user.fullName || user.email?.split('@')[0] || 'User'}</strong><span>{roleLabel}</span></div></header>{workspace}</main>
+      <main className="main-content"><header className="dashboard-topbar"><div className="dashboard-profile-menu" ref={profileMenuRef}><button type="button" className="dashboard-profile-trigger" aria-haspopup="menu" aria-expanded={profileMenuOpen} onClick={() => setProfileMenuOpen((open) => !open)}><span className="dashboard-profile-avatar"><AccountIcon name="profile" /></span><span className="dashboard-user-summary"><strong>{user.fullName || user.username || user.email?.split('@')[0] || 'User'}</strong><span>{roleLabel}</span></span><span className="profile-menu-chevron" aria-hidden="true">⌄</span></button>{profileMenuOpen && <div className="dashboard-profile-dropdown" role="menu"><button type="button" role="menuitem" onClick={() => { setProfileMenuOpen(false); setPage('profile'); }}><AccountIcon name="profile" />View Profile</button><button type="button" role="menuitem" onClick={() => { setProfileMenuOpen(false); handleLogout(); }}><AccountIcon name="logout" />Sign Out</button></div>}</div></header><div className="workspace-frame">{workspace}</div></main>
     </div>
   );
 };

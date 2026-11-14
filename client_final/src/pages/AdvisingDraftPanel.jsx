@@ -23,6 +23,14 @@ export default function AdvisingDraftPanel({ onScheduleUpdated, canProcessSchedu
   const [removalReason, setRemovalReason] = useState('');
   const [processed, setProcessed] = useState(null);
   const [reopenReason, setReopenReason] = useState('');
+  const [draftEditorOpen, setDraftEditorOpen] = useState(false);
+
+  useEffect(() => {
+    if (!draftEditorOpen) return undefined;
+    const closeOnEscape = (event) => { if (event.key === 'Escape') setDraftEditorOpen(false); };
+    document.addEventListener('keydown', closeOnEscape);
+    return () => document.removeEventListener('keydown', closeOnEscape);
+  }, [draftEditorOpen]);
 
   useEffect(() => {
     Promise.all([studentsApi.get('/advising-roster'), preferencesApi.get('/terms')])
@@ -230,7 +238,12 @@ export default function AdvisingDraftPanel({ onScheduleUpdated, canProcessSchedu
       <label className="admin-field">Academic term<select value={termId} onChange={(event) => setTermId(event.target.value)}><option value="">Select term</option>{terms.map((term) => <option key={term.id} value={term.id}>{term.name} · {term.academicYear}</option>)}</select></label>
       <button type="button" className="admin-secondary" disabled={busy || !studentId || !termId} onClick={load}>Refresh student data</button>
     </div>
-    {options && <>
+    {options && <div className="advisor-draft-summary">
+      <div><strong>{options.student.fullName}</strong><span>{options.student.studentId} · Semester {options.student.currentSemester} · {options.allowedCreditHours} allowed credit hours</span><span>Draft status: {options.draft?.status || 'Not created'}</span></div>
+      <button type="button" className="admin-primary" onClick={() => setDraftEditorOpen(true)}>Open draft editor</button>
+    </div>}
+    {options && draftEditorOpen && <div className="advisor-info-modal-overlay" role="presentation" onClick={() => setDraftEditorOpen(false)}><section className="admin-card advisor-info-modal advisor-draft-editor-modal" role="dialog" aria-modal="true" aria-labelledby="advisor-draft-editor-title" onClick={(event) => event.stopPropagation()}>
+      <header className="advisor-info-modal-heading"><div><span className="admin-eyebrow">ADVISING WORKFLOW</span><h3 id="advisor-draft-editor-title">Draft for {options.student.fullName}</h3><p>{options.student.studentId} · {terms.find((term) => String(term.id) === String(termId))?.name || 'Selected term'}</p></div><button type="button" className="slot-change-modal-close" aria-label="Close draft editor" onClick={() => setDraftEditorOpen(false)}>×</button></header>
       <p><strong>{options.student.fullName}</strong> · {options.student.studentId} · Semester {options.student.currentSemester} · Allowed credit hours: {options.allowedCreditHours}</p>
       {processed?.schedule && processed.canReopen && <form className="admin-card admin-form" onSubmit={reopenSchedule}>
         <h4>Processed schedule</h4>
@@ -296,6 +309,6 @@ export default function AdvisingDraftPanel({ onScheduleUpdated, canProcessSchedu
         {options.draft.additionalCoursesApprovalStatus === 'pending' && <p><strong>Processing is blocked:</strong> resolve extra-course approval and payment choices first.</p>}
         <button type="button" className="admin-primary" disabled={busy || options.draft.blockingIssues?.length > 0} onClick={processSchedule}>{busy ? 'Processing…' : 'Process final schedule'}</button>
       </>}
-    </>}
+    </section></div>}
   </section>;
 }

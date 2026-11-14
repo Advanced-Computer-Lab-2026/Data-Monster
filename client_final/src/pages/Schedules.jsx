@@ -1,6 +1,6 @@
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { calendarApi, schedulesApi, studentsApi } from '../services/api.js';
+import { schedulesApi, studentsApi } from '../services/api.js';
 
 import AdvisorPreferencesPanel from './AdvisorPreferencesPanel.jsx';
 import AdvisingDraftPanel from './AdvisingDraftPanel.jsx';
@@ -9,12 +9,15 @@ import { getPeriodLimitIssues } from '../utils/schedulePeriods.js';
 import { scheduleReviewLabel } from '../utils/scheduleCalendar.js';
 import { useConfirmation } from '../components/ConfirmationProvider.jsx';
 import WeeklyScheduleCalendar from '../components/WeeklyScheduleCalendar.jsx';
+import GoogleCalendarButton from '../components/GoogleCalendarButton.jsx';
+import useGoogleCalendar from '../hooks/useGoogleCalendar.js';
 
 const emptyEntry = () => ({ courseId: '', offeringId: '', slotId: '' });
 
 export default function Schedules({ user }) {
   const { requestConfirmation } = useConfirmation();
   const isCoordinator = user.role === 'coordinator';
+  const isScheduleManager = ['advisor', 'coordinator'].includes(user.role);
   const isStudent = ['normalStudent', 'advisingStudent'].includes(user.role);
   const isNormalStudent = user.role === 'normalStudent';
   const [terms, setTerms] = useState([]);
@@ -33,6 +36,7 @@ export default function Schedules({ user }) {
   const [assignmentGroups, setAssignmentGroups] = useState([]);
   const [assignStudyGroup, setAssignStudyGroup] = useState('');
   const [schedule, setSchedule] = useState(null);
+  const googleCalendar = useGoogleCalendar({ enabled: isStudent, termId: schedule?.term?._id });
   const [scheduleStudentName, setScheduleStudentName] = useState('');
   const scheduleViewerRef = useRef(null);
   const [eligibleCourses, setEligibleCourses] = useState([]);
@@ -43,8 +47,7 @@ export default function Schedules({ user }) {
   const [projectSeason, setProjectSeason] = useState('');
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
-  const [calendarBusy, setCalendarBusy] = useState(false);
-  const [calendarFeedback, setCalendarFeedback] = useState(null);
+  const [activeStaffSection, setActiveStaffSection] = useState('draft');
 
   const loadOptions = useCallback(async () => {
     if (!isCoordinator) return;
@@ -238,61 +241,9 @@ export default function Schedules({ user }) {
 
   const downloadSchedule = async () => {
     try {
-      const response = await studentsApi.get(`/${encodeURIComponent(studentId)}/schedule/export`, { responseType: 'blob' });
-      const url = URL.createObjectURL(response.data); const link = document.createElement('a'); link.href = url; link.download = `${user.studentId || 'student'}-processed-schedule.csv`; link.click(); URL.revokeObjectURL(url);
+      const response = await studentsApi.get(`/${encodeURIComponent(studentId)}/schedule/export`, { params: { termId: schedule?.term?._id }, responseType: 'blob' });
+      const url = URL.createObjectURL(response.data); const link = document.createElement('a'); link.href = url; link.download = `${user.studentId || 'student'}-${schedule?.status === 'processed' ? 'processed-' : ''}schedule.csv`; link.click(); URL.revokeObjectURL(url);
     } catch (error) { setMessage(error.response?.data?.message || 'Unable to download the processed schedule.'); }
-  };
-
-  const connectCalendar = async () => {
-    setCalendarBusy(true);
-    const popup = window.open('about:blank', 'google-calendar-oauth', 'width=600,height=700');
-    setCalendarFeedback({ tone: 'info', text: 'Connecting to Google Calendar… complete the authorization in the Google window.' });
-    try {
-      const { data } = await calendarApi.get('/google/connect');
-      if (!popup) {
-        setCalendarFeedback({ tone: 'error', text: 'The Google sign-in window was blocked. Allow popups for this site, then try again.' });
-        setCalendarBusy(false);
-        return;
-      }
-      const callbackOrigin = new URL(new URL(data.authorizationUrl).searchParams.get('redirect_uri')).origin;
-      popup.location = data.authorizationUrl;
-      let settled = false;
-      let closeTimer;
-      const finish = (feedback) => {
-        if (settled) return;
-        settled = true;
-        window.removeEventListener('message', onMessage);
-        window.clearInterval(closeTimer);
-        setCalendarFeedback(feedback);
-        setCalendarBusy(false);
-      };
-      const onMessage = (event) => {
-        if (event.source !== popup || event.origin !== callbackOrigin || event.data?.type !== 'google-calendar-oauth') return;
-        if (event.data.status === 'success') finish({ tone: 'success', text: 'Google Calendar connected. Click “Sync processed schedule” to add your classes.' });
-        else if (event.data.status === 'cancelled') finish({ tone: 'error', text: 'Google Calendar connection was cancelled.' });
-        else finish({ tone: 'error', text: 'Google Calendar could not connect. Check the server log and try again.' });
-      };
-      window.addEventListener('message', onMessage);
-      closeTimer = window.setInterval(() => {
-        if (popup.closed) {
-          window.setTimeout(() => finish({ tone: 'error', text: 'Google Calendar authorization window closed before the connection completed.' }), 300);
-        }
-      }, 500);
-    } catch (error) {
-      popup?.close();
-      setCalendarFeedback({ tone: 'error', text: error.response?.data?.message || 'Unable to start Google Calendar connection.' });
-      setCalendarBusy(false);
-    }
-  };
-  const syncCalendar = async () => {
-    setCalendarBusy(true);
-    setCalendarFeedback({ tone: 'info', text: 'Syncing your processed schedule to Google Calendar…' });
-    try {
-      const { data } = await calendarApi.post('/google/sync', { termId: schedule?.term?._id });
-      setCalendarFeedback({ tone: 'success', text: `${data.eventsSynced} recurring ${data.eventsSynced === 1 ? 'event' : 'events'} synced for ${data.term} (${data.timezone}).`, link: data.firstEventUrl });
-    }
-    catch (error) { setCalendarFeedback({ tone: 'error', text: error.response?.data?.message || 'Unable to sync Google Calendar.' }); }
-    finally { setCalendarBusy(false); }
   };
 
   const changeEntry = (index, field, value) => setEntries((current) => current.map((entry, i) => {
@@ -308,14 +259,28 @@ export default function Schedules({ user }) {
   const eligibleCourseChoices = [...new Map(eligibleCourses.map((row) => [String(row.course._id), row])).values()];
   const templatePeriodIssues = getPeriodLimitIssues(entries, offerings);
   const projectSeasonValue = projectSeason || schedule?.bachelorProjectSeason || (['Winter', 'Spring'].includes(schedule?.term?.season) ? schedule.term.season : '');
+  const scheduleActionsAvailable = schedule && (isNormalStudent ? schedule.status === 'processed' : ['readyForStudentReview', 'processed'].includes(schedule.status));
+  const googleCalendarToolbar = <GoogleCalendarButton calendar={googleCalendar} syncEnabled={schedule?.status === 'processed'} />;
 
-  return <section className={`schedule-workspace${isStudent ? ' student-schedule-workspace' : ''}`}>
+  return <section className={`schedule-workspace${isStudent ? ' student-schedule-workspace' : ''}${isNormalStudent ? ' normal-student-schedule-workspace' : ''}${isScheduleManager ? ' schedule-management-workspace' : ''}`}>
     <div className="admin-heading"><div><span className="admin-eyebrow">{isStudent ? 'STUDENT PORTAL' : 'SCHEDULE MANAGEMENT'}</span><h2>{isStudent ? 'My Schedule' : 'Schedule management'}</h2>
-      {isStudent && schedule && <div className="schedule-student-summary"><strong>{scheduleStudentName}</strong><span className={`schedule-review-status status-${String(schedule.status || '').toLowerCase()}`} data-status={schedule.status} aria-label="Schedule review status">{scheduleReviewLabel(schedule.status)}</span><span className="schedule-term-label">{schedule.term?.name || ''}</span></div>}
-    </div><div className="schedule-header-actions"><button type="button" className="schedule-print-button" onClick={() => window.print()} aria-label="Print schedule" disabled={!schedule}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 8V3h10v5M7 17H5a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-2M7 14h10v7H7z"/><path d="M17 11h.01"/></svg>Print Schedule</button>{isStudent && schedule?.status === 'processed' && <button type="button" className="schedule-print-button" onClick={downloadSchedule}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0 4-4m-4 4-4-4M5 17v4h14v-4"/></svg>Download processed schedule</button>}</div></div>
+      {isStudent && schedule && !isNormalStudent && <div className="schedule-student-summary"><strong>{scheduleStudentName}</strong><span className={`schedule-review-status status-${String(schedule.status || '').toLowerCase()}`} data-status={schedule.status} aria-label="Schedule review status">{scheduleReviewLabel(schedule.status)}</span><span className="schedule-term-label">{schedule.term?.name || ''}</span></div>}
+    </div><div className="schedule-header-actions">{schedule && <button type="button" className="schedule-print-button" onClick={() => window.print()} aria-label="Print schedule"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 8V3h10v5M7 17H5a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v4h-2M7 14h10v7H7z"/><path d="M17 11h.01"/></svg>Print Schedule</button>}{isStudent && scheduleActionsAvailable && <button type="button" className="schedule-print-button" onClick={downloadSchedule}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0 4-4m-4 4-4-4M5 17v4h14v-4"/></svg>{isNormalStudent ? 'Download schedule' : 'Download schedule'}</button>}{isStudent && scheduleActionsAvailable && googleCalendarToolbar}</div></div>
+    {isScheduleManager && <div className="schedule-workspace-tabs" role="tablist" aria-label="Schedule management sections">
+      <>
+        <button type="button" role="tab" aria-selected={activeStaffSection === 'draft'} onClick={() => setActiveStaffSection('draft')}>Draft &amp; Review</button>
+        <button type="button" role="tab" aria-selected={activeStaffSection === 'student-schedules'} onClick={() => setActiveStaffSection('student-schedules')}>Student Schedules</button>
+        {isCoordinator && <button type="button" role="tab" aria-selected={activeStaffSection === 'templates'} onClick={() => setActiveStaffSection('templates')}>Templates</button>}
+      </>
+    </div>}
     {message && <div className="admin-message" role="status">{message}</div>}
-    {['advisor', 'coordinator'].includes(user.role) && <><AdvisingScheduleAssignment /><AdvisingDraftPanel onScheduleUpdated={showUpdatedStudentSchedule} canProcessSchedule canRequestMandatoryRemoval={user.role === 'advisor'} /><AdvisorPreferencesPanel /></>}
-    {isCoordinator && <form className="admin-card admin-form admin-template" onSubmit={saveTemplate}>
+    {isScheduleManager && <section hidden={activeStaffSection !== 'draft'} className="schedule-management-section schedule-tab-panel" aria-labelledby="advising-tools-heading">
+      <header className="schedule-management-section-heading"><div><span className="admin-eyebrow">ADVISING WORKFLOW</span><h3 id="advising-tools-heading">Advising schedules</h3><p>Build, review and process schedules for advising students.</p></div></header>
+      <div className="schedule-management-card-stack"><AdvisingScheduleAssignment /><AdvisingDraftPanel onScheduleUpdated={showUpdatedStudentSchedule} canProcessSchedule canRequestMandatoryRemoval={user.role === 'advisor'} /><AdvisorPreferencesPanel /></div>
+    </section>}
+    {isCoordinator && <section hidden={activeStaffSection !== 'templates'} className="schedule-management-section schedule-tab-panel" aria-labelledby="standard-schedules-heading">
+      <header className="schedule-management-section-heading"><div><span className="admin-eyebrow">COORDINATOR TOOLS</span><h3 id="standard-schedules-heading">Standard schedule templates</h3><p>Create and update templates for a major, semester, study group and academic term.</p></div></header>
+      <div className="schedule-management-card-stack"><form className="admin-card admin-form admin-template" onSubmit={saveTemplate}>
       <h3>Standard schedule templates</h3><p>Create or update the standard student timetable for a major, semester, study group and term. Published offerings only.</p>
       <div className="admin-form-grid">
         <label className="admin-field">Major<select value={major} onChange={(e) => setMajor(e.target.value)}><option>CS</option><option>DMET</option></select></label>
@@ -339,14 +304,22 @@ export default function Schedules({ user }) {
       })}
       <button className="admin-primary" disabled={busy || !entries.length || templatePeriodIssues.length > 0}>Save template</button>
       {templates.length > 0 && <p>Existing template loaded.</p>}
-    </form>}
+      </form>
+      <form className="admin-card admin-form" onSubmit={assignTemplate}>
+        <h3>Assign a standard schedule</h3><p>Choose a normal student, term and matching group to create or replace their standard schedule.</p>
+        <div className="schedule-viewer-controls"><label className="admin-field">Normal student<select value={assignStudentId} onChange={(event) => setAssignStudentId(event.target.value)} required><option value="">Select student</option>{students.map((student) => <option key={student.id} value={student.id}>{student.fullName} · {student.studentId}</option>)}</select></label><label className="admin-field">Term<select value={termId} onChange={(event) => setTermId(event.target.value)} required>{terms.map((term) => <option key={term._id} value={term._id}>{term.name} · {term.academicYear}</option>)}</select></label><label className="admin-field">Standard schedule group<select value={assignStudyGroup} onChange={(event) => setAssignStudyGroup(event.target.value)} required disabled={!assignmentGroups.length}><option value="">{assignmentGroups.length ? 'Select group' : 'No templates for this student and term'}</option>{assignmentGroups.map((group) => <option key={group} value={group}>{group}</option>)}</select></label><button className="admin-primary" disabled={busy || !assignStudentId || !assignStudyGroup}>Assign or reassign</button></div>
+      </form>
+    </div></section>}
+    {(isStudent || isScheduleManager) && <section hidden={!isStudent && activeStaffSection !== 'student-schedules'} className="schedule-management-section schedule-tab-panel" aria-labelledby="student-schedule-lookup-heading">
+      {!isStudent && <header className="schedule-management-section-heading"><div><span className="admin-eyebrow">SCHEDULE LOOKUP</span><h3 id="student-schedule-lookup-heading">Find a student schedule</h3></div></header>}
+      <div className="schedule-management-card-stack">
     <form className={`admin-card schedule-viewer${isStudent ? ' student-schedule-viewer' : ''}`} ref={scheduleViewerRef} onSubmit={viewSchedule}>
-      {!isStudent && <><h3>View a student's schedule</h3><div className="schedule-viewer-controls">{['advisor', 'coordinator'].includes(user.role) && <label className="admin-field">Find student<input value={viewStudentSearch} onChange={(event) => setViewStudentSearch(event.target.value)} placeholder="Search name or ID, e.g. Farida or 61-2401" /></label>}<label className="admin-field">{['advisor', 'coordinator'].includes(user.role) ? 'Student' : 'Student ID'}{['advisor', 'coordinator'].includes(user.role) ? <select value={viewableStudents.find((student) => student.studentId === studentId)?.id || ''} onChange={(event) => {
+      {!isStudent && <><div className="schedule-viewer-controls">{['advisor', 'coordinator'].includes(user.role) && <label className="admin-field">Find student<input value={viewStudentSearch} onChange={(event) => setViewStudentSearch(event.target.value)} placeholder="Search name or ID, e.g. Farida or 61-2401" /></label>}<label className="admin-field">{['advisor', 'coordinator'].includes(user.role) ? 'Student' : 'Student ID'}{['advisor', 'coordinator'].includes(user.role) ? <select value={viewableStudents.find((student) => student.studentId === studentId)?.id || ''} onChange={(event) => {
         const selected = viewableStudents.find((student) => student.id === event.target.value);
         setStudentId(selected?.studentId || ''); setSchedule(null); setMessage('');
       }} required><option value="">Select a student</option>{viewableStudents.filter((student) => `${student.fullName} ${student.studentId}`.toLowerCase().includes(viewStudentSearch.trim().toLowerCase())).map((student) => <option key={student.id} value={student.id}>{student.fullName} · {student.studentId}{user.role === 'coordinator' ? ` · ${student.studentType === 'normal' ? 'Normal' : 'Advising'}` : ''}</option>)}</select> : <input value={studentId} onChange={(e) => setStudentId(e.target.value)} required inputMode="numeric" pattern="[0-9]{2}-[0-9]{4,5}" title="Enter the student number, for example 61-20001." placeholder="e.g. 61-20001" />}</label><button className="admin-primary" type="submit">View schedule</button></div></>}
       {schedule?.periodLimitIssues?.length > 0 && <div className="admin-message schedule-period-limit-error" role="status">This saved schedule has more than 6 periods on some days. It is shown in full while the schedule is being corrected: {schedule.periodLimitIssues.map((issue) => `${issue.day} (${issue.count})`).join(', ')}.</div>}
-      {schedule && <div className="schedule-print-area"><div className="schedule-print-title"><h2>My Schedule</h2><p>{scheduleStudentName} · {schedule.term?.name || ''} · {scheduleReviewLabel(schedule.status)}</p></div><WeeklyScheduleCalendar schedule={schedule} /></div>}
+      {schedule && <div className="schedule-print-area"><div className="schedule-print-title"><h2>My Schedule</h2><p>{scheduleStudentName} · {schedule.term?.name || ''}{!isNormalStudent ? ` · ${scheduleReviewLabel(schedule.status)}` : ''}</p></div><WeeklyScheduleCalendar schedule={schedule} /></div>}
       {schedule && ['advisor', 'coordinator'].includes(user.role) && schedule.type === 'advising' && <div className="admin-card">
         <h3>Assigned slots</h3>
         <p>Remove a lecture, tutorial, or lab directly from this list. The schedule returns to draft after a change and must be reviewed or processed again.</p>
@@ -376,18 +349,8 @@ export default function Schedules({ user }) {
         {projectEligibility.eligible && (['Winter', 'Spring'].includes(schedule.term?.season) ? <div className="admin-form-grid"><label className="admin-field">Project season<select value={projectSeasonValue} onChange={(event) => setProjectSeason(event.target.value)}><option value="">Choose season</option><option value="Winter">Winter</option><option value="Spring">Spring</option></select></label><button type="button" className="admin-primary" disabled={busy || !projectSeasonValue || projectSeasonValue !== schedule.term.season} onClick={addBachelorProject}>{schedule.bachelorProjectSeason ? 'Update project season' : 'Add bachelor project'}</button></div> : <p>The bachelor project can be added to a Winter or Spring term. This schedule is for {schedule.term?.season || 'an unspecified season'}.</p>)}
         <small>A bachelor student may take up to four additional courses with the project: at most two core courses and two humanities. Humanities include German courses, Seminar, Introduction to Management and Project Management. Additional courses follow the extra-hours approval and payment workflow.</small>
       </div>}
-      {schedule && isStudent && schedule.status === 'processed' && <div className="schedule-calendar-panel" aria-label="Google Calendar actions">
-        <span className="google-calendar-icon" aria-hidden="true"><svg viewBox="0 0 48 48"><path fill="#4285F4" d="M10 9h28a4 4 0 0 1 4 4v25a4 4 0 0 1-4 4H10a4 4 0 0 1-4-4V13a4 4 0 0 1 4-4z"/><path fill="#34A853" d="M6 18h36v20a4 4 0 0 1-4 4H10a4 4 0 0 1-4-4z"/><path fill="#188038" d="M6 18h9v24h-5a4 4 0 0 1-4-4z"/><path fill="#FBBC04" d="M15 18h27v9H15z"/><path fill="#EA4335" d="M10 6h5v15h-5zM33 6h5v15h-5z"/><path fill="#fff" d="M17 23h16a3 3 0 0 1 3 3v11a3 3 0 0 1-3 3H17a3 3 0 0 1-3-3V26a3 3 0 0 1 3-3z"/><path fill="#4285F4" d="M19 27h4v10h-4zM25 27h7v3h-7zM25 31h6v3h-6zM25 35h7v2h-7z"/></svg></span>
-        <div className="schedule-calendar-actions">
-          <button type="button" className="admin-secondary" disabled={calendarBusy} onClick={connectCalendar}>{calendarBusy && calendarFeedback?.text.startsWith('Connecting') ? 'Connecting…' : 'Connect Google Calendar'}</button>
-          <button type="button" className="admin-primary" disabled={calendarBusy} onClick={syncCalendar}>{calendarBusy && calendarFeedback?.text.startsWith('Syncing') ? 'Syncing…' : 'Sync processed schedule'}</button>
-        </div>
-      </div>}
-      {schedule && isStudent && schedule.status === 'processed' && calendarFeedback && <div className={`admin-message calendar-feedback ${calendarFeedback.tone}`} role={calendarFeedback.tone === 'error' ? 'alert' : 'status'} aria-live="polite">{calendarBusy && <span className="calendar-spinner" aria-hidden="true" />}{calendarFeedback.text}{calendarFeedback.link && <a href={calendarFeedback.link} target="_blank" rel="noreferrer">Open first event in Google Calendar</a>}</div>}
     </form>
-    {isCoordinator && <form className="admin-card admin-form" onSubmit={assignTemplate}>
-      <h3>Assign a standard schedule</h3><p>Choose a normal student to create or replace their processed schedule from the published template for their major, semester and study group.</p>
-      <div className="schedule-viewer-controls"><label className="admin-field">Normal student<select value={assignStudentId} onChange={(event) => setAssignStudentId(event.target.value)} required><option value="">Select student</option>{students.map((student) => <option key={student.id} value={student.id}>{student.fullName} · {student.studentId}</option>)}</select></label><label className="admin-field">Term<select value={termId} onChange={(event) => setTermId(event.target.value)} required>{terms.map((term) => <option key={term._id} value={term._id}>{term.name} · {term.academicYear}</option>)}</select></label><label className="admin-field">Standard schedule group<select value={assignStudyGroup} onChange={(event) => setAssignStudyGroup(event.target.value)} required disabled={!assignmentGroups.length}><option value="">{assignmentGroups.length ? 'Select group' : 'No templates for this student and term'}</option>{assignmentGroups.map((group) => <option key={group} value={group}>{group}</option>)}</select></label><button className="admin-primary" disabled={busy || !assignStudentId || !assignStudyGroup}>Assign or reassign</button></div>
-    </form>}
+      </div>
+    </section>}
   </section>;
 }

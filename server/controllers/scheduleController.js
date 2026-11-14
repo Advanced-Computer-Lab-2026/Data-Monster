@@ -213,7 +213,7 @@ exports.getStudentSchedule = async (req, res) => {
     const filter = { student: student._id, ...(req.query.termId ? { term: req.query.termId } : {}) };
     if (isOwnStudent && student.role === 'normalStudent') Object.assign(filter, { scheduleType: 'standard', status: 'processed' });
     if (isOwnStudent && student.role === 'advisingStudent') Object.assign(filter, { status: { $in: ['readyForStudentReview', 'processed'] } });
-    let schedule = await StudentSchedule.findOne(filter).sort({ updatedAt: -1 }).populate('term', 'name academicYear season advisingDeadline').populate('entries.course', 'code name creditHours').populate('entries.offering', 'published slots').populate('additionalCourseIds', 'code name creditHours category').lean();
+    let schedule = await StudentSchedule.findOne(filter).sort({ updatedAt: -1 }).populate('term', 'name academicYear season advisingDeadline wholeScheduleSwapDeadline').populate('entries.course', 'code name creditHours').populate('entries.offering', 'published slots').populate('additionalCourseIds', 'code name creditHours category').lean();
     if (!schedule) return res.status(404).json({ message: 'No current schedule is available' });
     const periodLimitIssues = await inspectDailyPeriodLimit(schedule.entries);
     if (isOwnStudent && student.role === 'normalStudent' && (schedule.scheduleType !== 'standard' || schedule.status !== 'processed')) return res.status(404).json({ message: 'No processed standard schedule is available' });
@@ -245,7 +245,7 @@ async function findOwnStudent(req, studentId) {
   return { student };
 }
 
-// Req 49: export the processed schedule as a portable CSV file.
+// Req 49: export a student's currently available schedule as a portable CSV file.
 exports.getScheduleExport = async (req, res) => {
   try {
     const result = await findOwnStudent(req, req.params.studentId);
@@ -253,15 +253,17 @@ exports.getScheduleExport = async (req, res) => {
     const { student } = result;
     const schedule = await StudentSchedule.findOne({
       student: student._id,
-      status: 'processed',
-      ...(student.role === 'normalStudent' ? { scheduleType: 'standard' } : { scheduleType: 'advising' })
+      status: student.role === 'advisingStudent' ? { $in: ['readyForStudentReview', 'processed'] } : 'processed',
+      ...(student.role === 'normalStudent' ? { scheduleType: 'standard' } : { scheduleType: 'advising' }),
+      ...(req.query.termId ? { term: req.query.termId } : {})
     }).sort({ updatedAt: -1 }).populate('term', 'name academicYear season').populate('entries.course', 'code name creditHours').populate('entries.offering', 'slots').lean();
-    if (!schedule) return res.status(404).json({ message: 'No processed schedule is available' });
+    if (!schedule) return res.status(404).json({ message: 'No schedule available for download' });
     const rows = [['Student ID', 'Full Name', 'Term', 'Course Code', 'Course Name', 'Credit Hours', 'Section', 'Group', 'Day', 'Start Time', 'End Time', 'Room']];
     const entries = schedule.entries.map((entry) => ({ ...entry, slotDetails: entry.offering?.slots?.find((slot) => String(slot._id) === String(entry.slot)) })).filter((entry) => entry.slotDetails).sort((a, b) => dayIndex(a.slotDetails.day) - dayIndex(b.slotDetails.day) || a.slotDetails.startTime.localeCompare(b.slotDetails.startTime));
     entries.forEach((entry) => rows.push([student.studentId, student.fullName, schedule.term?.name || '', entry.course?.code || '', entry.course?.name || '', entry.course?.creditHours || 0, entry.slotDetails.type, entry.slotDetails.groupNumber, entry.slotDetails.day, entry.slotDetails.startTime, entry.slotDetails.endTime, entry.slotDetails.room]));
     res.set('Content-Type', 'text/csv; charset=utf-8');
-    res.set('Content-Disposition', `attachment; filename="${student.studentId || 'student'}-processed-schedule.csv"`);
+    const filenameStatus = schedule.status === 'processed' ? 'processed-' : '';
+    res.set('Content-Disposition', `attachment; filename="${student.studentId || 'student'}-${filenameStatus}schedule.csv"`);
     res.send(rows.map((row) => row.map(csvCell).join(',')).join('\r\n'));
   } catch (error) { handleError(res, error, 'Unable to export the processed schedule'); }
 };

@@ -17,8 +17,11 @@ exports.getMyProfile = async (req, res) => {
       Object.assign(profile, {
         studentId: user.studentId,
         studentType: user.studentType,
+        faculty: user.faculty,
         major: user.major,
         currentSemester: user.currentSemester,
+        studyGroup: user.studyGroup,
+        gpa: user.gpa,
         academicStanding: user.academicStanding,
         assignedAdvisor: advisor ? { fullName: advisor.fullName, email: advisor.email } : null,
         scheduleStatus: user.workflowStatus || null

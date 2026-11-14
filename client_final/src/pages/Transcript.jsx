@@ -6,10 +6,11 @@ import { studentsApi } from '../services/api.js';
 export default function Transcript({ user }) {
   const isStudent = user.role === 'advisingStudent';
   const [roster, setRoster] = useState([]);
-  const [studentKey, setStudentKey] = useState(isStudent ? user.id : '');
+  const [studentKey, setStudentKey] = useState(isStudent ? (user.id || user._id || user.studentId || '') : '');
   const [years, setYears] = useState([]);
   const [year, setYear] = useState('');
   const [transcript, setTranscript] = useState(null);
+  const [selectedSeason, setSelectedSeason] = useState('');
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -26,6 +27,7 @@ export default function Transcript({ user }) {
     try {
       const { data } = await studentsApi.get(`/${encodeURIComponent(studentKey)}/transcript`, { params: selectedYear ? { academicYear: selectedYear } : {} });
       setYears(data.academicYears); setYear(data.academicYear); setTranscript(data);
+      setSelectedSeason((current) => data.seasons.some((item) => item.season === current) ? current : data.seasons[0]?.season || '');
     } catch (error) {
       setTranscript(null); setYears(error.response?.data?.academicYears || []);
       setMessage(error.response?.data?.message || 'Unable to load the transcript.');
@@ -43,7 +45,7 @@ export default function Transcript({ user }) {
       link.href = url;
       link.download = `transcript-${transcript?.student?.studentId || 'student'}-${year.replace('/', '-')}.pdf`;
       document.body.appendChild(link); link.click(); link.remove();
-      URL.revokeObjectURL(url);
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch (error) {
       let text = 'Unable to download the transcript.';
       try { text = JSON.parse(await error.response.data.text()).message || text; } catch { /* keep default */ }
@@ -51,27 +53,33 @@ export default function Transcript({ user }) {
     }
   };
 
-  return <section className="admin-workspace">
+  const activeSeason = transcript?.seasons.find((item) => item.season === selectedSeason);
+  const totalCourses = transcript?.seasons.reduce((total, item) => total + item.results.length, 0) || 0;
+
+  return <section className="admin-workspace transcript-page">
     <div className="admin-heading"><div><span className="admin-eyebrow">ACADEMIC RECORD</span><h2>Transcript</h2><p>Select an attended academic year to view its Winter, Spring and Summer results, including makeup exams.</p></div></div>
     {message && <div className="admin-message" role="status">{message}</div>}
-    <div className="admin-card">
-      <div className="schedule-viewer-controls">
+    <div className="admin-card transcript-card">
+      <div className="schedule-viewer-controls transcript-controls">
         {!isStudent && <label className="admin-field">Student<select value={studentKey} onChange={(e) => setStudentKey(e.target.value)}>{roster.map((s) => <option key={s.id} value={s.id}>{s.fullName} · {s.studentId}</option>)}</select></label>}
         <label className="admin-field">Academic year<select value={year} onChange={(e) => { setYear(e.target.value); load(e.target.value); }} disabled={!years.length}>{years.map((y) => <option key={y} value={y}>{y}</option>)}</select></label>
         <button type="button" className="admin-primary" onClick={download} disabled={!transcript || busy}>Download PDF</button>
       </div>
-      {busy && <p>Loading transcript…</p>}
+      {busy && <p className="transcript-loading" role="status">Loading transcript…</p>}
       {transcript && <>
-        <h3>{transcript.student.fullName} · {transcript.student.studentId}</h3>
-        <p>{transcript.student.faculty} / {transcript.student.major} · Academic year {transcript.academicYear}</p>
-        {transcript.seasons.map(({ season, results }) => <section key={season} className="history-section">
-          <h4>{season}</h4>
-          <div className="admin-table-wrap"><table className="admin-table">
+        <header className="transcript-summary"><div><h3>{transcript.student.fullName}</h3><p>{transcript.student.studentId} · {transcript.student.faculty} / {transcript.student.major}</p></div><div className="transcript-summary-stat"><strong>{totalCourses}</strong><span>course results</span></div></header>
+        <div className="transcript-season-tabs" role="tablist" aria-label="Academic term results">
+          {transcript.seasons.map(({ season, results }) => <button key={season} type="button" role="tab" aria-selected={selectedSeason === season} onClick={() => setSelectedSeason(season)}>{season}<span>{results.length}</span></button>)}
+        </div>
+        {activeSeason ? <section className="transcript-season-panel" role="tabpanel">
+          <div className="transcript-season-heading"><div><span className="admin-eyebrow">{transcript.academicYear}</span><h4>{activeSeason.season} results</h4></div><span>{activeSeason.results.length} course results</span></div>
+          <div className="admin-table-wrap"><table className="admin-table transcript-results-table">
             <thead><tr><th>Code</th><th>Course</th><th>Hours</th><th>Result type</th><th>Grade</th></tr></thead>
-            <tbody>{results.map((r, i) => <tr key={`${r.courseCode}-${r.attempt}-${i}`}><td>{r.courseCode}</td><td>{r.courseName}</td><td>{r.creditHours}</td><td>{r.attemptLabel}</td><td><strong>{r.grade}</strong></td></tr>)}</tbody>
+            <tbody>{activeSeason.results.map((r, i) => <tr key={`${r.courseCode}-${r.attempt}-${i}`}><td><strong>{r.courseCode}</strong></td><td>{r.courseName}</td><td>{r.creditHours}</td><td>{r.attemptLabel}</td><td><strong>{r.grade}</strong></td></tr>)}</tbody>
           </table></div>
-        </section>)}
+        </section> : <div className="transcript-empty-state"><strong>No results in this academic year</strong><span>Choose another year if one is available.</span></div>}
       </>}
+      {!busy && !transcript && !message && <div className="transcript-empty-state"><strong>Select an academic year</strong><span>Transcript results will appear here.</span></div>}
     </div>
   </section>;
 }

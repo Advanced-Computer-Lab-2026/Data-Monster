@@ -1,6 +1,6 @@
 const labels = {
   pending: 'Pending',
-  approved: 'Accepted',
+  approved: 'Approved',
   rejected: 'Rejected',
   withdrawn: 'Withdrawn',
 };

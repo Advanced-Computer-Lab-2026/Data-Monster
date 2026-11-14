@@ -1,11 +1,11 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { studentsApi } from '../services/api.js';
 
-function RegisteredCoursesList({ schedule }) {
+export function RegisteredCoursesList({ schedule }) {
   const totalCredits = Number(schedule?.totalCreditHours || 0);
   return <section className="admin-card registered-courses-card">
-    <div className="registered-courses-card-heading"><div><h3>Registered courses</h3>{schedule.bachelorProjectSeason && <span>Bachelor project · {schedule.bachelorProjectSeason}</span>}</div><div className="registered-credit-total"><strong>{totalCredits}</strong><span>credit hours</span></div></div>
-    {schedule.additionalCourses?.length > 0 && <div className="registered-additional-courses"><strong>Additional courses</strong><span>{schedule.additionalCourses.map((course) => course.code).join(', ')} · {schedule.additionalCoursesApprovalStatus}</span></div>}
+    <div className="registered-courses-card-heading"><div><h3>Registered courses</h3>{schedule?.bachelorProjectSeason && <span>Bachelor project · {schedule.bachelorProjectSeason}</span>}</div><div className="registered-credit-total"><strong>{totalCredits}</strong><span>credit hours</span></div></div>
+    {schedule?.additionalCourses?.length > 0 && <div className="registered-additional-courses"><strong>Additional courses</strong><span>{schedule.additionalCourses.map((course) => course.code).join(', ')} · {schedule.additionalCoursesApprovalStatus}</span></div>}
     {schedule.entries?.length ? <div className="admin-table-wrap registered-courses-table-wrap"><table className="admin-table registered-course-table"><thead><tr><th>Course</th><th>Credits</th><th>Session</th><th>Group</th><th>Day and time</th><th>Room</th></tr></thead><tbody>
       {schedule.entries.map((entry, index) => <tr key={`${entry.courseCode}-${entry.slot.type}-${index}`}><td><strong>{entry.courseCode}</strong><span className="registered-course-name">{entry.courseName}</span></td><td>{entry.creditHours}</td><td><span className="registered-session-badge">{entry.slot.type}</span></td><td>{entry.slot.groupNumber}</td><td className="registered-course-time">{entry.slot.day}<span>{entry.slot.startTime}–{entry.slot.endTime}</span></td><td>{entry.slot.room || '—'}</td></tr>)}
     </tbody></table></div> : <div className="registered-courses-empty"><strong>No registered courses yet</strong><span>Your course sessions will appear here once a schedule is available.</span></div>}
