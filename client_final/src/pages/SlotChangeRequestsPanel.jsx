@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { schedulesApi, studentsApi } from '../services/api.js';
 import SlotChangeComparison from './SlotChangeComparison.jsx';
+import { describeSlotChangeStatus } from '../utils/slotChangeStatus.js';
+import { useConfirmation } from '../components/ConfirmationProvider.jsx';
 
 // Req 41 / 42: slot-change requests submitted from the student's schedule (Req 40).
 // mode="student": the advising student sees status and response, and can withdraw a Pending request.
@@ -8,7 +10,8 @@ import SlotChangeComparison from './SlotChangeComparison.jsx';
 const slotText = (slot) => (slot ? `${slot.groupNumber} · ${slot.day} ${slot.startTime}–${slot.endTime}${slot.room ? ` · ${slot.room}` : ''}` : '—');
 const when = (value) => (value ? new Date(value).toLocaleString() : '—');
 
-export default function SlotChangeRequestsPanel({ mode = 'student', studentId }) {
+export default function SlotChangeRequestsPanel({ mode = 'student', studentId, refreshKey = 0 }) {
+  const { requestConfirmation } = useConfirmation();
   const [requests, setRequests] = useState([]);
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
@@ -30,14 +33,15 @@ export default function SlotChangeRequestsPanel({ mode = 'student', studentId })
       setRequests(data.requests || []);
     } catch (error) { setMessage(error.response?.data?.message || 'Unable to load slot-change requests.'); }
   }, [base, mode, studentId]);
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => { load(); }, [load, refreshKey]);
 
   const withdraw = async (request) => {
-    if (!window.confirm(`Withdraw your ${request.componentType} slot-change request for ${request.course.code}?`)) return;
-    setBusy(true); setMessage('');
-    try { const { data } = await studentsApi.patch(`${base}/schedule/slot-change-requests/${request.id}/withdraw`); await load(); setMessage(`${data.message}. Your advisor was notified.`); }
-    catch (error) { setMessage(error.response?.data?.message || 'Unable to withdraw the request.'); await load(); }
-    finally { setBusy(false); }
+    requestConfirmation({ action: 'withdraw', itemName: `${request.componentType} slot-change request for ${request.course.code}`, successMessage: 'Slot-change request withdrawn. Your advisor was notified.', onConfirm: async () => {
+      setBusy(true); setMessage('');
+      try { const { data } = await studentsApi.patch(`${base}/schedule/slot-change-requests/${request.id}/withdraw`); await load(); setMessage(`${data.message}. Your advisor was notified.`); }
+      catch (error) { const text = error.response?.data?.message || 'Unable to withdraw the request.'; setMessage(text); await load(); throw new Error(text); }
+      finally { setBusy(false); }
+    } });
   };
 
   const startResponse = async (request, nextDecision) => {
@@ -66,8 +70,8 @@ export default function SlotChangeRequestsPanel({ mode = 'student', studentId })
 
   const staff = mode === 'staff';
   return <div className="admin-card">
-    <h3>Slot-change requests</h3>
-    <p>{staff ? 'Answer each Pending request. Add an optional note, and when approving, you may move the student to a replacement slot; the schedule then returns to draft for review.' : 'Requests you sent from your schedule. You can withdraw a request only while it is Pending.'}</p>
+    <h3>{staff ? 'Slot-change requests' : 'Your requests'}</h3>
+    {staff && <p>Answer pending requests and, when approving, choose a replacement slot. The schedule then returns to draft for review.</p>}
     {message && <div className="admin-message" role="status">{message}</div>}
     <div className="admin-table-wrap"><table className="admin-table">
       <thead><tr><th>Course</th><th>Component</th><th>Current slot</th><th>Submitted</th><th>Status</th><th>Response</th><th>Replacement slot</th><th>Action</th></tr></thead>
@@ -77,7 +81,7 @@ export default function SlotChangeRequestsPanel({ mode = 'student', studentId })
           <td>{request.componentType}</td>
           <td>{slotText(request.currentSlot)}</td>
           <td>{when(request.requestedAt)}</td>
-          <td>{request.statusLabel}{request.withdrawnAt ? <><br /><small>{when(request.withdrawnAt)}</small></> : null}</td>
+          <td><span className={`request-status-badge ${describeSlotChangeStatus(request.status, request.statusLabel).className}`} data-status={request.status}>{describeSlotChangeStatus(request.status, request.statusLabel).label}</span>{request.withdrawnAt ? <><br /><small>{when(request.withdrawnAt)}</small></> : null}</td>
           <td>{request.response ? <>{request.response.note || '—'}<br /><small>{request.response.by || 'Staff'}{request.response.role ? ` · ${request.response.role}` : ''} · {when(request.response.at)}</small></> : '—'}</td>
           <td>{request.replacementSlot ? slotText(request.replacementSlot) : '—'}</td>
           <td>{request.status !== 'pending' ? '—' : staff

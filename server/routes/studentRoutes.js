@@ -4,10 +4,11 @@ const {
   getStudentDetails,
   getAcademicHistory
 } = require('../controllers/studentController');
-const { getStudentSchedule, getScheduleExport, getWholeScheduleSwapOptions } = require('../controllers/scheduleController');
+const { getStudentSchedule, getMyStudentSchedule, getScheduleExport, getWholeScheduleSwapOptions } = require('../controllers/scheduleController');
 const { submitSlotChangeRequest, listMySlotChangeRequests, withdrawMySlotChangeRequest } = require('../controllers/advisingScheduleController');
 const { createSwapRequest, listOpenSwapRequests, completeSwapRequest, listMySwapRequests, withdrawSwapRequest } = require('../controllers/swapRequestController');
 const { submitActionRequest, listMyActionRequests, withdrawSlotChangeRequest } = require('../controllers/actionRequestController');
+const { listMySchedulingRequests } = require('../controllers/studentSchedulingRequestController');
 const { getPaymentOptions, payExtraHours, deferExtraHours, retryGatewayPayment, getExtraHoursHistory, listMyApprovedExtraHours, getApprovedExtraHours, downloadSettlementDocument } = require('../controllers/extraHoursPaymentController');
 const { listStudentScheduleHistory } = require('../controllers/scheduleHistoryController');
 const { getMyAcceptedGraduationPlan } = require('../controllers/graduationPlanController');
@@ -61,6 +62,7 @@ router.get(
 router.get('/:studentId/schedule-history', protect, allowRoles('coordinator', 'administrator'), listStudentScheduleHistory);
 router.post('/action-requests/me', protect, allowRoles('normalStudent', 'advisingStudent'), submitActionRequest);
 router.get('/action-requests/me', protect, allowRoles('normalStudent', 'advisingStudent'), listMyActionRequests);
+router.get('/scheduling-requests/me', protect, allowRoles('normalStudent', 'advisingStudent'), listMySchedulingRequests);
 router.patch('/action-requests/me/:requestId/withdraw', protect, allowRoles('advisingStudent'), withdrawSlotChangeRequest);
 router.get('/extra-hours/:requestId/payment-options', protect, allowRoles('advisingStudent'), getPaymentOptions);
 router.get('/extra-hours/:requestId/settlement-document', protect, allowRoles('advisingStudent'), downloadSettlementDocument);
@@ -83,6 +85,13 @@ router.get(
   protect,
   allowRoles('advisingStudent', 'advisor', 'coordinator'),
   downloadTranscriptPdf
+);
+
+router.get(
+  '/me/schedule',
+  protect,
+  allowRoles('advisingStudent', 'normalStudent'),
+  getMyStudentSchedule
 );
 
 router.get(

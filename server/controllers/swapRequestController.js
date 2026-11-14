@@ -175,7 +175,7 @@ exports.listMySwapRequests = async (req, res) => {
     const student = await findOwnNormalStudent(req, req.params.studentId);
     await WholeScheduleSwapRequest.updateMany({ requester: student._id, status: 'Open', expiresAt: { $lt: new Date() } }, { $set: { status: 'Expired' } });
     const requests = await WholeScheduleSwapRequest.find({ requester: student._id }).populate('term', 'name academicYear season').populate('currentSchedule.course', 'code name creditHours').populate('currentSchedule.offering', 'slots').sort({ createdAt: -1 }).lean();
-    res.json({ count: requests.length, requests: requests.map((request) => ({ id: request._id, currentGroup: request.currentGroup, desiredGroups: request.desiredGroups, status: request.status, term: request.term, expiresAt: request.expiresAt, completedAt: request.completedAt, currentSchedule: formatEntries({ entries: request.currentSchedule }) })) });
+    res.json({ count: requests.length, requests: requests.map((request) => ({ id: request._id, currentGroup: request.currentGroup, desiredGroups: request.desiredGroups, status: request.status, term: request.term, createdAt: request.createdAt, expiresAt: request.expiresAt, completedAt: request.completedAt, currentSchedule: formatEntries({ entries: request.currentSchedule }) })) });
   } catch (error) { handleError(res, error, 'Unable to retrieve swap request history'); }
 };
 

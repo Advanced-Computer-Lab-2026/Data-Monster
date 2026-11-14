@@ -1,13 +1,14 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { advisorApi } from '../services/api.js';
+import { useConfirmation } from '../components/ConfirmationProvider.jsx';
 
 export default function GraduationPlan({ student, onBack }) {
+  const { requestConfirmation } = useConfirmation();
   const [data, setData] = useState(null);
   const [assignments, setAssignments] = useState({});
   const [message, setMessage] = useState('');
   const [messageType, setMessageType] = useState('status');
   const [busy, setBusy] = useState(false);
-  const [confirmDelete, setConfirmDelete] = useState(false);
   const feedbackRef = useRef(null);
   const [exitReasonType, setExitReasonType] = useState('');
   const [exitReason, setExitReason] = useState('');
@@ -68,16 +69,15 @@ export default function GraduationPlan({ student, onBack }) {
     } finally { setBusy(false); }
   };
 
-  const deleteDraft = async () => {
-    setBusy(true); setMessage('');
-    try {
-      const { data: result } = await advisorApi.delete(`/graduation-plans/${encodeURIComponent(student.id)}`);
-      setMessage(result.message);
-      setMessageType('status');
-      setConfirmDelete(false);
-      await load(true);
-    } catch (error) { setMessage(error.response?.data?.message || 'Unable to delete graduation-plan draft.'); setMessageType('error'); }
-    finally { setBusy(false); }
+  const deleteDraft = () => {
+    requestConfirmation({ action: 'delete', itemName: `${student.fullName || student.studentId}'s graduation-plan draft`, successMessage: 'Graduation-plan draft deleted.', onConfirm: async () => {
+      setBusy(true); setMessage('');
+      try {
+        const { data: result } = await advisorApi.delete(`/graduation-plans/${encodeURIComponent(student.id)}`);
+        setMessage(result.message); setMessageType('status'); await load(true);
+      } catch (error) { const text = error.response?.data?.message || 'Unable to delete graduation-plan draft.'; setMessage(text); setMessageType('error'); throw new Error(text); }
+      finally { setBusy(false); }
+    } });
   };
 
   const submitExitExam = async (event) => {
@@ -152,18 +152,11 @@ export default function GraduationPlan({ student, onBack }) {
           {!data.remaining.length && <p>All required courses are completed or covered by an approved exit exam.</p>}
         </div>
         <div className="graduation-terms">{coursesByTerm.map((term) => <article className="admin-card" key={term._id}><h3>{term.name} · {term.season}</h3><p>{creditsFor(term._id)} / {data.allowedCreditHours} credit hours</p>{term.courses.map((course) => <div key={course._id}>{course.code} · {course.name} ({course.creditHours} credits)</div>)}{!term.courses.length && <small>No courses assigned</small>}</article>)}</div>
-        {confirmDelete && <div className="graduation-confirm" role="group" aria-label="Confirm draft deletion">
-          <div><strong>Delete this private draft?</strong><p>This removes the saved graduation plan and its assignments.</p></div>
-          <div className="directory-actions">
-            <button className="admin-danger" disabled={busy} type="button" onClick={deleteDraft}>{busy ? 'Deleting…' : 'Confirm delete'}</button>
-            <button className="admin-secondary" disabled={busy} type="button" onClick={() => setConfirmDelete(false)}>Cancel</button>
-          </div>
-        </div>}
         <div className="directory-actions">
           {data.plan?.status !== 'submitted' && <>
             <button className="admin-primary" disabled={busy} type="submit">{busy ? 'Saving…' : 'Save draft'}</button>
             <button className="admin-primary" disabled={busy} type="button" onClick={submitPlan}>{busy ? 'Submitting…' : 'Submit finalized plan'}</button>
-            {data.plan && <button className="admin-secondary" disabled={busy} type="button" onClick={() => setConfirmDelete(true)}>Delete draft</button>}
+            {data.plan && <button className="admin-secondary" disabled={busy} type="button" onClick={deleteDraft}>Delete draft</button>}
           </>}
         </div>
         {message && <div ref={feedbackRef} className={`admin-message graduation-feedback ${messageType === 'error' ? 'is-error' : 'is-status'}`} role={messageType === 'error' ? 'alert' : 'status'}>{message}</div>}

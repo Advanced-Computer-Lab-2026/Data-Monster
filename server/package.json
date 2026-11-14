@@ -15,6 +15,12 @@
     "test:reqs": "node scripts/requirementsApiCheck.js",
     "test:requirement-workflows": "node scripts/requirementWorkflowCheck.js",
     "test:graduation": "node --test tests/graduationPlan.test.js",
+    "test:schedule-periods": "node --test tests/schedulePeriods.test.js",
+    "test:room-codes": "node --test tests/roomCode.test.js",
+    "audit:schedule-periods": "node scripts/auditSchedulePeriods.js",
+    "migrate:schedule-periods": "node scripts/migrateSchedulePeriods.js",
+    "audit:rooms": "node scripts/migrateRoomCodes.js",
+    "migrate:rooms": "node scripts/migrateRoomCodes.js --apply",
     "test:mandatory-removals": "node --test tests/mandatoryRemovalRequests.test.js",
     "seed:schedules": "node seedSchedules.js",
     "seed:all": "node seedAll.js"

@@ -1,22 +1,29 @@
 @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap');
 
 :root {
-  --bg-gradient: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
-  --accent-glow: #6366f1;
-  --accent-hover: #4f46e5;
-  --glass-bg: rgba(255, 255, 255, 0.03);
-  --glass-border: rgba(255, 255, 255, 0.1);
-  --text-bright: #f8fafc;
-  --text-muted: #94a3b8;
-  --error-glow: #ef4444;
-  --success-glow: #10b981;
-  --transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+  --color-navy: #142D4E;
+  --color-blue: #087EAB;
+  --color-cyan: #00C2D7;
+  --color-background: #F4F7FB;
+  --color-surface: #FFFFFF;
+  --color-border: #DCE5EE;
+  --color-muted: #64758A;
+  --bg-gradient: #F4F7FB;
+  --accent-glow: #087EAB;
+  --accent-hover: #06688F;
+  --glass-bg: #FFFFFF;
+  --glass-border: #DCE5EE;
+  --text-bright: #142D4E;
+  --text-muted: #64758A;
+  --error-glow: #B42318;
+  --success-glow: #087EAB;
+  --transition: all 0.16s ease;
 }
 
 body {
   margin: 0;
   padding: 0;
-  background: var(--bg-gradient);
+  background: var(--color-background);
   color: var(--text-bright);
   font-family: 'Plus Jakarta Sans', sans-serif;
   min-height: 100vh;
@@ -180,7 +187,7 @@ body {
   align-self: start;
   height: 100vh;
   box-sizing: border-box;
-  background: rgba(0, 0, 0, 0.2);
+  background: var(--color-navy);
   border-right: 1px solid var(--glass-border);
   padding: 40px 20px;
   display: flex;
@@ -190,22 +197,23 @@ body {
 .sidebar-logo {
   font-size: 20px;
   font-weight: 800;
-  color: var(--accent-glow);
+  color: white;
   margin-bottom: 40px;
   text-align: center;
 }
 
 .main-content {
   padding: 60px;
+  background: var(--color-background);
 }
 
 .glass-card {
   background: var(--glass-bg);
   backdrop-filter: blur(12px);
   border: 1px solid var(--glass-border);
-  border-radius: 24px;
+  border-radius: 8px;
   padding: 40px;
-  box-shadow: 0 20px 40px rgba(0,0,0,0.2);
+  box-shadow: 0 8px 24px rgba(20,45,78,0.07);
 }
 
 .btn-logout {

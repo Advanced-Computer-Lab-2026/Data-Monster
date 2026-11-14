@@ -1,10 +1,13 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { adminApi } from '../services/api.js';
+import { isRoomCodeValid, ROOM_CODE_PATTERN } from '../utils/roomCode.js';
+import { useConfirmation } from '../components/ConfirmationProvider.jsx';
 
 const blankSlot = () => ({ type: 'lecture', groupNumber: '', day: 'Sunday', startTime: '', endTime: '', room: '', maximumCapacity: '' });
 const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
 export default function CourseOfferings() {
+  const { requestConfirmation } = useConfirmation();
   const [terms, setTerms] = useState([]);
   const [courses, setCourses] = useState([]);
   const [offerings, setOfferings] = useState([]);
@@ -41,9 +44,10 @@ export default function CourseOfferings() {
   useEffect(() => { load(); }, [load]);
   useEffect(() => { loadOfferings(); }, [loadOfferings]);
 
-  const updateSlot = (index, key, value) => setForm((current) => ({ ...current, slots: current.slots.map((slot, slotIndex) => slotIndex === index ? { ...slot, [key]: value } : slot) }));
+  const updateSlot = (index, key, value) => setForm((current) => ({ ...current, slots: current.slots.map((slot, slotIndex) => slotIndex === index ? { ...slot, [key]: key === 'room' ? value.toUpperCase() : value } : slot) }));
   const submit = async (event) => {
     event.preventDefault(); setBusy(true); setMessage('');
+    if (form.slots.some((slot) => !isRoomCodeValid(slot.room))) { setMessage('Use a room code such as A1.105 for every teaching group.'); setBusy(false); return; }
     try {
       await adminApi.post('/offerings', {
         ...form, termId,
@@ -78,6 +82,7 @@ export default function CourseOfferings() {
     finally { setBusy(false); }
   };
   const saveSlot = async () => {
+    if (!isRoomCodeValid(slotDraft?.room)) { setMessage('Use a room code such as A1.105.'); return; }
     setBusy(true); setMessage('');
     try {
       await adminApi.put(`/offerings/${selected._id}/slots/${editSlotId}`, { ...slotDraft, maximumCapacity: Number(slotDraft.maximumCapacity) });
@@ -86,18 +91,30 @@ export default function CourseOfferings() {
     finally { setBusy(false); }
   };
   const deleteSlot = async (slot) => {
-    if (!window.confirm(`Delete ${slot.type} group ${slot.groupNumber}?`)) return;
-    setBusy(true); setMessage('');
-    try { await adminApi.delete(`/offerings/${selected._id}/slots/${slot._id}`); setMessage('Teaching group deleted.'); await refresh(); }
-    catch (error) { setMessage(error.response?.data?.message || 'Unable to delete this teaching group.'); }
-    finally { setBusy(false); }
+    requestConfirmation({ action: 'delete', itemName: `${slot.type} group ${slot.groupNumber}`, successMessage: 'Teaching group deleted.', onConfirm: async () => {
+      setBusy(true); setMessage('');
+      try { await adminApi.delete(`/offerings/${selected._id}/slots/${slot._id}`); setMessage('Teaching group deleted.'); await refresh(); }
+      catch (error) { const text = error.response?.data?.message || 'Unable to delete this teaching group.'; setMessage(text); throw new Error(text); }
+      finally { setBusy(false); }
+    } });
   };
   const deleteOffering = async () => {
-    if (!window.confirm(`Delete the ${selected.course?.code} offering from this term?`)) return;
-    setBusy(true); setMessage('');
-    try { await adminApi.delete(`/offerings/${selected._id}`); setMessage('Course offering deleted.'); setSelected(null); await loadOfferings(); }
-    catch (error) { setMessage(error.response?.data?.message || 'Unable to delete this offering.'); }
-    finally { setBusy(false); }
+    const offering = selected;
+    if (!offering) return;
+    requestConfirmation({ action: 'delete', itemName: `${offering.course?.code || 'Course'} offering`, successMessage: 'Course offering deleted.', onConfirm: async () => {
+      setBusy(true); setMessage('');
+      try { await adminApi.delete(`/offerings/${offering._id}`); setMessage('Course offering deleted.'); setSelected(null); await loadOfferings(); }
+      catch (error) { const text = error.response?.data?.message || 'Unable to delete this offering.'; setMessage(text); throw new Error(text); }
+      finally { setBusy(false); }
+    } });
+  };
+
+  const removeNewSlot = (index) => {
+    const slot = form.slots[index];
+    if (!slot) return;
+    requestConfirmation({ action: 'remove', itemName: `${slot.type} group ${index + 1} from the new offering`, successMessage: 'Teaching group removed from the form.', onConfirm: async () => {
+      setForm((current) => ({ ...current, slots: current.slots.filter((_, slotIndex) => slotIndex !== index) }));
+    } });
   };
   const duplicateTermOfferings = async () => {
     const source = terms.find((term) => term._id === sourceTermId);
@@ -128,11 +145,11 @@ export default function CourseOfferings() {
           <label className="admin-field">Publication status<select value={String(form.published)} onChange={(event) => setForm({ ...form, published: event.target.value === 'true' })}><option value="false">Draft</option><option value="true">Published</option></select></label>
         </div>
         <div className="admin-slot-heading"><h4>Lecture, tutorial and lab groups</h4><button type="button" className="admin-secondary" onClick={() => setForm((current) => ({ ...current, slots: [...current.slots, blankSlot()] }))}>Add group</button></div>
-        {form.slots.map((slot, index) => <fieldset className="admin-slot" key={index}><legend>Group {index + 1}</legend>{form.slots.length > 1 && <button type="button" className="admin-remove" onClick={() => setForm((current) => ({ ...current, slots: current.slots.filter((_, slotIndex) => slotIndex !== index) }))}>Remove</button>}<div className="admin-form-grid">
+        {form.slots.map((slot, index) => <fieldset className="admin-slot" key={index}><legend>Group {index + 1}</legend>{form.slots.length > 1 && <button type="button" className="admin-remove" onClick={() => removeNewSlot(index)}>Remove</button>}<div className="admin-form-grid">
           <label className="admin-field">Component<select value={slot.type} onChange={(event) => updateSlot(index, 'type', event.target.value)}><option value="lecture">Lecture</option><option value="tutorial">Tutorial</option><option value="lab">Lab</option></select></label>
           <label className="admin-field">Group number<input required value={slot.groupNumber} onChange={(event) => updateSlot(index, 'groupNumber', event.target.value)} placeholder="1" /></label>
           <label className="admin-field">Day<select value={slot.day} onChange={(event) => updateSlot(index, 'day', event.target.value)}>{days.map((day) => <option key={day}>{day}</option>)}</select></label>
-          <label className="admin-field">Room<input required value={slot.room} onChange={(event) => updateSlot(index, 'room', event.target.value)} /></label>
+          <label className="admin-field">Room<input required value={slot.room} onChange={(event) => updateSlot(index, 'room', event.target.value)} pattern={ROOM_CODE_PATTERN} maxLength={6} placeholder="A1.105" title="Use a room code such as A1.105." autoCapitalize="characters" /></label>
           <label className="admin-field">Start time<input required type="time" value={slot.startTime} onChange={(event) => updateSlot(index, 'startTime', event.target.value)} /></label>
           <label className="admin-field">End time<input required type="time" value={slot.endTime} onChange={(event) => updateSlot(index, 'endTime', event.target.value)} /></label>
           <label className="admin-field">Maximum capacity<input required type="number" min="1" value={slot.maximumCapacity} onChange={(event) => updateSlot(index, 'maximumCapacity', event.target.value)} /></label>
@@ -143,7 +160,7 @@ export default function CourseOfferings() {
         {selected && <div className="admin-course-detail"><div className="admin-card-title"><div><span className="admin-eyebrow">OFFERING DETAILS</span><h3>{selected.course?.code} · {selected.course?.name}</h3></div><button className="admin-close" onClick={() => setSelected(null)} aria-label="Close offering details">×</button></div><dl><div><dt>Academic term</dt><dd>{selected.term?.name} · {selected.term?.academicYear} · {selected.term?.season}</dd></div><div><dt>Course type / credit hours</dt><dd>{selected.course?.category} · {selected.course?.creditHours}</dd></div><div><dt>Faculty / major</dt><dd>{selected.course?.faculty} / {selected.course?.major}</dd></div></dl>
           <div className="admin-actions"><button className="admin-secondary" disabled={busy} onClick={() => { setOfferingDraft({ instructors: selected.instructors?.join(', ') || '', eligibleMajors: selected.eligibleMajors?.join(', ') || '', eligibleSemesters: selected.eligibleSemesters?.join(', ') || '', published: selected.published }); setEditOffering((value) => !value); }}>Edit offering</button><button className="admin-secondary" disabled={busy} onClick={deleteOffering}>Delete offering</button></div>
           {editOffering && offeringDraft && <div className="admin-form-grid admin-edit-form"><label className="admin-field">Instructor(s)<input value={offeringDraft.instructors} onChange={(e) => setOfferingDraft({ ...offeringDraft, instructors: e.target.value })} /></label><label className="admin-field">Eligible majors<input value={offeringDraft.eligibleMajors} onChange={(e) => setOfferingDraft({ ...offeringDraft, eligibleMajors: e.target.value })} /></label><label className="admin-field">Eligible semesters<input value={offeringDraft.eligibleSemesters} onChange={(e) => setOfferingDraft({ ...offeringDraft, eligibleSemesters: e.target.value })} /></label><label className="admin-field">Publication status<select value={String(offeringDraft.published)} onChange={(e) => setOfferingDraft({ ...offeringDraft, published: e.target.value === 'true' })}><option value="false">Draft / unpublished</option><option value="true">Published</option></select></label><button className="admin-primary" disabled={busy} onClick={saveOffering}>Save offering</button></div>}
-          <h4>Teaching groups</h4><div className="admin-slot-list">{selected.slots?.map((slot) => <article key={slot._id}><strong>{slot.type} group {slot.groupNumber}</strong><span>{slot.day}, {slot.startTime}–{slot.endTime} · {slot.room}</span><span>Capacity {slot.assignedStudentCount}/{slot.maximumCapacity} assigned · {Math.max(0, slot.maximumCapacity - slot.assignedStudentCount)} remaining</span><div className="admin-actions"><button className="admin-secondary" disabled={busy} onClick={() => { setEditSlotId(slot._id); setSlotDraft({ type: slot.type, groupNumber: slot.groupNumber, day: slot.day, startTime: slot.startTime, endTime: slot.endTime, room: slot.room, maximumCapacity: slot.maximumCapacity }); }}>Edit group</button><button className="admin-secondary" disabled={busy} onClick={() => deleteSlot(slot)}>Delete group</button></div>{editSlotId === slot._id && slotDraft && <div className="admin-form-grid admin-edit-form">{[['type','Component'],['groupNumber','Group number'],['day','Day'],['room','Room'],['startTime','Start time'],['endTime','End time'],['maximumCapacity','Maximum capacity']].map(([key,label]) => <label className="admin-field" key={key}>{label}{key === 'type' || key === 'day' ? <select value={slotDraft[key]} onChange={(e) => setSlotDraft({ ...slotDraft, [key]: e.target.value })}>{(key === 'type' ? ['lecture','tutorial','lab'] : days).map((value) => <option key={value} value={value}>{value}</option>)}</select> : <input type={key === 'startTime' || key === 'endTime' ? 'time' : key === 'maximumCapacity' ? 'number' : 'text'} min={key === 'maximumCapacity' ? 1 : undefined} value={slotDraft[key]} onChange={(e) => setSlotDraft({ ...slotDraft, [key]: e.target.value })} />}</label>)}<button className="admin-primary" disabled={busy} onClick={saveSlot}>Save group</button></div>}</article>)}</div></div>}
+          <h4>Teaching groups</h4><div className="admin-slot-list">{selected.slots?.map((slot) => <article key={slot._id}><strong>{slot.type} group {slot.groupNumber}</strong><span>{slot.day}, {slot.startTime}–{slot.endTime} · {slot.room}</span><span>Capacity {slot.assignedStudentCount}/{slot.maximumCapacity} assigned · {Math.max(0, slot.maximumCapacity - slot.assignedStudentCount)} remaining</span><div className="admin-actions"><button className="admin-secondary" disabled={busy} onClick={() => { setEditSlotId(slot._id); setSlotDraft({ type: slot.type, groupNumber: slot.groupNumber, day: slot.day, startTime: slot.startTime, endTime: slot.endTime, room: slot.room, maximumCapacity: slot.maximumCapacity }); }}>Edit group</button><button className="admin-secondary" disabled={busy} onClick={() => deleteSlot(slot)}>Delete group</button></div>{editSlotId === slot._id && slotDraft && <div className="admin-form-grid admin-edit-form">{[['type','Component'],['groupNumber','Group number'],['day','Day'],['room','Room'],['startTime','Start time'],['endTime','End time'],['maximumCapacity','Maximum capacity']].map(([key,label]) => <label className="admin-field" key={key}>{label}{key === 'type' || key === 'day' ? <select value={slotDraft[key]} onChange={(e) => setSlotDraft({ ...slotDraft, [key]: e.target.value })}>{(key === 'type' ? ['lecture','tutorial','lab'] : days).map((value) => <option key={value} value={value}>{value}</option>)}</select> : <input type={key === 'startTime' || key === 'endTime' ? 'time' : key === 'maximumCapacity' ? 'number' : 'text'} min={key === 'maximumCapacity' ? 1 : undefined} pattern={key === 'room' ? ROOM_CODE_PATTERN : undefined} maxLength={key === 'room' ? 6 : undefined} placeholder={key === 'room' ? 'A1.105' : undefined} title={key === 'room' ? 'Use a room code such as A1.105.' : undefined} autoCapitalize={key === 'room' ? 'characters' : undefined} value={slotDraft[key]} onChange={(e) => setSlotDraft({ ...slotDraft, [key]: key === 'room' ? e.target.value.toUpperCase() : e.target.value })} />}</label>)}<button className="admin-primary" disabled={busy} onClick={saveSlot}>Save group</button></div>}</article>)}</div></div>}
       </div>
     </div>}
   </div>;

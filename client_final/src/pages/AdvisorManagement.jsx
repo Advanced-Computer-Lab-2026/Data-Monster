@@ -1,6 +1,7 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { coordinatorApi } from '../services/api.js';
 import AcademicHistory from './AcademicHistory.jsx';
+import { useConfirmation } from '../components/ConfirmationProvider.jsx';
 
 const emailPattern = /^[^\s@]+@guc\.edu\.eg$/i;
 
@@ -10,6 +11,7 @@ const emailNote = (status) => status === 'sent' ? 'A notification email was sent
   : 'The change was saved, but the notification email could not be sent.';
 
 function AdvisorRoster({ onChanged }) {
+  const { requestConfirmation } = useConfirmation();
   const [advisors, setAdvisors] = useState([]);
   const [email, setEmail] = useState('');
   const [preview, setPreview] = useState(null);
@@ -29,21 +31,25 @@ function AdvisorRoster({ onChanged }) {
     catch (error) { setMessage(errorText(error, 'Unable to look up this advisor.')); }
   };
 
-  const change = async (request, target) => {
+  const change = async (request, target, throwOnError = false) => {
     setBusy(true); setMessage('');
     try {
       const { data } = await request();
       setMessage(`${data.message}. ${data.unassignedStudentCount ? `${data.unassignedStudentCount} student(s) now need a new advisor. ` : ''}${emailNote(data.emailStatus)}`);
       setPreview(null); setEmail('');
       await load(); onChanged?.();
-    } catch (error) { setMessage(errorText(error, `Unable to update ${target}.`)); }
+    } catch (error) { setMessage(errorText(error, `Unable to update ${target}.`)); if (throwOnError) throw new Error(errorText(error, `Unable to update ${target}.`)); }
     finally { setBusy(false); }
   };
 
   const remove = (advisor) => {
     const count = advisor.assignedStudentCount;
-    if (!window.confirm(`Remove ${advisor.fullName} from the advising system?${count ? ` ${count} assigned student(s) will be left without an advisor.` : ''} Their previous actions are kept.`)) return;
-    change(() => coordinatorApi.delete(`/advisors/${encodeURIComponent(advisor.email)}`), advisor.fullName);
+    requestConfirmation({
+      action: 'remove', itemName: `${advisor.fullName} from the advising system`,
+      description: `Are you sure you want to remove ${advisor.fullName} from the advising system?${count ? ` ${count} assigned student(s) will be left without an advisor.` : ''} Their previous actions will be kept.`,
+      successMessage: `${advisor.fullName} was removed from the advising system.`,
+      onConfirm: () => change(() => coordinatorApi.delete(`/advisors/${encodeURIComponent(advisor.email)}`), advisor.fullName, true),
+    });
   };
 
   return <div className="admin-columns">

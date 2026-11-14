@@ -1,9 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { advisorApi } from '../services/api.js';
+import { useConfirmation } from '../components/ConfirmationProvider.jsx';
 
 const statusLabels = { requiresAction: 'Awaiting Coordinator decision', approved: 'Approved', settled: 'Approved', rejected: 'Rejected', withdrawn: 'Withdrawn' };
 
 export default function ExtraHoursRequestPanel({ student }) {
+  const { requestConfirmation } = useConfirmation();
   const [options, setOptions] = useState(null);
   const [selected, setSelected] = useState([]);
   const [requestedAmount, setRequestedAmount] = useState('');
@@ -19,12 +21,14 @@ export default function ExtraHoursRequestPanel({ student }) {
   }, [sid, student.studentId]);
   useEffect(() => { loadRequests(); }, [loadRequests]);
   const withdraw = async (requestId) => {
-    const note = window.prompt('Optional note for the Coordinator about why this request is withdrawn:', '');
-    if (note === null) return;
-    setBusy(true); setMessage('');
-    try { const { data } = await advisorApi.patch(`/extra-hours-requests/${encodeURIComponent(requestId)}/withdraw`, { note }); setMessage(data.message); }
-    catch (error) { setMessage(error.response?.data?.message || 'Unable to withdraw the request.'); }
-    finally { setBusy(false); await loadRequests(); }
+    requestConfirmation({ action: 'withdraw', itemName: 'extra-hours request', description: 'Are you sure you want to withdraw this extra-hours request? An optional note for the Coordinator will be requested next.', successMessage: 'Extra-hours request withdrawn.', onConfirm: async () => {
+      const note = window.prompt('Optional note for the Coordinator about why this request is withdrawn:', '');
+      if (note === null) { const cancelled = new Error('Withdrawal canceled'); cancelled.silent = true; throw cancelled; }
+      setBusy(true); setMessage('');
+      try { const { data } = await advisorApi.patch(`/extra-hours-requests/${encodeURIComponent(requestId)}/withdraw`, { note }); setMessage(data.message); }
+      catch (error) { const text = error.response?.data?.message || 'Unable to withdraw the request.'; setMessage(text); throw new Error(text); }
+      finally { setBusy(false); await loadRequests(); }
+    } });
   };
   useEffect(() => {
     let active = true;

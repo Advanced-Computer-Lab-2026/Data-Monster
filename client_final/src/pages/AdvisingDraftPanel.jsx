@@ -1,8 +1,11 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { advisorApi, preferencesApi, schedulesApi, studentsApi } from '../services/api.js';
 import { KIND_LABELS, describeItem } from './SchedulingPreferences.jsx';
+import { getPeriodLimitIssues } from '../utils/schedulePeriods.js';
+import { useConfirmation } from '../components/ConfirmationProvider.jsx';
 
 export default function AdvisingDraftPanel({ onScheduleUpdated, canProcessSchedule = false, canRequestMandatoryRemoval = false }) {
+  const { requestConfirmation } = useConfirmation();
   const [students, setStudents] = useState([]);
   const [terms, setTerms] = useState([]);
   const [studentId, setStudentId] = useState('');
@@ -122,6 +125,12 @@ export default function AdvisingDraftPanel({ onScheduleUpdated, canProcessSchedu
         ...Object.values(selections).filter((entry) => entry.offeringId && entry.slotId),
         ...optionalSelections.filter((entry) => entry.courseId && entry.offeringId && entry.slotId)
       ].map(({ courseId, offeringId, slotId }) => ({ courseId, offeringId, slotId }));
+      const periodOfferings = [
+        ...(options.mandatoryCourses || []).flatMap((course) => course.offerings || []),
+        ...(options.availableCourses || []).flatMap((course) => course.offerings || [])
+      ];
+      const periodIssues = getPeriodLimitIssues(entries, periodOfferings);
+      if (periodIssues.length) { setMessage(periodIssues.join(' ')); return; }
       const scheduledIds = new Set(entries.map((entry) => String(entry.courseId)));
       const pendingCourseIds = [...new Set(optionalSelections.filter((entry) => entry.courseId && !entry.slotId && !scheduledIds.has(String(entry.courseId))).map((entry) => entry.courseId))];
       const { data } = await schedulesApi.put(`/advising/${encodeURIComponent(studentId)}/draft`, { termId, entries, mandatoryCourseIds: options.mandatoryCourses.map((course) => course._id), bachelorProjectSeason: projectSeason || undefined, additionalCourseIds: additionalIds, pendingCourseIds });
@@ -167,18 +176,24 @@ export default function AdvisingDraftPanel({ onScheduleUpdated, canProcessSchedu
     } catch (error) { setMessage(error.response?.data?.message || 'Unable to reopen the processed schedule.'); }
     finally { setBusy(false); }
   };
-  const removeOptionalCourse = async (index) => {
+  const removeOptionalCourse = (index) => {
     const courseId = optionalSelections[index]?.courseId;
     const savedIds = new Set([...(options?.draft?.entries || []).map((entry) => String(entry.course?._id || entry.course)), ...(options?.draft?.pendingCourseIds || []).map(String)]);
-    if (!courseId || !savedIds.has(String(courseId))) { setOptionalSelections((current) => current.filter((_, itemIndex) => itemIndex !== index)); return; }
-    setBusy(true); setMessage('');
-    try {
-      const { data } = await schedulesApi.delete(`/advising/${encodeURIComponent(studentId)}/draft/courses/${encodeURIComponent(courseId)}`, { params: { termId } });
-      setOptionalSelections((current) => current.filter((item) => item.courseId !== courseId));
-      setOptions((current) => current?.draft ? { ...current, draft: { ...current.draft, status: data.schedule.status, blockingIssues: data.schedule.blockingIssues, entries: current.draft.entries.filter((entry) => String(entry.course?._id || entry.course) !== String(courseId)), pendingCourseIds: (current.draft.pendingCourseIds || []).filter((id) => String(id) !== String(courseId)) } } : current);
-      setMessage(data.message);
-    } catch (error) { setMessage(error.response?.data?.message || 'Unable to remove the course from the draft.'); }
-    finally { setBusy(false); }
+    const course = options?.availableCourses?.find((item) => String(item._id) === String(courseId));
+    requestConfirmation({ action: 'remove', itemName: course ? `${course.code} · ${course.name} from the draft` : 'this course from the draft', successMessage: `${course?.code || 'Course'} removed from the draft.`, onConfirm: async () => {
+      if (!courseId || !savedIds.has(String(courseId))) {
+        setOptionalSelections((current) => current.filter((_, itemIndex) => itemIndex !== index));
+        return;
+      }
+      setBusy(true); setMessage('');
+      try {
+        const { data } = await schedulesApi.delete(`/advising/${encodeURIComponent(studentId)}/draft/courses/${encodeURIComponent(courseId)}`, { params: { termId } });
+        setOptionalSelections((current) => current.filter((item) => item.courseId !== courseId));
+        setOptions((current) => current?.draft ? { ...current, draft: { ...current.draft, status: data.schedule.status, blockingIssues: data.schedule.blockingIssues, entries: current.draft.entries.filter((entry) => String(entry.course?._id || entry.course) !== String(courseId)), pendingCourseIds: (current.draft.pendingCourseIds || []).filter((id) => String(id) !== String(courseId)) } } : current);
+        setMessage(data.message);
+      } catch (error) { const text = error.response?.data?.message || 'Unable to remove the course from the draft.'; setMessage(text); throw new Error(text); }
+      finally { setBusy(false); }
+    } });
   };
   const submitMandatoryRemoval = async (event) => {
     event.preventDefault();
@@ -195,6 +210,15 @@ export default function AdvisingDraftPanel({ onScheduleUpdated, canProcessSchedu
     ...options?.mandatoryCourses || [],
     ...(optionalSelections || []).map((selection) => options?.availableCourses?.find((course) => String(course._id) === selection.courseId)).filter(Boolean)
   ].map((course) => [String(course._id), Number(course.creditHours || 0)])).values()].reduce((total, hours) => total + hours, 0);
+  const periodOfferings = [
+    ...(options?.mandatoryCourses || []).flatMap((course) => course.offerings || []),
+    ...(options?.availableCourses || []).flatMap((course) => course.offerings || [])
+  ];
+  const selectedEntries = [
+    ...Object.values(selections).filter((entry) => entry.offeringId && entry.slotId),
+    ...optionalSelections.filter((entry) => entry.courseId && entry.offeringId && entry.slotId)
+  ];
+  const periodIssues = getPeriodLimitIssues(selectedEntries, periodOfferings);
 
   return <section className="admin-card">
     <h3>Advising schedule draft</h3>
@@ -253,6 +277,8 @@ export default function AdvisingDraftPanel({ onScheduleUpdated, canProcessSchedu
       })}
       <button type="button" className="admin-secondary" onClick={() => setOptionalSelections((current) => [...current, { courseId: '', offeringId: '', slotId: '' }])}>Add course to draft</button>
       <p><strong>Selected course credits:</strong> {selectedCreditHours} of {options.allowedCreditHours} allowed hours. The saved draft response shows any over-limit issue.</p>
+      <p className="schedule-period-limit-hint">A day can have up to 6 distinct class periods. Courses at the same time count as one period.</p>
+      {periodIssues.length > 0 && <div className="admin-message schedule-period-limit-error" role="alert">{periodIssues.join(' ')}</div>}
       <h4>Bachelor project</h4>
       <p>{options.bachelorProject.eligible ? 'This student meets the current bachelor-project eligibility check.' : `Not eligible: ${!options.bachelorProject.englishComplete ? 'AS 102 and RPW 401 must both be completed; ' : ''}${options.bachelorProject.missingOrFailed.length > 2 ? 'more than two semester 1–6 courses are incomplete or failed.' : 'the eligibility requirements are not met.'}`}</p>
       <label className="admin-field">Project season<select value={projectSeason} onChange={(event) => setProjectSeason(event.target.value)} disabled={!options.bachelorProject.eligible}><option value="">No bachelor project</option><option value="Winter">Winter</option><option value="Spring">Spring</option></select></label>
@@ -260,7 +286,7 @@ export default function AdvisingDraftPanel({ onScheduleUpdated, canProcessSchedu
         <h4>Additional courses with the bachelor project</h4><p>Choose up to 2 core courses and 2 humanities courses. Select these checkboxes after choosing a project season. Any selections remain pending extra-hours approval and payment.</p>
         <div className="admin-course-list">{options.additionalCourses.map((course) => <label className="admin-course-row" key={course._id}><span><input type="checkbox" checked={additionalIds.includes(String(course._id))} disabled={!additionalIds.includes(String(course._id)) && (additionalIds.length >= 4 || (course.category === 'core' && options.additionalCourses.filter((item) => additionalIds.includes(String(item._id)) && item.category === 'core').length >= 2) || (course.category === 'huma' && options.additionalCourses.filter((item) => additionalIds.includes(String(item._id)) && item.category === 'huma').length >= 2))} onChange={() => toggleAdditional(String(course._id))} /> {course.code} · {course.name} · {course.creditHours} credits ({course.category})</span></label>)}</div>
       </>}
-      <button type="button" className="admin-primary" disabled={busy} onClick={save}>{busy ? 'Saving…' : options.draft ? 'Save open draft' : 'Create open draft'}</button>
+      <button type="button" className="admin-primary" disabled={busy || periodIssues.length > 0} onClick={save}>{busy ? 'Saving…' : options.draft ? 'Save open draft' : 'Create open draft'}</button>
       {options.draft && <p>Existing draft status: {options.draft.status}.{options.draft.lastSavedAt && ` Last saved ${new Date(options.draft.lastSavedAt).toLocaleString()}${options.draft.lastSavedBy ? ` by ${options.draft.lastSavedBy}` : ''}.`} You can save an incomplete draft and continue editing it later.</p>}
       {options.draft?.blockingIssues?.length > 0 && <p><strong>Resolve these issues before student review:</strong> {options.draft.blockingIssues.join('; ')}</p>}
       {options.draft?.additionalCoursesApprovalStatus === 'pending' && <p><strong>Student view is blocked:</strong> bachelor-project extra courses are pending approval and payment. Clear those course selections and save to make this schedule eligible for student review.</p>}

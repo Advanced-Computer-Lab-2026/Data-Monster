@@ -2,7 +2,7 @@
 
 ### Calendar sync, coordinator workflows, notifications, and schedule audit
 
-Students can connect Google Calendar from **Weekly schedule**. The OAuth consent requests only the Google Calendar events scope; the application never requests or stores a calendar password. Calendar refresh tokens are encrypted in MongoDB using `CALENDAR_TOKEN_ENCRYPTION_KEY`. Configure a Google OAuth web client with the callback URI from `server/.env.example`. Sync creates or updates weekly recurring events from the processed schedule for the term's teaching period using `UNIVERSITY_TIMEZONE` (default `Africa/Cairo`), and removes stale events for that term. Events include course code/name, slot type, time, room, and listed instructor.
+Students can connect Google Calendar from **My Schedule**. The OAuth consent requests only the Google Calendar events scope; the application never requests or stores a calendar password. Calendar refresh tokens are encrypted in MongoDB using `CALENDAR_TOKEN_ENCRYPTION_KEY`. Configure a Google OAuth web client with the callback URI from `server/.env.example`. Sync creates or updates weekly recurring events from the processed schedule for the term's teaching period using `UNIVERSITY_TIMEZONE` (default `Africa/Cairo`), and removes stale events for that term. Events include course code/name, slot type, time, room, and listed instructor.
 add to .env:
 ```
 PORT=5000
@@ -310,6 +310,8 @@ For a complete local/evaluation dataset, run the idempotent full fixture seeder 
 ```powershell
 npm run seed:all
 ```
+
+Schedules allow at most **six distinct class periods per day**. To inspect an existing database, run `npm run audit:schedule-periods` from `server`. To preview the timetable migration, run `npm run migrate:schedule-periods`; add `-- --apply` to apply it. The migration preserves course, section, group, and room assignments while moving meeting times into six periods between 08:00 and 14:00. It saves the previous offering slots under `server/migration-backups` so they can be restored with `npm run migrate:schedule-periods -- --restore .\migration-backups\<backup-file>.json`.
 
 Add the dedicated Requirement 48, 97, 102, and 127 workflow cases after the full seed:
 
@@ -861,6 +863,7 @@ Protected routes require an `Authorization: Bearer <token>` header. The followin
 | --- | --- | --- |
 | `POST` | `/api/auth/login` | Sign in and receive an access token. |
 | `GET` | `/api/auth/me` | Get the signed-in user's profile. |
+| `GET` | `/api/students/me/schedule` | Load the signed-in student's own schedule. |
 | `GET` | `/api/students/:studentId/schedule` | View an authorized student's weekly schedule. |
 | `GET` | `/api/students/:studentId/schedule/export` | Download a processed schedule as CSV. |
 | `GET` | `/api/advisor/advising-students` | List and filter advising students. |

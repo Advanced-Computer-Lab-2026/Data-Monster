@@ -1,6 +1,7 @@
 const Course = require('../models/Course');
 const AcademicTerm = require('../models/AcademicTerm');
 const CourseOffering = require('../models/CourseOffering');
+const { ROOM_CODE_FORMAT, normalizeRoomCode } = require('../utils/roomCode');
 
 const overlaps = (left, right) => left.day === right.day
   && left.startTime < right.endTime
@@ -67,6 +68,9 @@ exports.createOffering = asyncHandler(async (req, res) => {
   const { courseId, termId, instructors = [], eligibleMajors = [], eligibleSemesters = [], published = false, slots } = req.body;
   if (!courseId || !termId) return res.status(400).json({ message: 'Select a catalogue course and academic term' });
   if (!Array.isArray(slots) || slots.length === 0) return res.status(400).json({ message: 'Add at least one lecture, tutorial or lab slot' });
+  const normalizedSlots = slots.map((slot) => ({ ...slot, room: normalizeRoomCode(slot?.room) }));
+  const invalidRoomIndex = normalizedSlots.findIndex((slot) => !slot.room);
+  if (invalidRoomIndex !== -1) return res.status(400).json({ message: `Slot ${invalidRoomIndex + 1}: ${ROOM_CODE_FORMAT}` });
   if (typeof published !== 'boolean') return res.status(400).json({ message: 'Publication status must be draft or published' });
   if (!Array.isArray(eligibleSemesters) || eligibleSemesters.some((semester) => !Number.isInteger(Number(semester)) || Number(semester) < 1 || Number(semester) > 10)) {
     return res.status(400).json({ message: 'Eligible semesters must be whole numbers from 1 to 10' });
@@ -80,9 +84,9 @@ exports.createOffering = asyncHandler(async (req, res) => {
   }
 
   const instructorsClean = Array.isArray(instructors) ? instructors.map((value) => String(value).trim()).filter(Boolean) : [];
-  const internalConflict = findInternalTimetableConflict(slots, instructorsClean);
+  const internalConflict = findInternalTimetableConflict(normalizedSlots, instructorsClean);
   if (internalConflict) return res.status(409).json({ message: internalConflict });
-  const conflict = await findTimetableConflict(term._id, null, slots, instructorsClean);
+  const conflict = await findTimetableConflict(term._id, null, normalizedSlots, instructorsClean);
   if (conflict) return res.status(409).json({ message: conflict });
 
   const offering = await CourseOffering.create({
@@ -92,7 +96,7 @@ exports.createOffering = asyncHandler(async (req, res) => {
     eligibleMajors: Array.isArray(eligibleMajors) ? eligibleMajors.map((value) => String(value).trim().toUpperCase()).filter(Boolean) : [],
     eligibleSemesters: Array.isArray(eligibleSemesters) ? eligibleSemesters.map(Number) : [],
     published,
-    slots: slots.map((slot) => ({ ...slot, assignedStudentCount: 0 }))
+    slots: normalizedSlots.map((slot) => ({ ...slot, assignedStudentCount: 0 }))
   });
   await offering.populate([{ path: 'course', select: 'code name creditHours category faculty major' }, { path: 'term', select: 'name academicYear season' }]);
   res.status(201).json({ offering });
@@ -210,7 +214,12 @@ exports.updateSlot = asyncHandler(async (req, res) => {
   if (Object.keys(req.body).some((key) => !allowed.includes(key)) || !Object.keys(req.body).length) {
     return res.status(400).json({ message: 'Provide valid teaching group details to update' });
   }
-  const candidate = { ...slot.toObject(), ...req.body };
+  const update = { ...req.body };
+  if (update.room !== undefined) {
+    update.room = normalizeRoomCode(update.room);
+    if (!update.room) return res.status(400).json({ message: ROOM_CODE_FORMAT });
+  }
+  const candidate = { ...slot.toObject(), ...update };
   if (Number(candidate.maximumCapacity) < slot.assignedStudentCount) {
     return res.status(400).json({ message: 'Maximum capacity cannot be lower than assigned students' });
   }
@@ -221,7 +230,7 @@ exports.updateSlot = asyncHandler(async (req, res) => {
     offering.instructors
   );
   if (internalConflict) return res.status(409).json({ message: internalConflict });
-  Object.assign(slot, req.body);
+  Object.assign(slot, update);
   await offering.save();
   res.json({ offering });
 });

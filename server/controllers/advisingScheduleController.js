@@ -6,6 +6,7 @@ const CurriculumRequirement = require('../models/CurriculumRequirement');
 const StudentSchedule = require('../models/StudentSchedule');
 const User = require('../models/User');
 const { notifyUser } = require('../services/notifications');
+const { validateDailyPeriodLimit } = require('../utils/schedulePeriods');
 
 const overlap = (a, b) => a.day === b.day && a.startTime < b.endTime && b.startTime < a.endTime;
 const passedTranscriptCodes = (transcript = []) => new Set(transcript
@@ -168,6 +169,10 @@ async function moveAssignedSlot(student, { termId, courseId, componentType, slot
     const slot = offering?.slots.id(entry.slot);
     if (slot && overlap(slot, targetSlot)) return { status: 409, body: { message: 'The selected slot overlaps another assigned class' } };
   }
+  const proposedEntries = schedule.entries.map((entry, index) => index === entryIndex
+    ? { ...entry.toObject(), offering: targetOffering._id, slot: targetSlot._id }
+    : entry);
+  await validateDailyPeriodLimit(proposedEntries);
   const reserve = await CourseOffering.updateOne({ _id: targetOffering._id, slots: { $elemMatch: { _id: slotId, assignedStudentCount: { $lt: targetSlot.maximumCapacity } } }, published: true }, { $inc: { 'slots.$[slot].assignedStudentCount': 1 } }, { arrayFilters: [{ 'slot._id': slotId, 'slot.assignedStudentCount': { $lt: targetSlot.maximumCapacity } }], session });
   if (!reserve.modifiedCount) return { status: 409, body: { message: 'The selected slot has no remaining capacity' } };
   const oldOfferingId = current.offering; const oldSlotId = current.slot;

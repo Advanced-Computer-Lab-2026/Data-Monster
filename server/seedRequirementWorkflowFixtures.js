@@ -55,11 +55,12 @@ async function seedRequirementWorkflowFixtures() {
   if (!clashSlot) throw new Error('Unable to find a second schedule entry for the slot-conflict fixture.');
 
   const ensureSlot = (groupNumber, source) => {
+    const room = groupNumber === 'REQ48-OPEN' ? 'D2.308' : 'D2.309';
     let slot = offering.slots.find((item) => item.groupNumber === groupNumber);
     if (!slot) {
-      offering.slots.push({ type: currentSlot.type, groupNumber, day: source.day, startTime: source.startTime, endTime: source.endTime, room: `REQ48-${groupNumber}`, maximumCapacity: 20, assignedStudentCount: 0 });
+      offering.slots.push({ type: currentSlot.type, groupNumber, day: source.day, startTime: source.startTime, endTime: source.endTime, room, maximumCapacity: 20, assignedStudentCount: 0 });
       slot = offering.slots.at(-1);
-    } else Object.assign(slot, { type: currentSlot.type, day: source.day, startTime: source.startTime, endTime: source.endTime, room: `REQ48-${groupNumber}`, maximumCapacity: 20, assignedStudentCount: 0 });
+    } else Object.assign(slot, { type: currentSlot.type, day: source.day, startTime: source.startTime, endTime: source.endTime, room, maximumCapacity: 20, assignedStudentCount: 0 });
     return slot._id;
   };
   const openSlotId = ensureSlot('REQ48-OPEN', { day: 'Saturday', startTime: '22:00', endTime: '23:00' });

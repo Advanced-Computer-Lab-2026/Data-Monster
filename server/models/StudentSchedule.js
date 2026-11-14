@@ -1,4 +1,5 @@
 const mongoose = require('mongoose');
+const { validateDailyPeriodLimit } = require('../utils/schedulePeriods');
 
 const ScheduleEntrySchema = new mongoose.Schema({
   course: { type: mongoose.Schema.Types.ObjectId, ref: 'Course', required: true },
@@ -37,7 +38,10 @@ const StudentScheduleSchema = new mongoose.Schema({
   status: { type: String, enum: ['draft', 'readyForStudentReview', 'processed'], default: 'draft' },
   version: { type: Number, min: 1, default: 1 },
   pendingRequestType: { type: String, trim: true },
-  entries: { type: [ScheduleEntrySchema], default: [] },
+  entries: {
+    type: [ScheduleEntrySchema], default: [],
+    validate: { validator: async (entries) => { try { await validateDailyPeriodLimit(entries); return true; } catch { return false; } }, message: 'A schedule may contain at most 6 periods per day' }
+  },
   slotChangeRequests: { type: [SlotChangeRequestSchema], default: [] },
   mandatoryCourses: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Course' }],
   additionalCourseIds: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Course' }],

@@ -1,8 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { schedulesApi } from '../services/api.js';
 import SlotChangeComparison from './SlotChangeComparison.jsx';
-
-const statusNames = { pending: 'Pending', approved: 'Approved', rejected: 'Rejected', withdrawn: 'Withdrawn' };
+import { describeSlotChangeStatus } from '../utils/slotChangeStatus.js';
 
 export default function AdvisorSlotChanges({ user }) {
   const [filters, setFilters] = useState({ search: '', status: '', advisorEmail: '', courseId: '', from: '', to: '' });
@@ -69,7 +68,7 @@ export default function AdvisorSlotChanges({ user }) {
     {!loading && !data.requests.length && <div className="admin-card slot-change-empty" role="status"><strong>No requests found</strong><span>Try changing or clearing your filters.</span></div>}
     {!loading && <div className="slot-change-results">{data.requests.map((request) => <button type="button" className="slot-change-result" key={request.id} onClick={() => openRequest(request)}>
       <span className="slot-change-result-main"><span className="slot-change-course-code">{request.course?.code || 'Course'} <i>·</i> {request.componentType}</span><strong>{request.student?.fullName || 'Student'}</strong><span className="slot-change-result-meta">Student ID {request.student?.studentId || '—'} <i>·</i> {request.course?.name || 'Course name unavailable'}</span></span>
-      <span className={`slot-change-status is-${request.status}`}>{statusNames[request.status] || request.status}</span>
+      <span className={`slot-change-status ${describeSlotChangeStatus(request.status).className}`} data-status={request.status}>{describeSlotChangeStatus(request.status).label}</span>
       <span className="slot-change-result-date">{request.requestedAt ? new Date(request.requestedAt).toLocaleDateString() : '—'}</span>
       <span className="slot-change-result-chevron" aria-hidden="true">›</span>
     </button>)}</div>}
@@ -77,7 +76,7 @@ export default function AdvisorSlotChanges({ user }) {
     {selectedRequest && <div className="slot-change-modal-overlay" role="presentation" onClick={() => setSelectedRequest(null)}>
       <section role="dialog" aria-modal="true" aria-labelledby="slot-change-detail-title" onClick={(event) => event.stopPropagation()} className="admin-card slot-change-modal">
         <div className="slot-change-modal-heading"><div><span className="admin-eyebrow">REQUEST DETAILS</span><h2 id="slot-change-detail-title">{selectedRequest.course?.code || 'Slot change'}</h2><p>{selectedRequest.course?.name || ''} · {selectedRequest.componentType}</p></div><button type="button" className="slot-change-modal-close" aria-label="Close request details" onClick={() => setSelectedRequest(null)}>×</button></div>
-        <div className="slot-change-detail-status"><span className={`slot-change-status is-${selectedRequest.status}`}>{statusNames[selectedRequest.status] || selectedRequest.status}</span><span>Submitted {selectedRequest.requestedAt ? new Date(selectedRequest.requestedAt).toLocaleString() : '—'}</span></div>
+        <div className="slot-change-detail-status"><span className={`slot-change-status ${describeSlotChangeStatus(selectedRequest.status).className}`} data-status={selectedRequest.status}>{describeSlotChangeStatus(selectedRequest.status).label}</span><span>Submitted {selectedRequest.requestedAt ? new Date(selectedRequest.requestedAt).toLocaleString() : '—'}</span></div>
         <dl className="admin-detail-grid">
           <div><dt>Student</dt><dd>{selectedRequest.student?.fullName || '—'} · {selectedRequest.student?.studentId || '—'}</dd></div>
           <div><dt>Assigned advisor</dt><dd>{selectedRequest.student?.assignedAdvisorEmail || '—'}</dd></div>

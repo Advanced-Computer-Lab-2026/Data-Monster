@@ -23,7 +23,7 @@ const userSeedFilter = (user) => user.studentId
   ? { studentId: user.studentId }
   : { email: user.email };
 
-const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const { timetablePositionMap, slotAt, seedRoomCode } = require('./utils/timetableLayout');
 const termSpecs = [
   { name: 'Winter 2027', academicYear: '2026/2027', season: 'Winter', termStart: '2026-10-01', termEnd: '2027-02-28', teachingStart: '2026-10-15', teachingEnd: '2027-02-15', advisingDeadline: '2026-11-15', wholeScheduleSwapDeadline: '2027-02-01' },
   { name: 'Spring 2027', academicYear: '2026/2027', season: 'Spring', termStart: '2027-02-01', termEnd: '2027-06-30', teachingStart: '2027-03-01', teachingEnd: '2027-06-15', advisingDeadline: '2027-02-15', wholeScheduleSwapDeadline: '2027-05-30' },
@@ -40,40 +40,6 @@ const requirementTestCourses = [
   { code: 'TEST 994', name: 'Offering Create Fixture', category: 'core', faculty: 'MET', major: 'CS', recommendedSemester: 5, offeringSeasons: ['Spring'], contactHours: { lecture: 2, tutorial: 0, lab: 0 }, creditHours: 1, prerequisiteCodes: [] }
 ];
 const requirementTestStudentIds = new Set(['61-2401', '61-2402', '61-2403', '61-2404']);
-
-function timetablePositionMap(batches, typesByCode) {
-  const neighbours = new Map();
-  for (const { courseCodes } of batches) {
-    const codes = [...new Set(courseCodes)];
-    for (const code of codes) {
-      if (!neighbours.has(code)) neighbours.set(code, new Set());
-      for (const other of codes) if (other !== code) neighbours.get(code).add(other);
-    }
-  }
-  const positions = new Map();
-  const ordered = [...neighbours.keys()].sort((a, b) => neighbours.get(b).size - neighbours.get(a).size || a.localeCompare(b));
-  for (const code of ordered) {
-    const length = Math.max(1, typesByCode.get(code)?.length || 1);
-    const blocked = new Set();
-    for (const neighbour of neighbours.get(code)) {
-      const start = positions.get(neighbour);
-      if (start !== undefined) for (let i = 0; i < (typesByCode.get(neighbour)?.length || 1); i += 1) blocked.add(start + i);
-    }
-    let start = 0;
-    while (start + length <= 84 && Array.from({ length }, (_, i) => start + i).some((slot) => blocked.has(slot))) start += 1;
-    if (start + length > 84) throw new Error(`Unable to place non-overlapping fixture slots for ${code}`);
-    positions.set(code, start);
-  }
-  return positions;
-}
-
-function slotAt(index, groupNumber, code, type, maximumCapacity = 30) {
-  const normalized = groupNumber === '2' ? (Math.floor(index / 12) + 3) % 7 * 12 + index % 12 : index;
-  const day = DAYS[Math.floor(normalized / 12)];
-  const hour = 8 + normalized % 12;
-  const hhmm = (value) => `${String(value).padStart(2, '0')}:00`;
-  return { type, groupNumber, day, startTime: hhmm(hour), endTime: hhmm(hour + 1), room: `F-${code.replace(/[^A-Z0-9]/gi, '')}-${groupNumber}-${type}`, maximumCapacity, assignedStudentCount: 0 };
-}
 
 async function seedUsersAndCurriculum() {
   await User.bulkWrite(users.map((user) => ({ updateOne: { filter: userSeedFilter(user), update: { $set: user }, upsert: true } })));
@@ -126,11 +92,11 @@ async function seedRequirementEvaluationData(termsByName) {
   const target = termsByName?.get('Spring 2027') || await AcademicTerm.findOne({ name: 'Spring 2027' });
   if (!source || !target) throw new Error('Run the normal term seed before the requirements evaluation fixtures');
 
-  await upsertEvaluationOffering('TEST 999', source, { day: 'Sunday', startTime: '22:00', endTime: '23:00', room: 'TEST-SHARED-ROOM', maximumCapacity: 18 }, ['Fixture Shared Instructor']);
-  await upsertEvaluationOffering('TEST 995', source, { day: 'Monday', startTime: '22:00', endTime: '23:00', room: 'TEST-CLEAN-ROOM', maximumCapacity: 16 }, ['Fixture Independent Instructor']);
-  await upsertEvaluationOffering('TEST 998', target, { day: 'Sunday', startTime: '22:00', endTime: '23:00', room: 'TEST-SHARED-ROOM', maximumCapacity: 20 }, ['Fixture Shared Instructor']);
-  await upsertEvaluationOffering('TEST 997', target, { day: 'Tuesday', startTime: '20:00', endTime: '21:00', room: 'TEST-MANDATORY-ROOM', maximumCapacity: 20 });
-  await upsertEvaluationOffering('TEST 996', target, { day: 'Wednesday', startTime: '20:00', endTime: '21:00', room: 'TEST-OTHER-ROOM', maximumCapacity: 20 });
+  await upsertEvaluationOffering('TEST 999', source, { day: 'Sunday', startTime: '22:00', endTime: '23:00', room: 'A1.101', maximumCapacity: 18 }, ['Fixture Shared Instructor']);
+  await upsertEvaluationOffering('TEST 995', source, { day: 'Monday', startTime: '22:00', endTime: '23:00', room: 'A1.102', maximumCapacity: 16 }, ['Fixture Independent Instructor']);
+  await upsertEvaluationOffering('TEST 998', target, { day: 'Sunday', startTime: '22:00', endTime: '23:00', room: 'A1.101', maximumCapacity: 20 }, ['Fixture Shared Instructor']);
+  await upsertEvaluationOffering('TEST 997', target, { day: 'Tuesday', startTime: '20:00', endTime: '21:00', room: 'A1.103', maximumCapacity: 20 });
+  await upsertEvaluationOffering('TEST 996', target, { day: 'Wednesday', startTime: '20:00', endTime: '21:00', room: 'A1.104', maximumCapacity: 20 });
 
   const repeatCourse = await Course.findOne({ code: 'CSEN 102' });
   const repeatOffering = await CourseOffering.findOne({ course: repeatCourse._id, term: target._id });
@@ -225,6 +191,9 @@ async function seedOfferingsAndTemplates(termsByName) {
         room: expectedSlot.room, maximumCapacity: Math.max(existingSlot.maximumCapacity || 0, 30)
       });
     }
+    // Older fixture runs can leave extra groups with empty or placeholder room strings.
+    // Keep their slot IDs and assign a stable, valid seed room before saving counts.
+    offering.slots.forEach((slot, index) => { slot.room = seedRoomCode(course.code, slot, index); });
     offeringByCourseTerm.set(`${course._id}:${term._id}`, offering);
     offeringUpdates.push({ updateOne: { filter: { _id: offering._id }, update: { $set: {
       published: offering.published, instructors: offering.instructors, eligibleMajors: offering.eligibleMajors,
@@ -435,12 +404,16 @@ async function verifyFixtures(terms) {
   if (templates.length < 36) throw new Error(`Expected two complete groups for 18 schedulable major/semester combinations; found ${templates.length} templates`);
   for (const template of templates) {
     const occupied = [];
+    const periodsByDay = new Map();
     for (const entry of template.entries) {
       const slot = entry.offering?.slots?.find((item) => String(item._id) === String(entry.slot));
       if (!slot) throw new Error(`A template for ${template.major} semester ${template.semester} references a missing group`);
       if (occupied.some((other) => other.day === slot.day && other.startTime < slot.endTime && slot.startTime < other.endTime)) throw new Error(`A template for ${template.major} semester ${template.semester} contains an overlapping class`);
       occupied.push(slot);
+      if (!periodsByDay.has(slot.day)) periodsByDay.set(slot.day, new Set());
+      periodsByDay.get(slot.day).add(`${slot.startTime}-${slot.endTime}`);
     }
+    if ([...periodsByDay.values()].some((periods) => periods.size > 6)) throw new Error(`A template for ${template.major} semester ${template.semester} exceeds six periods in a day`);
   }
   const mariam = fixtureUsers.find((user) => user.studentId === '61-2101');
   const [preferenceCount, noticeCount, walletRows, assignmentCount, rosterCount] = await Promise.all([

@@ -12,6 +12,8 @@ import StudentDirectory from './pages/StudentDirectory.jsx';
 import AdvisorManagement from './pages/AdvisorManagement.jsx';
 import { ProfilePage, NotificationsPage, WalletPage } from './pages/SelfService.jsx';
 import Schedules from './pages/Schedules.jsx';
+import RegisteredCourses from './pages/RegisteredCourses.jsx';
+import SlotChange from './pages/SlotChange.jsx';
 import Transcript from './pages/Transcript.jsx';
 import SchedulingPreferences from './pages/SchedulingPreferences.jsx';
 import AdvisorStudents from './pages/AdvisorStudents.jsx';
@@ -21,6 +23,10 @@ import StudentRequests from './pages/StudentRequests.jsx';
 import AdvisorSlotChanges from './pages/AdvisorSlotChanges.jsx';
 import ExtraHoursFinancialRecords from './pages/ExtraHoursFinancialRecords.jsx';
 import StudentGraduationPlan from './pages/StudentGraduationPlan.jsx';
+import ScheduleSwap from './pages/ScheduleSwap.jsx';
+import SchedulingMyRequests from './pages/SchedulingMyRequests.jsx';
+import { getScheduleNavigationItems } from './utils/scheduleNavigation.js';
+import ConfirmationProvider, { useConfirmation } from './components/ConfirmationProvider.jsx';
 
 const seasons = ['Winter', 'Spring', 'Summer'];
 const dateFields = [
@@ -30,6 +36,7 @@ const dateFields = [
 ];
 
 function AdminWorkspace() {
+  const { requestConfirmation } = useConfirmation();
   const [tab, setTab] = useState('courses');
   const [courses, setCourses] = useState([]);
   const [terms, setTerms] = useState([]);
@@ -88,12 +95,15 @@ function AdminWorkspace() {
     finally { setBusy(false); }
   };
 
-  const removeCourse = async () => {
-    if (!selectedCourse || !window.confirm(`Delete ${selectedCourse.code} from the course catalogue?`)) return;
-    setBusy(true); setMessage('');
-    try { await adminApi.delete(`/courses/${selectedCourse._id}`); setSelectedCourse(null); setEditDraft(null); setMessage('Course deleted successfully.'); await loadData(); }
-    catch (error) { setMessage(error.response?.data?.message || 'Unable to delete the course.'); }
-    finally { setBusy(false); }
+  const removeCourse = () => {
+    if (!selectedCourse) return;
+    const course = selectedCourse;
+    requestConfirmation({ action: 'delete', itemName: `${course.code} · ${course.name}`, successMessage: `Course ${course.code} deleted successfully.`, onConfirm: async () => {
+      setBusy(true); setMessage('');
+      try { await adminApi.delete(`/courses/${course._id}`); setSelectedCourse(null); setEditDraft(null); setMessage('Course deleted successfully.'); await loadData(); }
+      catch (error) { const text = error.response?.data?.message || 'Unable to delete the course.'; setMessage(text); throw new Error(text); }
+      finally { setBusy(false); }
+    } });
   };
 
   const createTerm = async (event) => {
@@ -156,12 +166,14 @@ function AdminWorkspace() {
 }
 
 const Dashboard = () => {
+  const { notify } = useConfirmation();
   const user = JSON.parse(localStorage.getItem('user'));
   const roleLabel = user?.role
     ? user.role.replace(/([A-Z])/g, ' $1').replace(/^./, (letter) => letter.toUpperCase())
     : 'User';
 
   const [page, setPage] = useState('overview');
+  const [scheduleExpanded, setScheduleExpanded] = useState(false);
 
   const handleLogout = async () => {
     try {
@@ -170,7 +182,7 @@ const Dashboard = () => {
       localStorage.removeItem('authToken');
       window.location.href = '/';
     } catch {
-      alert('Logout failed');
+      notify('Logout failed. Please try again.', 'error');
     }
   };
 
@@ -197,11 +209,26 @@ const Dashboard = () => {
       {label}
     </button>
   );
+  const scheduleNavItem = (key, label) => <button
+    type="button"
+    key={key}
+    className={`schedule-nav-item${page === key ? ' active' : ''}`}
+    aria-current={page === key ? 'page' : undefined}
+    onClick={() => { setPage(key); setScheduleExpanded(true); }}
+  >{label}</button>;
 
   let workspace;
 
   if (page === 'academic-setup' && user.role === 'administrator') {
     workspace = <AdminWorkspace />;
+  } else if (page === 'registered-courses' && ['normalStudent', 'advisingStudent', 'advisor', 'coordinator', 'administrator'].includes(user.role)) {
+    workspace = <RegisteredCourses user={user} />;
+  } else if (page === 'slot-changes' && user.role === 'advisingStudent') {
+    workspace = <SlotChange user={user} />;
+  } else if (page === 'schedule-swap' && user.role === 'normalStudent') {
+    workspace = <ScheduleSwap user={user} />;
+  } else if (page === 'scheduling-requests' && ['normalStudent', 'advisingStudent'].includes(user.role)) {
+    workspace = <SchedulingMyRequests user={user} />;
   } else if (page === 'schedules') {
     workspace = <Schedules user={user} />;
   } else if (page === 'transcript' && canViewTranscript) {
@@ -216,7 +243,7 @@ const Dashboard = () => {
     workspace = <CoordinatorWorkflows />;
   } else if (page === 'schedule-history' && canManageStudents) {
     workspace = <ScheduleHistory />;
-  } else if (page === 'requests' && ['normalStudent', 'advisingStudent'].includes(user.role)) {
+  } else if (page === 'service-requests' && ['normalStudent', 'advisingStudent'].includes(user.role)) {
     workspace = <StudentRequests user={user} />;
   } else if (page === 'advisors' && user.role === 'coordinator') {
     workspace = <AdvisorManagement />;
@@ -279,10 +306,10 @@ const Dashboard = () => {
         <nav className="dashboard-nav" aria-label="Main navigation">
           {navButton('overview', 'Dashboard')}
 
-          {navButton('schedules', 'Weekly schedule')}
-
-          {user.role === 'advisingStudent' &&
-            navButton('preferences', 'Scheduling preferences')}
+          <button type="button" className={`schedule-nav-toggle${['schedules', 'schedule-swap', 'scheduling-requests', 'registered-courses', 'slot-changes', 'preferences', 'slot-change-requests'].includes(page) ? ' active' : ''}`} aria-expanded={scheduleExpanded} onClick={() => setScheduleExpanded((expanded) => !expanded)}>
+            <span>Schedule</span><span className={`schedule-nav-chevron${scheduleExpanded ? ' is-open' : ''}`} aria-hidden="true">⌄</span>
+          </button>
+          {scheduleExpanded && <div className="schedule-nav-items">{getScheduleNavigationItems(user.role).map(([key, label]) => scheduleNavItem(key, label))}</div>}
           {user.role === 'advisingStudent' &&
             navButton('graduation-plan', 'Graduation plan')}
 
@@ -295,15 +322,13 @@ const Dashboard = () => {
             navButton('students', 'Student directory')}
           {user.role === 'coordinator' && navButton('workflows', 'Workflow dashboard')}
           {canManageStudents && navButton('schedule-history', 'Schedule history')}
-          {['normalStudent', 'advisingStudent'].includes(user.role) && navButton('requests', 'My requests')}
+          {['normalStudent', 'advisingStudent'].includes(user.role) && navButton('service-requests', 'Student services')}
 
           {user.role === 'coordinator' &&
             navButton('advisors', 'Advisor management')}
-          {user.role === 'coordinator' && navButton('slot-change-requests', 'Slot-change requests')}
           {canManageStudents && navButton('extra-hours-financial', 'Extra-hours finances')}
           {user.role === 'advisor' &&
             navButton('advisor-students', 'My advising students')}
-          {user.role === 'advisor' && navButton('slot-change-requests', 'Slot-change requests')}
           {navButton('profile', 'My profile')}
           {navButton('notifications', 'Notifications')}
           {user.role === 'advisingStudent' && navButton('wallet', 'Wallet')}
@@ -317,13 +342,13 @@ const Dashboard = () => {
         </div>
       </div>
 
-      <main className="main-content">{workspace}</main>
+      <main className="main-content"><header className="dashboard-topbar"><div className="dashboard-user-summary"><strong>{user.username || user.fullName || user.email?.split('@')[0] || 'User'}</strong><span>{roleLabel}</span></div></header>{workspace}</main>
     </div>
   );
 };
 
 function App() {
-  return <Router><Routes><Route path="/" element={<Login />} /><Route path="/forgot-password" element={<ForgotPassword />} /><Route path="/reset-password" element={<ResetPassword />} /><Route path="/dashboard" element={<Dashboard />} /></Routes></Router>;
+  return <Router><ConfirmationProvider><Routes><Route path="/" element={<Login />} /><Route path="/forgot-password" element={<ForgotPassword />} /><Route path="/reset-password" element={<ResetPassword />} /><Route path="/dashboard" element={<Dashboard />} /></Routes></ConfirmationProvider></Router>;
 }
 
 export default App;

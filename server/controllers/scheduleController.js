@@ -13,6 +13,7 @@ const { notifyUser } = require('../services/notifications');
 const { gradeIsFailed, mandatoryTranscriptCodes, studentHourAllowance } = require('../utils/advisingRules');
 
 const SchedulingPreference = require('../models/SchedulingPreference');
+const { inspectDailyPeriodLimit, validateDailyPeriodLimit } = require('../utils/schedulePeriods');
 
 
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -59,6 +60,7 @@ async function resolveEntries(rawEntries, termId, major, semester) {
       throw Object.assign(new Error(`Timetable conflict between ${details[i].course.code} and ${details[j].course.code}`), { status: 409 });
     }
   }
+  await validateDailyPeriodLimit(entries);
   return entries;
 }
 
@@ -213,13 +215,19 @@ exports.getStudentSchedule = async (req, res) => {
     if (isOwnStudent && student.role === 'advisingStudent') Object.assign(filter, { status: { $in: ['readyForStudentReview', 'processed'] } });
     let schedule = await StudentSchedule.findOne(filter).sort({ updatedAt: -1 }).populate('term', 'name academicYear season advisingDeadline').populate('entries.course', 'code name creditHours').populate('entries.offering', 'published slots').populate('additionalCourseIds', 'code name creditHours category').lean();
     if (!schedule) return res.status(404).json({ message: 'No current schedule is available' });
+    const periodLimitIssues = await inspectDailyPeriodLimit(schedule.entries);
     if (isOwnStudent && student.role === 'normalStudent' && (schedule.scheduleType !== 'standard' || schedule.status !== 'processed')) return res.status(404).json({ message: 'No processed standard schedule is available' });
     if (isOwnStudent && student.role === 'advisingStudent' && !['readyForStudentReview', 'processed'].includes(schedule.status)) return res.status(404).json({ message: 'Your schedule is not ready for student review' });
     const entries = schedule.entries.map((entry) => ({ courseId: entry.course?._id, offeringId: entry.offering?._id, courseCode: entry.course?.code, courseName: entry.course?.name, creditHours: entry.course?.creditHours || 0, slot: entry.offering?.slots?.find((slot) => String(slot._id) === String(entry.slot)) })).filter((entry) => entry.slot).sort((a, b) => dayIndex(a.slot.day) - dayIndex(b.slot.day) || a.slot.startTime.localeCompare(b.slot.startTime));
     const daysWithClasses = new Set(entries.map(({ slot }) => slot.day));
     const registeredCourses = new Map(entries.map((entry) => [entry.courseCode, entry.creditHours]));
-    res.json({ student: { id: student._id, studentId: student.studentId, fullName: student.fullName }, schedule: { id: schedule._id, type: schedule.scheduleType, status: schedule.status, term: schedule.term, bachelorProjectSeason: schedule.bachelorProjectSeason || null, additionalCoursesApprovalStatus: schedule.additionalCoursesApprovalStatus || 'notRequired', additionalCourses: schedule.additionalCourseIds || [], entries, slotChangeRequests: schedule.slotChangeRequests || [], totalCreditHours: [...registeredCourses.values()].reduce((total, hours) => total + hours, 0), daysOff: DAYS.filter((day) => !daysWithClasses.has(day)) } });
+    res.json({ student: { id: student._id, studentId: student.studentId, fullName: student.fullName }, schedule: { id: schedule._id, type: schedule.scheduleType, status: schedule.status, term: schedule.term, bachelorProjectSeason: schedule.bachelorProjectSeason || null, additionalCoursesApprovalStatus: schedule.additionalCoursesApprovalStatus || 'notRequired', additionalCourses: schedule.additionalCourseIds || [], entries, slotChangeRequests: schedule.slotChangeRequests || [], totalCreditHours: [...registeredCourses.values()].reduce((total, hours) => total + hours, 0), daysOff: DAYS.filter((day) => !daysWithClasses.has(day)), periodLimitIssues } });
   } catch (error) { handleError(res, error, 'Unable to retrieve the student schedule'); }
+};
+
+exports.getMyStudentSchedule = async (req, res) => {
+  req.params.studentId = req.user.studentId || String(req.user._id);
+  return exports.getStudentSchedule(req, res);
 };
 
 function csvCell(value) {
@@ -296,6 +304,7 @@ exports.assignStandardTemplate = async (req, res) => {
     previousStudyGroup = student.studyGroup;
     const template = await StandardScheduleTemplate.findOne({ major: student.major, semester: student.currentSemester, studyGroup, term: termId }).lean();
     if (!template) return res.status(404).json({ message: 'No standard schedule template exists for this student group and term' });
+    await validateDailyPeriodLimit(template.entries);
     const previous = await StudentSchedule.findOne({ student: student._id, term: termId, scheduleType: 'standard', status: 'processed' }).sort({ updatedAt: -1 });
     const latestSchedule = await StudentSchedule.findOne({ student: student._id, term: termId }).sort({ updatedAt: -1 }).select('version').lean();
     const previousKeys = new Set((previous?.entries || []).map((entry) => `${entry.offering}:${entry.slot}`));
