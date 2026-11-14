@@ -152,12 +152,16 @@ export default function GraduationPlan({ student, onBack }) {
           {!data.remaining.length && <p>All required courses are completed or covered by an approved exit exam.</p>}
         </div>
         <div className="graduation-terms">{coursesByTerm.map((term) => <article className="admin-card" key={term._id}><h3>{term.name} · {term.season}</h3><p>{creditsFor(term._id)} / {data.allowedCreditHours} credit hours</p>{term.courses.map((course) => <div key={course._id}>{course.code} · {course.name} ({course.creditHours} credits)</div>)}{!term.courses.length && <small>No courses assigned</small>}</article>)}</div>
-        <div className="directory-actions">
+        <div className="graduation-plan-action-bar">
+          <div className="graduation-plan-destructive-actions">
+            {data.plan && <button className="admin-danger" disabled={busy} type="button" onClick={deleteDraft}>Delete draft</button>}
+          </div>
+          <div className="graduation-plan-submit-actions">
           {data.plan?.status !== 'submitted' && <>
             <button className="admin-primary" disabled={busy} type="submit">{busy ? 'Saving…' : 'Save draft'}</button>
             <button className="admin-primary" disabled={busy} type="button" onClick={submitPlan}>{busy ? 'Submitting…' : 'Submit finalized plan'}</button>
-            {data.plan && <button className="admin-secondary" disabled={busy} type="button" onClick={deleteDraft}>Delete draft</button>}
           </>}
+          </div>
         </div>
         {message && <div ref={feedbackRef} className={`admin-message graduation-feedback ${messageType === 'error' ? 'is-error' : 'is-status'}`} role={messageType === 'error' ? 'alert' : 'status'}>{message}</div>}
       </form>

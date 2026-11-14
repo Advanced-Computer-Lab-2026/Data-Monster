@@ -3,6 +3,7 @@ import { coordinatorApi } from '../services/api.js';
 import ExtraHoursRequests from './ExtraHoursRequests.jsx';
 import ExitExamRequests from './ExitExamRequests.jsx';
 import GraduationPlansList from './GraduationPlansList.jsx';
+import FilterMenu, { ActiveFilterChips } from '../components/FilterMenu.jsx';
 
 // A plain text box (written with createElement so this file can be shared as text in chat).
 const TextInput = (props) => React.createElement('input', props);
@@ -16,6 +17,7 @@ export default function CoordinatorWorkflows() {
   const [removalRequests, setRemovalRequests] = useState([]);
   const [removalAdvisors, setRemovalAdvisors] = useState([]);
   const [removalFilters, setRemovalFilters] = useState({ search: '', advisor: '', status: '', date: '' });
+  const [draftRemovalFilters, setDraftRemovalFilters] = useState({ search: '', advisor: '', status: '', date: '' });
   const [removalMessage, setRemovalMessage] = useState('');
   const [removalLoading, setRemovalLoading] = useState(false);
   const [selectedRemovalId, setSelectedRemovalId] = useState('');
@@ -74,9 +76,14 @@ export default function CoordinatorWorkflows() {
   };
   const clearRemovalFilters = () => {
     const empty = { search: '', advisor: '', status: '', date: '' };
-    setRemovalFilters(empty);
+    setDraftRemovalFilters(empty); setRemovalFilters(empty);
   };
-  const updateRemovalFilter = (key, value) => setRemovalFilters((current) => ({ ...current, [key]: value }));
+  const updateRemovalFilter = (key, value) => setDraftRemovalFilters((current) => ({ ...current, [key]: value }));
+  const activeRemovalFilters = [
+    ['search', 'Search', removalFilters.search],
+    ['advisor', 'Advisor', removalAdvisors.find((item) => item.email === removalFilters.advisor)?.name],
+    ['status', 'Status', removalFilters.status], ['date', 'Submission date', removalFilters.date]
+  ].filter(([, , value]) => value).map(([key, label, value]) => ({ key, label, value, onRemove: () => { const next = { ...removalFilters, [key]: '' }; setRemovalFilters(next); setDraftRemovalFilters(next); } }));
   // Req 87: extra-hours requests are decided in their own section (they need a response note and eligibility checks).
   const otherRequests = requests.filter((request) => !['mandatoryCourseRemoval', 'extraHours', 'exitExam'].includes(request.type));
   const selectedRemoval = removalRequests.find((request) => request._id === selectedRemovalId);
@@ -104,16 +111,11 @@ export default function CoordinatorWorkflows() {
     </tbody></table></div></div>
     <div className="admin-card">
       <h3>Mandatory-course removal requests</h3>
-      <p>Search by student ID, course code, Advisor name, or GUC email. Filters can be combined.</p>
-      <div className="admin-form">
-        <div className="admin-form-grid">
-          <label className="admin-field">Search<TextInput value={removalFilters.search} maxLength={100} onChange={(event) => updateRemovalFilter('search', event.target.value)} placeholder="Student ID, course code, Advisor, or email" /></label>
-          <label className="admin-field">Advisor<select value={removalFilters.advisor} onChange={(event) => updateRemovalFilter('advisor', event.target.value)}><option value="">All advisors</option>{removalAdvisors.map((advisor) => <option key={advisor.email} value={advisor.email}>{advisor.name} · {advisor.email}</option>)}</select></label>
-          <label className="admin-field">Status<select value={removalFilters.status} onChange={(event) => updateRemovalFilter('status', event.target.value)}><option value="">All statuses</option><option value="requiresAction">Requires action</option><option value="approved">Approved</option><option value="rejected">Rejected</option><option value="settled">Settled</option><option value="completed">Completed</option><option value="withdrawn">Withdrawn</option></select></label>
-          <label className="admin-field">Submission date<TextInput type="date" value={removalFilters.date} onChange={(event) => updateRemovalFilter('date', event.target.value)} /></label>
-        </div>
-        <div className="directory-actions"><button className="admin-secondary" type="button" onClick={clearRemovalFilters}>Clear filters</button>{removalLoading && <span role="status">Updating results…</span>}</div>
-      </div>
+      <div className="filter-menu-toolbar"><FilterMenu title="Filter mandatory-course requests" activeFilters={activeRemovalFilters} onClear={clearRemovalFilters} onApply={() => setRemovalFilters({ ...draftRemovalFilters })}>
+        <section className="filter-menu-section"><h3>Request</h3><label className="admin-field">Search<TextInput value={draftRemovalFilters.search} maxLength={100} onChange={(event) => updateRemovalFilter('search', event.target.value)} placeholder="Student ID, course code, Advisor, or email" /></label><label className="admin-field">Status<select value={draftRemovalFilters.status} onChange={(event) => updateRemovalFilter('status', event.target.value)}><option value="">All statuses</option><option value="requiresAction">Requires action</option><option value="approved">Approved</option><option value="rejected">Rejected</option><option value="settled">Settled</option><option value="completed">Completed</option><option value="withdrawn">Withdrawn</option></select></label></section>
+        <section className="filter-menu-section"><h3>Advisor and date</h3><label className="admin-field">Advisor<select value={draftRemovalFilters.advisor} onChange={(event) => updateRemovalFilter('advisor', event.target.value)}><option value="">All advisors</option>{removalAdvisors.map((advisor) => <option key={advisor.email} value={advisor.email}>{advisor.name} · {advisor.email}</option>)}</select></label><label className="admin-field">Submission date<TextInput type="date" value={draftRemovalFilters.date} onChange={(event) => updateRemovalFilter('date', event.target.value)} /></label></section>
+      </FilterMenu><span className="slot-change-result-count">{removalLoading ? 'Updating…' : `${removalRequests.length} requests`}</span></div>
+      <ActiveFilterChips filters={activeRemovalFilters} />
       {removalMessage && <div className="admin-message" role="alert">{removalMessage}</div>}
       <div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Submitted</th><th>Student</th><th>Course</th><th>Advisor</th><th>Reason</th><th>Status</th><th>Decision</th><th>Details</th></tr></thead><tbody>
         {removalRequests.map((request) => <tr key={request._id}><td>{date(request.createdAt)}</td><td>{request.student?.fullName || 'Student'} · {request.studentId || request.student?.studentId || 'ID unavailable'}</td><td><strong>{request.mandatoryCourseRemoval?.courseCode || request.mandatoryCourseRemoval?.course?.code || 'Course unavailable'}</strong><br /><small>{request.mandatoryCourseRemoval?.course?.name || ''}</small></td><td>{request.requestedBy?.name || 'Advisor unavailable'}<br /><small>{request.requestedBy?.email || '—'}</small></td><td>{request.details || '—'}</td><td>{request.status}</td><td>{request.status === 'requiresAction' ? removalDecision?.requestId === request._id ? <div className="admin-form"><label className="admin-field">Response note (optional)<textarea rows={3} maxLength={1000} value={removalResponseNote} onChange={(event) => setRemovalResponseNote(event.target.value)} placeholder="Add a response for the student" /></label><span className="directory-actions"><button className={removalDecision.decision === 'approved' ? 'admin-primary' : 'admin-danger'} disabled={busyId === request._id} onClick={() => decide(request._id, removalDecision.decision, removalResponseNote)}>{busyId === request._id ? 'Saving…' : `Confirm ${removalDecision.decision}`}</button><button className="admin-secondary" type="button" disabled={busyId === request._id} onClick={() => { setRemovalDecision(null); setRemovalResponseNote(''); }}>Cancel</button></span></div> : <span className="directory-actions"><button className="admin-primary" disabled={busyId === request._id} onClick={() => { setRemovalDecision({ requestId: request._id, decision: 'approved' }); setRemovalResponseNote(''); }}>Approve</button><button className="admin-danger" disabled={busyId === request._id} onClick={() => { setRemovalDecision({ requestId: request._id, decision: 'rejected' }); setRemovalResponseNote(''); }}>Reject</button></span> : <>{request.decidedByName || 'System'} · {date(request.decidedAt)}</>}</td><td><button type="button" className="admin-secondary" aria-expanded={selectedRemovalId === request._id} onClick={() => setSelectedRemovalId((current) => current === request._id ? '' : request._id)}>{selectedRemovalId === request._id ? 'Hide details' : 'View details'}</button></td></tr>)}

@@ -1,16 +1,12 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { advisorApi, preferencesApi, schedulesApi, studentsApi } from '../services/api.js';
+import { advisorApi, preferencesApi, schedulesApi } from '../services/api.js';
 import { KIND_LABELS, describeItem } from './SchedulingPreferences.jsx';
 import { getPeriodLimitIssues } from '../utils/schedulePeriods.js';
 import { useConfirmation } from '../components/ConfirmationProvider.jsx';
 
-export default function AdvisingDraftPanel({ onScheduleUpdated, canProcessSchedule = false, canRequestMandatoryRemoval = false }) {
+export default function AdvisingDraftPanel({ studentId = '', termId = '', onScheduleUpdated, onEditorOpenChange = () => {}, canProcessSchedule = false, canRequestMandatoryRemoval = false }) {
   const { requestConfirmation } = useConfirmation();
-  const [students, setStudents] = useState([]);
   const [terms, setTerms] = useState([]);
-  const [studentId, setStudentId] = useState('');
-  const [studentSearch, setStudentSearch] = useState('');
-  const [termId, setTermId] = useState('');
   const [options, setOptions] = useState(null);
   const [selections, setSelections] = useState({});
   const [optionalSelections, setOptionalSelections] = useState([]);
@@ -27,20 +23,17 @@ export default function AdvisingDraftPanel({ onScheduleUpdated, canProcessSchedu
 
   useEffect(() => {
     if (!draftEditorOpen) return undefined;
-    const closeOnEscape = (event) => { if (event.key === 'Escape') setDraftEditorOpen(false); };
+    const closeOnEscape = (event) => { if (event.key === 'Escape') { setDraftEditorOpen(false); onEditorOpenChange(false); } };
     document.addEventListener('keydown', closeOnEscape);
     return () => document.removeEventListener('keydown', closeOnEscape);
-  }, [draftEditorOpen]);
+  }, [draftEditorOpen, onEditorOpenChange]);
 
   useEffect(() => {
-    Promise.all([studentsApi.get('/advising-roster'), preferencesApi.get('/terms')])
-      .then(([roster, termData]) => {
-        setStudents(roster.data.students || []);
-        setStudentId(roster.data.students?.[0]?.id || '');
-        setTerms(termData.data.terms || []);
-        setTermId(termData.data.terms?.[0]?.id || '');
+    preferencesApi.get('/terms')
+      .then(({ data: termData }) => {
+        setTerms(termData.terms || []);
       })
-      .catch((error) => setMessage(error.response?.data?.message || 'Unable to load advising students and terms.'));
+      .catch((error) => setMessage(error.response?.data?.message || 'Unable to load academic terms.'));
   }, []);
 
   const load = useCallback(async () => {
@@ -227,24 +220,25 @@ export default function AdvisingDraftPanel({ onScheduleUpdated, canProcessSchedu
     ...optionalSelections.filter((entry) => entry.courseId && entry.offeringId && entry.slotId)
   ];
   const periodIssues = getPeriodLimitIssues(selectedEntries, periodOfferings);
+  const additionalCourseGroups = [
+    { category: 'core', title: 'Core courses', limit: 2 },
+    { category: 'huma', title: 'Humanities', limit: 2 }
+  ].map((group) => ({
+    ...group,
+    courses: options?.additionalCourses?.filter((course) => course.category === group.category) || [],
+    selectedCount: options?.additionalCourses?.filter((course) => course.category === group.category && additionalIds.includes(String(course._id))).length || 0
+  }));
 
-  return <section className="admin-card">
-    <h3>Advising schedule draft</h3>
-    <p>Start an open draft even when the student has not submitted preferences. Failed or unattended courses are mandatory and must be assigned to a published group.</p>
+  return <section className={`admin-card advising-draft-panel${draftEditorOpen ? ' advisor-draft-editor-mode' : ''}`}>
+    {!draftEditorOpen && <h3>Advising schedule draft</h3>}
     {message && <div className="admin-message" role="status">{message}</div>}
-    <div className="schedule-viewer-controls">
-      <label className="admin-field">Find an advising student<input value={studentSearch} onChange={(event) => setStudentSearch(event.target.value)} placeholder="Search name or student ID, e.g. Farida or 61-2401" /></label>
-      <label className="admin-field">Advising student<select value={studentId} onChange={(event) => setStudentId(event.target.value)}><option value="">Select student</option>{students.filter((student) => `${student.fullName} ${student.studentId}`.toLowerCase().includes(studentSearch.trim().toLowerCase())).map((student) => <option key={student.id} value={student.id}>{student.fullName} · {student.studentId}</option>)}</select></label>
-      <label className="admin-field">Academic term<select value={termId} onChange={(event) => setTermId(event.target.value)}><option value="">Select term</option>{terms.map((term) => <option key={term.id} value={term.id}>{term.name} · {term.academicYear}</option>)}</select></label>
-      <button type="button" className="admin-secondary" disabled={busy || !studentId || !termId} onClick={load}>Refresh student data</button>
-    </div>
-    {options && <div className="advisor-draft-summary">
+    {!studentId && !draftEditorOpen && <p>Select an advising student above to review or create a draft.</p>}
+    {options && !draftEditorOpen && <div className="advisor-draft-summary">
       <div><strong>{options.student.fullName}</strong><span>{options.student.studentId} · Semester {options.student.currentSemester} · {options.allowedCreditHours} allowed credit hours</span><span>Draft status: {options.draft?.status || 'Not created'}</span></div>
-      <button type="button" className="admin-primary" onClick={() => setDraftEditorOpen(true)}>Open draft editor</button>
+      <button type="button" className="admin-primary" onClick={() => { setDraftEditorOpen(true); onEditorOpenChange(true); }}>Open draft editor</button>
     </div>}
-    {options && draftEditorOpen && <div className="advisor-info-modal-overlay" role="presentation" onClick={() => setDraftEditorOpen(false)}><section className="admin-card advisor-info-modal advisor-draft-editor-modal" role="dialog" aria-modal="true" aria-labelledby="advisor-draft-editor-title" onClick={(event) => event.stopPropagation()}>
-      <header className="advisor-info-modal-heading"><div><span className="admin-eyebrow">ADVISING WORKFLOW</span><h3 id="advisor-draft-editor-title">Draft for {options.student.fullName}</h3><p>{options.student.studentId} · {terms.find((term) => String(term.id) === String(termId))?.name || 'Selected term'}</p></div><button type="button" className="slot-change-modal-close" aria-label="Close draft editor" onClick={() => setDraftEditorOpen(false)}>×</button></header>
-      <p><strong>{options.student.fullName}</strong> · {options.student.studentId} · Semester {options.student.currentSemester} · Allowed credit hours: {options.allowedCreditHours}</p>
+    {options && draftEditorOpen && <div className="advisor-draft-editor-content">
+      <header className="advisor-draft-page-heading"><div><span className="admin-eyebrow">ADVISING WORKFLOW</span><h3>Draft editor</h3><p>{options.student.fullName} · {options.student.studentId} · Semester {options.student.currentSemester} · {terms.find((term) => String(term.id) === String(termId))?.name || 'Selected term'}</p></div><button type="button" className="admin-secondary" onClick={() => { setDraftEditorOpen(false); onEditorOpenChange(false); }}>Back to Draft &amp; Review</button></header>
       {processed?.schedule && processed.canReopen && <form className="admin-card admin-form" onSubmit={reopenSchedule}>
         <h4>Processed schedule</h4>
         <p>This schedule was processed{processed.schedule.processedBy ? ` by ${processed.schedule.processedBy}` : ''} on {new Date(processed.schedule.processedAt).toLocaleString()} (version {processed.schedule.version}): {processed.schedule.courses.map((course) => course.code).join(', ') || 'no courses'}.</p>
@@ -295,10 +289,16 @@ export default function AdvisingDraftPanel({ onScheduleUpdated, canProcessSchedu
       <h4>Bachelor project</h4>
       <p>{options.bachelorProject.eligible ? 'This student meets the current bachelor-project eligibility check.' : `Not eligible: ${!options.bachelorProject.englishComplete ? 'AS 102 and RPW 401 must both be completed; ' : ''}${options.bachelorProject.missingOrFailed.length > 2 ? 'more than two semester 1–6 courses are incomplete or failed.' : 'the eligibility requirements are not met.'}`}</p>
       <label className="admin-field">Project season<select value={projectSeason} onChange={(event) => setProjectSeason(event.target.value)} disabled={!options.bachelorProject.eligible}><option value="">No bachelor project</option><option value="Winter">Winter</option><option value="Spring">Spring</option></select></label>
-      {projectSeason && options.bachelorProject.eligible && <>
-        <h4>Additional courses with the bachelor project</h4><p>Choose up to 2 core courses and 2 humanities courses. Select these checkboxes after choosing a project season. Any selections remain pending extra-hours approval and payment.</p>
-        <div className="admin-course-list">{options.additionalCourses.map((course) => <label className="admin-course-row" key={course._id}><span><input type="checkbox" checked={additionalIds.includes(String(course._id))} disabled={!additionalIds.includes(String(course._id)) && (additionalIds.length >= 4 || (course.category === 'core' && options.additionalCourses.filter((item) => additionalIds.includes(String(item._id)) && item.category === 'core').length >= 2) || (course.category === 'huma' && options.additionalCourses.filter((item) => additionalIds.includes(String(item._id)) && item.category === 'huma').length >= 2))} onChange={() => toggleAdditional(String(course._id))} /> {course.code} · {course.name} · {course.creditHours} credits ({course.category})</span></label>)}</div>
-      </>}
+      {projectSeason && options.bachelorProject.eligible && <section className="bachelor-draft-additional-courses">
+        <header className="bachelor-draft-additional-heading"><div><span className="admin-eyebrow">PROJECT ADD-ONS</span><h4>Additional courses with the bachelor project</h4><p>Choose up to two Core courses and two Humanities courses. Selected courses require extra-hours approval and payment.</p></div><span className="bachelor-draft-course-count">{additionalIds.length}<span> of 4 selected</span></span></header>
+        <div className="bachelor-draft-course-groups">{additionalCourseGroups.map((group) => <section className="bachelor-draft-course-group" key={group.category}>
+          <header><div><h5>{group.title}</h5><span>Choose up to {group.limit}</span></div><strong>{group.selectedCount} / {group.limit}</strong></header>
+          <div className="bachelor-draft-course-options">{group.courses.length ? group.courses.map((course) => <label className={`bachelor-draft-course-option${additionalIds.includes(String(course._id)) ? ' selected' : ''}`} key={course._id}>
+            <input type="checkbox" checked={additionalIds.includes(String(course._id))} disabled={!additionalIds.includes(String(course._id)) && (additionalIds.length >= 4 || group.selectedCount >= group.limit)} onChange={() => toggleAdditional(String(course._id))} />
+            <span className="bachelor-draft-course-info"><strong>{course.code} · {course.name}</strong><small>{course.creditHours} credits</small></span>
+          </label>) : <p className="bachelor-draft-course-empty">No {group.title.toLowerCase()} courses are available.</p>}</div>
+        </section>)}</div>
+      </section>}
       <button type="button" className="admin-primary" disabled={busy || periodIssues.length > 0} onClick={save}>{busy ? 'Saving…' : options.draft ? 'Save open draft' : 'Create open draft'}</button>
       {options.draft && <p>Existing draft status: {options.draft.status}.{options.draft.lastSavedAt && ` Last saved ${new Date(options.draft.lastSavedAt).toLocaleString()}${options.draft.lastSavedBy ? ` by ${options.draft.lastSavedBy}` : ''}.`} You can save an incomplete draft and continue editing it later.</p>}
       {options.draft?.blockingIssues?.length > 0 && <p><strong>Resolve these issues before student review:</strong> {options.draft.blockingIssues.join('; ')}</p>}
@@ -309,6 +309,6 @@ export default function AdvisingDraftPanel({ onScheduleUpdated, canProcessSchedu
         {options.draft.additionalCoursesApprovalStatus === 'pending' && <p><strong>Processing is blocked:</strong> resolve extra-course approval and payment choices first.</p>}
         <button type="button" className="admin-primary" disabled={busy || options.draft.blockingIssues?.length > 0} onClick={processSchedule}>{busy ? 'Processing…' : 'Process final schedule'}</button>
       </>}
-    </section></div>}
+    </div>}
   </section>;
 }

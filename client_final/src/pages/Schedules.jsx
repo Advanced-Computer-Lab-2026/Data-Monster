@@ -1,6 +1,6 @@
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { schedulesApi, studentsApi } from '../services/api.js';
+import { preferencesApi, schedulesApi, studentsApi } from '../services/api.js';
 
 import AdvisorPreferencesPanel from './AdvisorPreferencesPanel.jsx';
 import AdvisingDraftPanel from './AdvisingDraftPanel.jsx';
@@ -31,6 +31,13 @@ export default function Schedules({ user }) {
   const [studentId, setStudentId] = useState(user.studentId || '');
   const [viewableStudents, setViewableStudents] = useState([]);
   const [viewStudentSearch, setViewStudentSearch] = useState('');
+  const [viewStudentSearchOpen, setViewStudentSearchOpen] = useState(false);
+  const [lookupStudentId, setLookupStudentId] = useState('');
+  const [advisingStudentId, setAdvisingStudentId] = useState('');
+  const [advisingStudentSearch, setAdvisingStudentSearch] = useState('');
+  const [advisingStudentSearchOpen, setAdvisingStudentSearchOpen] = useState(false);
+  const [draftReviewTerms, setDraftReviewTerms] = useState([]);
+  const [draftReviewTermId, setDraftReviewTermId] = useState('');
   const [students, setStudents] = useState([]);
   const [assignStudentId, setAssignStudentId] = useState('');
   const [assignmentGroups, setAssignmentGroups] = useState([]);
@@ -42,12 +49,22 @@ export default function Schedules({ user }) {
   const [eligibleCourses, setEligibleCourses] = useState([]);
   const [selectedEligibleCourse, setSelectedEligibleCourse] = useState('');
   const [courseSlots, setCourseSlots] = useState([]);
+  const [courseSlotsLoading, setCourseSlotsLoading] = useState(false);
+  const [slotDetailsOpen, setSlotDetailsOpen] = useState(false);
   const [selectedSlotByType, setSelectedSlotByType] = useState({});
   const [projectEligibility, setProjectEligibility] = useState(null);
   const [projectSeason, setProjectSeason] = useState('');
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
   const [activeStaffSection, setActiveStaffSection] = useState('draft');
+  const handleDraftEditorChange = useCallback((open) => setActiveStaffSection(open ? 'draft-editor' : 'draft'), []);
+
+  useEffect(() => {
+    if (!slotDetailsOpen) return undefined;
+    const closeOnEscape = (event) => { if (event.key === 'Escape') setSlotDetailsOpen(false); };
+    document.addEventListener('keydown', closeOnEscape);
+    return () => document.removeEventListener('keydown', closeOnEscape);
+  }, [slotDetailsOpen]);
 
   const loadOptions = useCallback(async () => {
     if (!isCoordinator) return;
@@ -115,6 +132,24 @@ export default function Schedules({ user }) {
       }))))
       .catch(() => setViewableStudents([]));
   }, [user.role]);
+
+  useEffect(() => {
+    if (!isScheduleManager) return;
+    preferencesApi.get('/terms')
+      .then(({ data }) => {
+        const rows = data.terms || [];
+        setDraftReviewTerms(rows);
+        setDraftReviewTermId((current) => current || rows[0]?.id || '');
+      })
+      .catch(() => setDraftReviewTerms([]));
+  }, [isScheduleManager]);
+
+  const advisingStudents = viewableStudents.filter((student) => student.studentType === 'advising');
+  const studentSearchQuery = advisingStudentSearch.toLowerCase().replace(/[^a-z0-9]/g, '');
+  const matchingAdvisingStudents = advisingStudents.filter((student) => `${student.fullName} ${student.studentId}`.toLowerCase().replace(/[^a-z0-9]/g, '').includes(studentSearchQuery));
+  const viewStudentSearchQuery = viewStudentSearch.toLowerCase().replace(/[^a-z0-9]/g, '');
+  const matchingViewableStudents = viewableStudents.filter((student) => `${student.fullName} ${student.studentId}`.toLowerCase().replace(/[^a-z0-9]/g, '').includes(viewStudentSearchQuery));
+  const selectedAdvisingStudent = advisingStudents.find((student) => String(student.id) === String(advisingStudentId)) || null;
 
   const showUpdatedStudentSchedule = useCallback(async (studentRecordId, selectedTermId) => {
     const selected = viewableStudents.find((student) => String(student.id) === String(studentRecordId));
@@ -189,13 +224,16 @@ export default function Schedules({ user }) {
 
   const viewSchedule = async (event) => {
     event?.preventDefault(); setMessage(''); setSchedule(null); setScheduleStudentName('');
+    const requestedStudentId = isScheduleManager ? lookupStudentId : studentId;
+    if (!requestedStudentId) { setMessage('Search for and select a student first.'); return; }
     try {
-      const { data } = await studentsApi.get(`/${encodeURIComponent(studentId)}/schedule`);
-      setSchedule(data.schedule); setScheduleStudentName(data.student.fullName || ''); setMessage(`${data.student.fullName} · ${data.schedule.term?.name || ''} · ${data.schedule.status}`);
+      const { data } = await studentsApi.get(`/${encodeURIComponent(requestedStudentId)}/schedule`);
+      setStudentId(requestedStudentId);
+      setSchedule(data.schedule); setScheduleStudentName(data.student.fullName || '');
       if (['advisor', 'coordinator'].includes(user.role) && data.schedule.type === 'advising') {
         const [eligibleData, projectData] = await Promise.all([
-          schedulesApi.get(`/advising/${encodeURIComponent(studentId)}/eligible-courses`, { params: { termId: data.schedule.term?._id } }),
-          schedulesApi.get(`/advising/${encodeURIComponent(studentId)}/bachelor-project-eligibility`)
+          schedulesApi.get(`/advising/${encodeURIComponent(requestedStudentId)}/eligible-courses`, { params: { termId: data.schedule.term?._id } }),
+          schedulesApi.get(`/advising/${encodeURIComponent(requestedStudentId)}/bachelor-project-eligibility`)
         ]);
         setEligibleCourses(eligibleData.data.courses || []); setProjectEligibility(projectData.data);
       }
@@ -204,15 +242,17 @@ export default function Schedules({ user }) {
 
   const loadCourseSlots = async (courseId) => {
     setSelectedEligibleCourse(courseId); setCourseSlots([]); setSelectedSlotByType({});
-    if (!courseId || !schedule?.term?._id) return;
+    if (!courseId || !schedule?.term?._id) { setCourseSlotsLoading(false); return; }
+    setCourseSlotsLoading(true);
     try { const { data } = await schedulesApi.get(`/advising/${encodeURIComponent(studentId)}/courses/${encodeURIComponent(courseId)}/slots`, { params: { termId: schedule.term._id } }); setCourseSlots(data.slots || []); }
     catch (error) { setMessage(error.response?.data?.message || 'Unable to load course slots.'); }
+    finally { setCourseSlotsLoading(false); }
   };
 
   const changeAssignedSlot = async (entry) => {
     const slotId = selectedSlotByType[entry.slot.type]; if (!slotId) return;
     setBusy(true);
-    try { await schedulesApi.put(`/advising/${encodeURIComponent(studentId)}/slot`, { termId: schedule.term._id, courseId: entry.courseId, componentType: entry.slot.type, slotId }); setMessage('Assigned slot changed. The schedule is now a draft and must be reviewed again.'); await viewSchedule(); }
+    try { await schedulesApi.put(`/advising/${encodeURIComponent(studentId)}/slot`, { termId: schedule.term._id, courseId: entry.courseId, componentType: entry.slot.type, slotId }); setSlotDetailsOpen(false); setMessage('Assigned slot changed. The schedule is now a draft and must be reviewed again.'); await viewSchedule(); }
     catch (error) { setMessage(error.response?.data?.message || 'Unable to change the assigned slot.'); }
     finally { setBusy(false); }
   };
@@ -257,16 +297,17 @@ export default function Schedules({ user }) {
 
   const termOfferings = offerings.filter((offering) => String(offering.term?._id) === String(termId) && (!offering.eligibleMajors?.length || offering.eligibleMajors.includes(major)) && (!offering.eligibleSemesters?.length || offering.eligibleSemesters.includes(Number(semester))));
   const eligibleCourseChoices = [...new Map(eligibleCourses.map((row) => [String(row.course._id), row])).values()];
+  const selectedCourseDetails = [...(schedule?.entries || []).map((entry) => ({ id: entry.courseId, code: entry.courseCode, name: entry.courseName })), ...eligibleCourses.map((row) => ({ id: row.course._id, code: row.course.code, name: row.course.name }))].find((course) => String(course.id) === String(selectedEligibleCourse));
   const templatePeriodIssues = getPeriodLimitIssues(entries, offerings);
   const projectSeasonValue = projectSeason || schedule?.bachelorProjectSeason || (['Winter', 'Spring'].includes(schedule?.term?.season) ? schedule.term.season : '');
   const scheduleActionsAvailable = schedule && (isNormalStudent ? schedule.status === 'processed' : ['readyForStudentReview', 'processed'].includes(schedule.status));
   const googleCalendarToolbar = <GoogleCalendarButton calendar={googleCalendar} syncEnabled={schedule?.status === 'processed'} />;
 
-  return <section className={`schedule-workspace${isStudent ? ' student-schedule-workspace' : ''}${isNormalStudent ? ' normal-student-schedule-workspace' : ''}${isScheduleManager ? ' schedule-management-workspace' : ''}`}>
+  return <section className={`schedule-workspace${isStudent ? ' student-schedule-workspace' : ''}${isNormalStudent ? ' normal-student-schedule-workspace' : ''}${isScheduleManager ? ' schedule-management-workspace' : ''}${activeStaffSection === 'draft-editor' ? ' schedule-editor-open' : ''}`}>
     <div className="admin-heading"><div><span className="admin-eyebrow">{isStudent ? 'STUDENT PORTAL' : 'SCHEDULE MANAGEMENT'}</span><h2>{isStudent ? 'My Schedule' : 'Schedule management'}</h2>
       {isStudent && schedule && !isNormalStudent && <div className="schedule-student-summary"><strong>{scheduleStudentName}</strong><span className={`schedule-review-status status-${String(schedule.status || '').toLowerCase()}`} data-status={schedule.status} aria-label="Schedule review status">{scheduleReviewLabel(schedule.status)}</span><span className="schedule-term-label">{schedule.term?.name || ''}</span></div>}
     </div><div className="schedule-header-actions">{schedule && <button type="button" className="schedule-print-button" onClick={() => window.print()} aria-label="Print schedule"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 8V3h10v5M7 17H5a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v4h-2M7 14h10v7H7z"/><path d="M17 11h.01"/></svg>Print Schedule</button>}{isStudent && scheduleActionsAvailable && <button type="button" className="schedule-print-button" onClick={downloadSchedule}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0 4-4m-4 4-4-4M5 17v4h14v-4"/></svg>{isNormalStudent ? 'Download schedule' : 'Download schedule'}</button>}{isStudent && scheduleActionsAvailable && googleCalendarToolbar}</div></div>
-    {isScheduleManager && <div className="schedule-workspace-tabs" role="tablist" aria-label="Schedule management sections">
+    {isScheduleManager && activeStaffSection !== 'draft-editor' && <div className="schedule-workspace-tabs" role="tablist" aria-label="Schedule management sections">
       <>
         <button type="button" role="tab" aria-selected={activeStaffSection === 'draft'} onClick={() => setActiveStaffSection('draft')}>Draft &amp; Review</button>
         <button type="button" role="tab" aria-selected={activeStaffSection === 'student-schedules'} onClick={() => setActiveStaffSection('student-schedules')}>Student Schedules</button>
@@ -274,9 +315,34 @@ export default function Schedules({ user }) {
       </>
     </div>}
     {message && <div className="admin-message" role="status">{message}</div>}
-    {isScheduleManager && <section hidden={activeStaffSection !== 'draft'} className="schedule-management-section schedule-tab-panel" aria-labelledby="advising-tools-heading">
-      <header className="schedule-management-section-heading"><div><span className="admin-eyebrow">ADVISING WORKFLOW</span><h3 id="advising-tools-heading">Advising schedules</h3><p>Build, review and process schedules for advising students.</p></div></header>
-      <div className="schedule-management-card-stack"><AdvisingScheduleAssignment /><AdvisingDraftPanel onScheduleUpdated={showUpdatedStudentSchedule} canProcessSchedule canRequestMandatoryRemoval={user.role === 'advisor'} /><AdvisorPreferencesPanel /></div>
+    {isScheduleManager && <section hidden={!['draft', 'draft-editor'].includes(activeStaffSection)} className="schedule-management-section schedule-tab-panel" aria-labelledby="advising-tools-heading">
+      {activeStaffSection !== 'draft-editor' && <header className="schedule-management-section-heading"><div><span className="admin-eyebrow">ADVISING WORKFLOW</span><h3 id="advising-tools-heading">Advising schedules</h3></div></header>}
+      {activeStaffSection !== 'draft-editor' && <div className="schedule-management-student-picker">
+        <div className="admin-field schedule-management-student-search"><label htmlFor="draft-review-student">Select advising student</label><input id="draft-review-student" type="search" autoComplete="off" role="combobox" aria-autocomplete="list" aria-expanded={advisingStudentSearchOpen} aria-controls="draft-review-student-options" aria-label="Search advising students by name or student ID" value={advisingStudentSearch} placeholder="Search by name or student ID" onFocus={() => setAdvisingStudentSearchOpen(true)} onBlur={() => window.setTimeout(() => setAdvisingStudentSearchOpen(false), 120)} onKeyDown={(event) => {
+          if (event.key === 'Escape') setAdvisingStudentSearchOpen(false);
+          if (event.key === 'Enter' && matchingAdvisingStudents.length === 1) {
+            event.preventDefault();
+            const match = matchingAdvisingStudents[0];
+            setAdvisingStudentId(String(match.id));
+            setAdvisingStudentSearch(`${match.fullName} · ${match.studentId}`);
+            setAdvisingStudentSearchOpen(false);
+          }
+        }} onChange={(event) => {
+          setAdvisingStudentSearch(event.target.value);
+          setAdvisingStudentId('');
+          setAdvisingStudentSearchOpen(true);
+        }} />
+          {advisingStudentSearchOpen && <div id="draft-review-student-options" className="schedule-management-student-options" role="listbox" aria-label="Matching advising students">
+            {matchingAdvisingStudents.length ? matchingAdvisingStudents.map((student) => <button type="button" role="option" aria-selected={String(student.id) === String(advisingStudentId)} key={student.id} onMouseDown={(event) => event.preventDefault()} onClick={() => {
+              setAdvisingStudentId(String(student.id));
+              setAdvisingStudentSearch(`${student.fullName} · ${student.studentId}`);
+              setAdvisingStudentSearchOpen(false);
+            }}><strong>{student.fullName}</strong><span>{student.studentId}</span></button>) : <p>No matching advising students.</p>}
+          </div>}
+        </div>
+        <label className="admin-field">Academic term<select value={draftReviewTermId} onChange={(event) => setDraftReviewTermId(event.target.value)}><option value="">Select term</option>{draftReviewTerms.map((term) => <option key={term.id} value={term.id}>{term.name} · {term.academicYear}</option>)}</select></label>
+      </div>}
+      <div className="schedule-management-card-stack"><div hidden={activeStaffSection === 'draft-editor'} className="schedule-tab-panel"><AdvisingScheduleAssignment studentId={advisingStudentId} termId={draftReviewTermId} key={`assignment-${advisingStudentId}-${draftReviewTermId}`} /></div><AdvisingDraftPanel studentId={advisingStudentId} termId={draftReviewTermId} key={`draft-${advisingStudentId}-${draftReviewTermId}`} onScheduleUpdated={showUpdatedStudentSchedule} onEditorOpenChange={handleDraftEditorChange} canProcessSchedule canRequestMandatoryRemoval={user.role === 'advisor'} /><div hidden={activeStaffSection === 'draft-editor'} className="schedule-tab-panel"><AdvisorPreferencesPanel student={selectedAdvisingStudent} termId={draftReviewTermId} key={`preferences-${advisingStudentId}-${draftReviewTermId}`} /></div></div>
     </section>}
     {isCoordinator && <section hidden={activeStaffSection !== 'templates'} className="schedule-management-section schedule-tab-panel" aria-labelledby="standard-schedules-heading">
       <header className="schedule-management-section-heading"><div><span className="admin-eyebrow">COORDINATOR TOOLS</span><h3 id="standard-schedules-heading">Standard schedule templates</h3><p>Create and update templates for a major, semester, study group and academic term.</p></div></header>
@@ -314,16 +380,39 @@ export default function Schedules({ user }) {
       {!isStudent && <header className="schedule-management-section-heading"><div><span className="admin-eyebrow">SCHEDULE LOOKUP</span><h3 id="student-schedule-lookup-heading">Find a student schedule</h3></div></header>}
       <div className="schedule-management-card-stack">
     <form className={`admin-card schedule-viewer${isStudent ? ' student-schedule-viewer' : ''}`} ref={scheduleViewerRef} onSubmit={viewSchedule}>
-      {!isStudent && <><div className="schedule-viewer-controls">{['advisor', 'coordinator'].includes(user.role) && <label className="admin-field">Find student<input value={viewStudentSearch} onChange={(event) => setViewStudentSearch(event.target.value)} placeholder="Search name or ID, e.g. Farida or 61-2401" /></label>}<label className="admin-field">{['advisor', 'coordinator'].includes(user.role) ? 'Student' : 'Student ID'}{['advisor', 'coordinator'].includes(user.role) ? <select value={viewableStudents.find((student) => student.studentId === studentId)?.id || ''} onChange={(event) => {
-        const selected = viewableStudents.find((student) => student.id === event.target.value);
-        setStudentId(selected?.studentId || ''); setSchedule(null); setMessage('');
-      }} required><option value="">Select a student</option>{viewableStudents.filter((student) => `${student.fullName} ${student.studentId}`.toLowerCase().includes(viewStudentSearch.trim().toLowerCase())).map((student) => <option key={student.id} value={student.id}>{student.fullName} · {student.studentId}{user.role === 'coordinator' ? ` · ${student.studentType === 'normal' ? 'Normal' : 'Advising'}` : ''}</option>)}</select> : <input value={studentId} onChange={(e) => setStudentId(e.target.value)} required inputMode="numeric" pattern="[0-9]{2}-[0-9]{4,5}" title="Enter the student number, for example 61-20001." placeholder="e.g. 61-20001" />}</label><button className="admin-primary" type="submit">View schedule</button></div></>}
+      {!isStudent && <div className="schedule-viewer-controls">
+        {['advisor', 'coordinator'].includes(user.role) ? <div className="admin-field schedule-management-student-search">
+          <label htmlFor="schedule-lookup-student">Find a student</label>
+          <input id="schedule-lookup-student" type="search" autoComplete="off" role="combobox" aria-autocomplete="list" aria-expanded={viewStudentSearchOpen} aria-controls="schedule-lookup-student-options" value={viewStudentSearch} placeholder="Search by name or student ID" onFocus={() => setViewStudentSearchOpen(true)} onBlur={() => window.setTimeout(() => setViewStudentSearchOpen(false), 120)} onKeyDown={(event) => {
+            if (event.key === 'Escape') setViewStudentSearchOpen(false);
+            if (event.key === 'Enter' && matchingViewableStudents.length === 1) {
+              event.preventDefault();
+              const match = matchingViewableStudents[0];
+              setStudentId(match.studentId);
+              setViewStudentSearch(`${match.fullName} · ${match.studentId}`);
+              setViewStudentSearchOpen(false);
+            }
+          }} onChange={(event) => {
+            setViewStudentSearch(event.target.value);
+            setLookupStudentId(''); setSchedule(null); setScheduleStudentName(''); setMessage('');
+            setViewStudentSearchOpen(true);
+          }} />
+          {viewStudentSearchOpen && <div id="schedule-lookup-student-options" className="schedule-management-student-options" role="listbox" aria-label="Matching students">
+            {matchingViewableStudents.length ? matchingViewableStudents.map((student) => <button type="button" role="option" key={student.id} onMouseDown={(event) => event.preventDefault()} onClick={() => {
+              setLookupStudentId(student.studentId);
+              setViewStudentSearch(`${student.fullName} · ${student.studentId}`);
+              setSchedule(null); setScheduleStudentName(''); setMessage('');
+              setViewStudentSearchOpen(false);
+            }}><strong>{student.fullName}</strong><span>{student.studentId}{user.role === 'coordinator' ? ` · ${student.studentType === 'normal' ? 'Normal student' : 'Advising student'}` : ''}</span></button>) : <p>No matching students.</p>}
+          </div>}
+        </div> : <label className="admin-field">Student ID<input value={studentId} onChange={(e) => setStudentId(e.target.value)} required inputMode="numeric" pattern="[0-9]{2}-[0-9]{4,5}" title="Enter the student number, for example 61-20001." placeholder="e.g. 61-20001" /></label>}
+        <button className="admin-primary" type="submit" disabled={['advisor', 'coordinator'].includes(user.role) && !lookupStudentId}>View schedule</button>
+      </div>}
       {schedule?.periodLimitIssues?.length > 0 && <div className="admin-message schedule-period-limit-error" role="status">This saved schedule has more than 6 periods on some days. It is shown in full while the schedule is being corrected: {schedule.periodLimitIssues.map((issue) => `${issue.day} (${issue.count})`).join(', ')}.</div>}
       {schedule && <div className="schedule-print-area"><div className="schedule-print-title"><h2>My Schedule</h2><p>{scheduleStudentName} · {schedule.term?.name || ''}{!isNormalStudent ? ` · ${scheduleReviewLabel(schedule.status)}` : ''}</p></div><WeeklyScheduleCalendar schedule={schedule} /></div>}
-      {schedule && ['advisor', 'coordinator'].includes(user.role) && schedule.type === 'advising' && <div className="admin-card">
+      {schedule && ['advisor', 'coordinator'].includes(user.role) && schedule.type === 'advising' && <div className="admin-card schedule-advising-detail-card">
         <h3>Assigned slots</h3>
-        <p>Remove a lecture, tutorial, or lab directly from this list. The schedule returns to draft after a change and must be reviewed or processed again.</p>
-        {schedule.entries.length > 0 ? <div className="admin-table-wrap"><table className="admin-table">
+        {schedule.entries.length > 0 ? <div className="admin-table-wrap"><table className="admin-table schedule-advising-table assigned-slots-table">
           <thead><tr><th>Course</th><th>Component</th><th>Assigned slot</th><th>Action</th></tr></thead>
           <tbody>{schedule.entries.map((entry) => <tr key={`${entry.courseId}-${entry.slot._id}`}>
             <td><strong>{entry.courseCode}</strong><br />{entry.courseName}</td>
@@ -333,22 +422,32 @@ export default function Schedules({ user }) {
           </tr>)}</tbody>
         </table></div> : <p>No assigned slots are available to remove.</p>}
       </div>}
-      {schedule && ['advisor', 'coordinator'].includes(user.role) && schedule.type === 'advising' && <div className="admin-card">
-        <h3>Eligible courses and teaching slots</h3><p>Eligible courses exclude completed courses, unmet prerequisites, future-semester courses and courses without a published offering in this term.</p>
-        {eligibleCourseChoices.length > 0 ? <div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Eligible course</th><th>Type</th><th>Credit hours</th><th>Action</th></tr></thead><tbody>{eligibleCourseChoices.map((row) => <tr key={row.course._id}><td><strong>{row.course.code}</strong><br />{row.course.name}</td><td>{row.course.category}</td><td>{row.course.creditHours}</td><td><button className="admin-secondary" type="button" onClick={() => loadCourseSlots(String(row.course._id))}>View slots</button></td></tr>)}</tbody></table></div> : <p>No additional courses are eligible for this student in the selected term.</p>}
-        <label className="admin-field">Choose course to inspect slots<select value={selectedEligibleCourse} onChange={(event) => loadCourseSlots(event.target.value)}><option value="">Select a course</option>{[...new Map([...schedule.entries.map((entry) => ({ id: entry.courseId, code: entry.courseCode, name: entry.courseName })), ...eligibleCourses.map((row) => ({ id: row.course._id, code: row.course.code, name: row.course.name }))].map((course) => [String(course.id), course])).values()].map((course) => <option key={course.id} value={course.id}>{course.code} · {course.name}</option>)}</select></label>
-        {selectedEligibleCourse && (courseSlots.length > 0 ? <div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Component</th><th>Group</th><th>Day and time</th><th>Room</th><th>Remaining capacity</th></tr></thead><tbody>{courseSlots.map((slot) => <tr key={slot._id}><td>{slot.type}</td><td>{slot.groupNumber}</td><td>{slot.day} · {slot.startTime}–{slot.endTime}</td><td>{slot.room}</td><td>{slot.remainingCapacity}</td></tr>)}</tbody></table></div> : <p>No published teaching slots are available for this course.</p>)}
-        {schedule.entries.filter((entry) => String(entry.courseId) === String(selectedEligibleCourse)).map((entry) => <div className="admin-form-grid" key={entry.slot._id}>
+      {schedule && ['advisor', 'coordinator'].includes(user.role) && schedule.type === 'advising' && <div className="admin-card schedule-advising-detail-card">
+        <h3>Eligible courses and teaching slots</h3>
+        {eligibleCourseChoices.length > 0 ? <div className="admin-table-wrap"><table className="admin-table schedule-advising-table eligible-courses-table"><thead><tr><th>Eligible course</th><th>Type</th><th>Credit hours</th><th>Action</th></tr></thead><tbody>{eligibleCourseChoices.map((row) => <tr key={row.course._id}><td><strong>{row.course.code}</strong><br />{row.course.name}</td><td>{row.course.category}</td><td>{row.course.creditHours}</td><td><button className="admin-secondary" type="button" onClick={() => { setSlotDetailsOpen(true); loadCourseSlots(String(row.course._id)); }}>View slots</button></td></tr>)}</tbody></table></div> : <p>No additional courses are eligible for this student in the selected term.</p>}
+        <label className="admin-field">Choose course to inspect slots<select value={selectedEligibleCourse} onChange={(event) => { const courseId = event.target.value; setSlotDetailsOpen(Boolean(courseId)); loadCourseSlots(courseId); }}><option value="">Select a course</option>{[...new Map([...schedule.entries.map((entry) => ({ id: entry.courseId, code: entry.courseCode, name: entry.courseName })), ...eligibleCourses.map((row) => ({ id: row.course._id, code: row.course.code, name: row.course.name }))].map((course) => [String(course.id), course])).values()].map((course) => <option key={course.id} value={course.id}>{course.code} · {course.name}</option>)}</select></label>
+        {slotDetailsOpen && <div className="advisor-info-modal-overlay" role="presentation" onClick={() => setSlotDetailsOpen(false)}><section className="admin-card advisor-info-modal schedule-slots-modal" role="dialog" aria-modal="true" aria-labelledby="schedule-slots-modal-title" onClick={(event) => event.stopPropagation()}>
+          <header className="advisor-info-modal-heading"><div><span className="admin-eyebrow">SCHEDULE MANAGEMENT</span><h3 id="schedule-slots-modal-title">{selectedCourseDetails ? `${selectedCourseDetails.code} · ${selectedCourseDetails.name}` : 'Teaching slots'}</h3><p>Available teaching slots for {schedule.term?.name || 'the selected term'}.</p></div><button type="button" className="slot-change-modal-close" aria-label="Close teaching slots" onClick={() => setSlotDetailsOpen(false)}>×</button></header>
+          {courseSlotsLoading ? <p>Loading teaching slots…</p> : courseSlots.length > 0 ? <div className="admin-table-wrap"><table className="admin-table schedule-advising-table eligible-slots-table"><thead><tr><th>Component</th><th>Group</th><th>Day and time</th><th>Room</th><th>Remaining capacity</th></tr></thead><tbody>{courseSlots.map((slot) => <tr key={slot._id}><td>{slot.type}</td><td>{slot.groupNumber}</td><td>{slot.day} · {slot.startTime}–{slot.endTime}</td><td>{slot.room}</td><td>{slot.remainingCapacity}</td></tr>)}</tbody></table></div> : <p>No published teaching slots are available for this course.</p>}
+          {schedule.entries.filter((entry) => String(entry.courseId) === String(selectedEligibleCourse)).map((entry) => <div className="admin-form-grid" key={entry.slot._id}>
           <p className="admin-field">Change {entry.slot.type} · currently {entry.slot.groupNumber} · {entry.slot.day} {entry.slot.startTime}–{entry.slot.endTime}</p>
           <label className="admin-field">Available {entry.slot.type} slot<select value={selectedSlotByType[entry.slot.type] || ''} onChange={(event) => setSelectedSlotByType((current) => ({ ...current, [entry.slot.type]: event.target.value }))}><option value="">Choose a slot</option>{courseSlots.filter((slot) => slot.type === entry.slot.type && (slot.remainingCapacity > 0 || String(slot._id) === String(entry.slot._id))).map((slot) => <option key={slot._id} value={slot._id}>{slot.groupNumber} · {slot.day} {slot.startTime}–{slot.endTime} · {slot.remainingCapacity} seats</option>)}</select></label>
           <button className="admin-secondary" type="button" disabled={busy || !selectedSlotByType[entry.slot.type]} onClick={() => changeAssignedSlot(entry)}>Change slot</button>
-        </div>)}
+          </div>)}
+        </section></div>}
       </div>}
-      {schedule && ['advisor', 'coordinator'].includes(user.role) && schedule.type === 'advising' && projectEligibility && <div className="admin-card">
-        <h3>Bachelor Project</h3><p>{projectEligibility.eligible ? 'Eligible for the bachelor project.' : `Not eligible. ${projectEligibility.missingCourses.length + projectEligibility.missingEnglishCourses.length} required course(s) remain; ${projectEligibility.failedCourseCount} failed course(s) from semesters 1–6.`}</p>
-        {projectEligibility.eligible && (['Winter', 'Spring'].includes(schedule.term?.season) ? <div className="admin-form-grid"><label className="admin-field">Project season<select value={projectSeasonValue} onChange={(event) => setProjectSeason(event.target.value)}><option value="">Choose season</option><option value="Winter">Winter</option><option value="Spring">Spring</option></select></label><button type="button" className="admin-primary" disabled={busy || !projectSeasonValue || projectSeasonValue !== schedule.term.season} onClick={addBachelorProject}>{schedule.bachelorProjectSeason ? 'Update project season' : 'Add bachelor project'}</button></div> : <p>The bachelor project can be added to a Winter or Spring term. This schedule is for {schedule.term?.season || 'an unspecified season'}.</p>)}
-        <small>A bachelor student may take up to four additional courses with the project: at most two core courses and two humanities. Humanities include German courses, Seminar, Introduction to Management and Project Management. Additional courses follow the extra-hours approval and payment workflow.</small>
-      </div>}
+      {schedule && ['advisor', 'coordinator'].includes(user.role) && schedule.type === 'advising' && projectEligibility && <section className={`admin-card bachelor-project-card${projectEligibility.eligible ? ' is-eligible' : ' is-ineligible'}`}>
+        <header className="bachelor-project-heading"><div><span className="admin-eyebrow">ADVISING</span><h3>Bachelor Project</h3></div><span className="bachelor-project-status">{projectEligibility.eligible ? 'Eligible' : 'Not eligible'}</span></header>
+        {projectEligibility.eligible ? <>
+          <p className="bachelor-project-summary">The student meets the academic requirements for the Bachelor Project.</p>
+          {schedule.bachelorProjectSeason && <div className="bachelor-project-current">Currently included in the <strong>{schedule.bachelorProjectSeason}</strong> term.</div>}
+          {['Winter', 'Spring'].includes(schedule.term?.season) ? <div className="bachelor-project-actions"><label className="admin-field">Project season<select value={projectSeasonValue} onChange={(event) => setProjectSeason(event.target.value)}><option value="">Choose season</option><option value="Winter">Winter</option><option value="Spring">Spring</option></select></label><button type="button" className="admin-primary" disabled={busy || !projectSeasonValue || projectSeasonValue !== schedule.term.season} onClick={addBachelorProject}>{busy ? 'Saving…' : schedule.bachelorProjectSeason ? 'Update project season' : 'Add bachelor project'}</button></div> : <div className="bachelor-project-term-note">The project can be added in a Winter or Spring term. The selected term is {schedule.term?.season || 'unspecified'}.</div>}
+        </> : <>
+          <p className="bachelor-project-summary">The student does not meet the current academic requirements.</p>
+          <div className="bachelor-project-metrics"><div><strong>{projectEligibility.missingCourses.length + projectEligibility.missingEnglishCourses.length}</strong><span>Required courses remaining</span></div><div><strong>{projectEligibility.failedCourseCount}</strong><span>Failed courses from semesters 1–6</span></div></div>
+        </>}
+        <details className="bachelor-project-policy"><summary>Additional course allowance</summary><p>A bachelor student may take up to four additional courses with the project: at most two core courses and two humanities. Humanities include German courses, Seminar, Introduction to Management and Project Management. Additional courses follow the extra-hours approval and payment workflow.</p></details>
+      </section>}
     </form>
       </div>
     </section>}

@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { studentsApi } from '../services/api.js';
+import FilterMenu, { ActiveFilterChips } from '../components/FilterMenu.jsx';
   import AcademicHistory from './AcademicHistory.jsx';
 
 const emptyFilters = {
@@ -111,10 +112,18 @@ export default function StudentDirectory() {
   };
 
   const submitFilters = (event) => {
-    event.preventDefault();
+    event?.preventDefault();
+    const search = filters.search.trim();
+    const isStudentId = /^\d[\d\s-]*$/.test(search);
+    const isEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(search);
+    if (search && !isStudentId && !isEmail) {
+      setMessage('Search using a student ID or email address.');
+      return;
+    }
     setSelectedId('');
     setStudentDetails(null);
     setDetailsLoading(false);
+    setMessage('');
     setAppliedFilters({ ...filters });
   };
 
@@ -125,6 +134,10 @@ export default function StudentDirectory() {
     setStudentDetails(null);
     setDetailsLoading(false);
   };
+  const activeFilterItems = Object.entries(appliedFilters).filter(([, value]) => value).map(([key, value]) => ({
+    key, label: ({ search: 'Search', studentType: 'Student type', advisor: 'Advisor', major: 'Major', currentSemester: 'Semester', academicStanding: 'Standing', workflowStatus: 'Workflow', blockingStep: 'Blocking step', accountStatus: 'Account' })[key], value,
+    onRemove: () => { const next = { ...appliedFilters, [key]: '' }; setFilters(next); setAppliedFilters(next); setSelectedId(''); setStudentDetails(null); }
+  }));
 
   return (
     <section className="directory-workspace">
@@ -143,21 +156,15 @@ export default function StudentDirectory() {
         </span>
       </header>
 
-      <form
-        className="directory-filters admin-card"
-        onSubmit={submitFilters}
-      >
-        <label className="admin-field directory-search">
-          Search by name, student ID or email
-          <input
-            value={filters.search}
-            onChange={(event) =>
-              updateFilter('search', event.target.value)
-            }
-            placeholder="e.g. 61-2101 or student email"
-          />
-        </label>
-
+      <div className="directory-filter-toolbar">
+        <form className="directory-search-toolbar" onSubmit={submitFilters}>
+          <label className="admin-field directory-search-field">Search by student ID or email
+            <input value={filters.search} onChange={(event) => updateFilter('search', event.target.value)} placeholder="e.g. 61-2101 or student@guc.edu.eg" />
+          </label>
+          <button type="submit" className="admin-secondary">Search</button>
+        </form>
+        <FilterMenu title="Filter students" activeFilters={activeFilterItems} onClear={clearFilters} onApply={submitFilters}>
+        <section className="filter-menu-section"><h3>Student details</h3>
         <label className="admin-field">
           Student type
           <select
@@ -182,7 +189,7 @@ export default function StudentDirectory() {
             placeholder="Name or GUC email"
           />
         </label>
-
+        </section><section className="filter-menu-section"><h3>Academic and workflow status</h3>
         <label className="admin-field">
           Major
           <select
@@ -260,25 +267,10 @@ export default function StudentDirectory() {
             <option value="inactive">Inactive</option>
           </select>
         </label>
-
-        <div className="directory-actions">
-          <button
-            className="admin-primary"
-            type="submit"
-            disabled={loading}
-          >
-            {loading ? 'Searching…' : 'Apply filters'}
-          </button>
-
-          <button
-            className="admin-secondary"
-            type="button"
-            onClick={clearFilters}
-          >
-            Clear
-          </button>
-        </div>
-      </form>
+        </section>
+        </FilterMenu>
+      </div>
+      <ActiveFilterChips filters={activeFilterItems} />
 
       {message && (
         <div className="admin-message" role="status">

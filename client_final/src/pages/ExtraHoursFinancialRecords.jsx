@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { adminApi, coordinatorApi } from '../services/api.js';
+import FilterMenu, { ActiveFilterChips } from '../components/FilterMenu.jsx';
 
 const PAGE_SIZE = 25;
 const STATUSES = ['Awaiting Payment Choice', 'Paid', 'Deferred to Next Installment', 'Failed', 'Cancelled', 'Refunded', 'Not settled'];
@@ -8,6 +9,7 @@ const OPTIONS = ['wallet', 'gateway', 'deferred'];
 export default function ExtraHoursFinancialRecords({ user }) {
   const recordsApi = user?.role === 'administrator' ? adminApi : coordinatorApi;
   const [filters, setFilters] = useState({ search: '', from: '', to: '', settlementOption: '', status: '' });
+  const [draftFilters, setDraftFilters] = useState({ search: '', from: '', to: '', settlementOption: '', status: '' });
   const [page, setPage] = useState(1);
   const [result, setResult] = useState({ records: [], count: 0, totalPages: 0 });
   const [selected, setSelected] = useState(null);
@@ -81,14 +83,15 @@ export default function ExtraHoursFinancialRecords({ user }) {
   }, [selected]);
 
   const changeFilter = (key, value) => {
-    setFilters((current) => ({ ...current, [key]: value }));
-    setPage(1);
+    setDraftFilters((current) => ({ ...current, [key]: value }));
   };
 
   const clearFilters = () => {
-    setFilters({ search: '', from: '', to: '', settlementOption: '', status: '' });
+    const empty = { search: '', from: '', to: '', settlementOption: '', status: '' };
+    setDraftFilters(empty); setFilters(empty);
     setPage(1);
   };
+  const activeFilterItems = Object.entries(filters).filter(([, value]) => value).map(([key, value]) => ({ key, label: ({ search: 'Search', from: 'From', to: 'Through', settlementOption: 'Method', status: 'Status' })[key], value, onRemove: () => { const next = { ...filters, [key]: '' }; setFilters(next); setDraftFilters(next); setPage(1); } }));
 
   const exportRecords = async () => {
     setExporting(true);
@@ -124,18 +127,20 @@ export default function ExtraHoursFinancialRecords({ user }) {
 
   const field = (key, label, options) => <label className="admin-field" key={key}>
     {label}
-    {options ? <select value={filters[key]} onChange={(event) => changeFilter(key, event.target.value)}>
+    {options ? <select value={draftFilters[key]} onChange={(event) => changeFilter(key, event.target.value)}>
       <option value="">All</option>{options.map((value) => <option key={value} value={value}>{value}</option>)}
-    </select> : <input type={key === 'from' || key === 'to' ? 'date' : 'search'} value={filters[key]} onChange={(event) => changeFilter(key, event.target.value)} />}
+    </select> : <input type={key === 'from' || key === 'to' ? 'date' : 'search'} value={draftFilters[key]} onChange={(event) => changeFilter(key, event.target.value)} />}
   </label>;
 
   const records = result.records || [];
   return <section className="admin-workspace financial-records-page">
     <div className="financial-hero"><div><span className="admin-eyebrow">FINANCE LEDGER</span><h2>Extra-hours records</h2><p>Find a charge, review its settlement, and inspect the request details.</p></div><div className="directory-actions"><button className="admin-secondary" onClick={exportRecords} disabled={exporting}>{exporting ? 'Exporting…' : 'Export filtered CSV'}</button><button className="admin-secondary" onClick={load} disabled={loading}><span aria-hidden="true">↻</span> Refresh</button></div></div>
 
-    <div className="admin-card financial-filter-card"><div className="financial-filter-heading"><div><span className="financial-section-kicker">RECORD SEARCH</span><h3>Find a financial record</h3></div><button className="financial-clear-button" onClick={clearFilters} disabled={!Object.values(filters).some(Boolean)}>Clear filters</button></div>
-      <div className="financial-filter-grid">{field('search', 'Student ID, request ID, or reference')}{field('from', 'From date')}{field('to', 'Through date')}{field('settlementOption', 'Settlement method', OPTIONS)}{field('status', 'Payment status', STATUSES)}</div>
-    </div>
+    <div className="filter-menu-toolbar"><FilterMenu title="Filter extra-hours records" activeFilters={activeFilterItems} onClear={clearFilters} onApply={() => { setFilters({ ...draftFilters }); setPage(1); }}>
+      <section className="filter-menu-section"><h3>Record</h3>{field('search', 'Student ID, request ID, or reference')}<label className="admin-field">Payment status<select value={draftFilters.status} onChange={(event) => changeFilter('status', event.target.value)}><option value="">All statuses</option>{STATUSES.map((status) => <option key={status}>{status}</option>)}</select></label><label className="admin-field">Settlement method<select value={draftFilters.settlementOption} onChange={(event) => changeFilter('settlementOption', event.target.value)}><option value="">All methods</option>{OPTIONS.map((option) => <option key={option} value={option}>{option}</option>)}</select></label></section>
+      <section className="filter-menu-section"><h3>Date range</h3><div className="filter-menu-date-grid">{field('from', 'From date')}{field('to', 'Through date')}</div></section>
+    </FilterMenu><span className="slot-change-result-count">{loading ? 'Updating…' : `${result.count || 0} records`}</span></div>
+    <ActiveFilterChips filters={activeFilterItems} />
 
     {message && <div className="admin-message" role="alert">{message}</div>}
     <div className="admin-card financial-results-card"><div className="financial-results-heading"><div><span className="financial-section-kicker">LEDGER</span><h3>Search results</h3><p>{result.count || 0} {result.count === 1 ? 'record' : 'records'} found</p></div><span className="financial-page-count">Page {page} <span>of {Math.max(1, result.totalPages || 0)}</span></span></div>

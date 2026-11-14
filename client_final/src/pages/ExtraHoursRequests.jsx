@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { coordinatorApi } from '../services/api.js';
+import FilterMenu, { ActiveFilterChips } from '../components/FilterMenu.jsx';
 
 const initial = { search: '', advisor: '', decision: '', settlementOption: '', settlementStatus: '' };
 const display = (value) => value || '—';
@@ -9,6 +10,7 @@ const optionLabels = { wallet: 'Wallet', gateway: 'Payment gateway', deferred: '
 
 export default function ExtraHoursRequests() {
   const [filters, setFilters] = useState(initial);
+  const [draftFilters, setDraftFilters] = useState(initial);
   const [requests, setRequests] = useState([]);
   const [advisors, setAdvisors] = useState([]);
   const [message, setMessage] = useState('');
@@ -29,7 +31,9 @@ export default function ExtraHoursRequests() {
     finally { setLoading(false); }
   }, [filters]);
   useEffect(() => { const timer = window.setTimeout(load, filters.search.trim() ? 250 : 0); return () => window.clearTimeout(timer); }, [load, filters.search]);
-  const update = (key, value) => setFilters((current) => ({ ...current, [key]: value }));
+  const update = (key, value) => setDraftFilters((current) => ({ ...current, [key]: value }));
+  const clearFilters = () => { setDraftFilters(initial); setFilters(initial); };
+  const activeFilterItems = Object.entries(filters).filter(([, value]) => value).map(([key, value]) => ({ key, label: ({ search: 'Student ID', advisor: 'Advisor', decision: 'Decision', settlementOption: 'Settlement method', settlementStatus: 'Settlement status' })[key], value: key === 'advisor' ? (advisors.find((item) => item.email === value)?.name || value) : value, onRemove: () => { const next = { ...filters, [key]: '' }; setFilters(next); setDraftFilters(next); } }));
   // Req 84: load the full details of one request when the Coordinator expands it.
   const toggleDetails = async (id) => {
     if (openId === id) { setOpenId(''); setDetails(null); return; }
@@ -54,13 +58,11 @@ export default function ExtraHoursRequests() {
   return <div className="admin-card">
     <h3>Extra-hours requests</h3>
     <p>Approve or reject a request with a response note. Approval re-checks the eligibility rules and confirms the itemized cost, then makes the request available for the student to settle; the hours and courses only become active after the student pays or defers. Every extra-hours request with its student, requesting Advisor, courses and hours, eligibility checks, itemized cost, Coordinator decision, settlement status and submission date. Search by student ID and combine filters for the requesting Advisor, Coordinator decision, and settlement.</p>
-    <div className="admin-form"><div className="admin-form-grid">
-      <label className="admin-field">Student ID<input maxLength={100} value={filters.search} onChange={(event) => update('search', event.target.value)} placeholder="Search student ID" /></label>
-      <label className="admin-field">Requesting Advisor<select value={filters.advisor} onChange={(event) => update('advisor', event.target.value)}><option value="">All advisors</option>{advisors.map((advisor) => <option key={advisor.email} value={advisor.email}>{advisor.name} · {advisor.email}</option>)}</select></label>
-      <label className="admin-field">Coordinator decision<select value={filters.decision} onChange={(event) => update('decision', event.target.value)}><option value="">All decisions</option><option value="requiresAction">Requires action</option><option value="approved">Approved</option><option value="rejected">Rejected</option><option value="withdrawn">Withdrawn</option></select></label>
-      <label className="admin-field">Settlement option<select value={filters.settlementOption} onChange={(event) => update('settlementOption', event.target.value)}><option value="">All options</option><option value="wallet">Wallet</option><option value="gateway">Payment gateway</option><option value="deferred">Deferred</option></select></label>
-      <label className="admin-field">Settlement status<select value={filters.settlementStatus} onChange={(event) => update('settlementStatus', event.target.value)}><option value="">All statuses</option><option>Awaiting Payment Choice</option><option>Paid</option><option>Deferred to Next Installment</option><option>Failed</option><option>Cancelled</option><option>Refunded</option></select></label>
-    </div><div className="directory-actions"><button type="button" className="admin-secondary" onClick={() => setFilters(initial)}>Clear filters</button>{loading && <span role="status">Updating results…</span>}</div></div>
+    <div className="filter-menu-toolbar"><FilterMenu title="Filter extra-hours requests" activeFilters={activeFilterItems} onClear={clearFilters} onApply={() => setFilters({ ...draftFilters })}>
+      <section className="filter-menu-section"><h3>Request</h3><label className="admin-field">Student ID<input maxLength={100} value={draftFilters.search} onChange={(event) => update('search', event.target.value)} placeholder="Search student ID" /></label><label className="admin-field">Coordinator decision<select value={draftFilters.decision} onChange={(event) => update('decision', event.target.value)}><option value="">All decisions</option><option value="requiresAction">Requires action</option><option value="approved">Approved</option><option value="rejected">Rejected</option><option value="withdrawn">Withdrawn</option></select></label><label className="admin-field">Requesting Advisor<select value={draftFilters.advisor} onChange={(event) => update('advisor', event.target.value)}><option value="">All advisors</option>{advisors.map((advisor) => <option key={advisor.email} value={advisor.email}>{advisor.name} · {advisor.email}</option>)}</select></label></section>
+      <section className="filter-menu-section"><h3>Settlement</h3><label className="admin-field">Settlement option<select value={draftFilters.settlementOption} onChange={(event) => update('settlementOption', event.target.value)}><option value="">All options</option><option value="wallet">Wallet</option><option value="gateway">Payment gateway</option><option value="deferred">Deferred</option></select></label><label className="admin-field">Settlement status<select value={draftFilters.settlementStatus} onChange={(event) => update('settlementStatus', event.target.value)}><option value="">All statuses</option><option>Awaiting Payment Choice</option><option>Paid</option><option>Deferred to Next Installment</option><option>Failed</option><option>Cancelled</option><option>Refunded</option></select></label></section>
+    </FilterMenu><span className="slot-change-result-count">{loading ? 'Updating…' : `${requests.length} requests`}</span></div>
+    <ActiveFilterChips filters={activeFilterItems} />
     {message && <div className="admin-message" role="alert">{message}</div>}
     <div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Submitted</th><th>Student</th><th>Requesting Advisor</th><th>Courses and requested hours</th><th>Eligibility checks</th><th>Itemized cost</th><th>Coordinator decision</th><th>Settlement</th><th></th></tr></thead><tbody>
       {requests.map((request) => {

@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { schedulesApi } from '../services/api.js';
 import SlotChangeComparison from './SlotChangeComparison.jsx';
 import { describeSlotChangeStatus } from '../utils/slotChangeStatus.js';
+import FilterMenu, { ActiveFilterChips } from '../components/FilterMenu.jsx';
 
 const statusOptions = [
   ['pending', 'Pending'],
@@ -12,6 +13,7 @@ const statusOptions = [
 
 export default function AdvisorSlotChanges({ user }) {
   const [filters, setFilters] = useState({ search: '', status: '', advisorEmail: '', courseId: '', from: '', to: '' });
+  const [draftFilters, setDraftFilters] = useState({ search: '', status: '', advisorEmail: '', courseId: '', from: '', to: '' });
   const [page, setPage] = useState(1);
   const [data, setData] = useState({ requests: [], advisors: [], courses: [], count: 0, totalPages: 0 });
   const [loading, setLoading] = useState(true);
@@ -44,8 +46,14 @@ export default function AdvisorSlotChanges({ user }) {
     return () => document.removeEventListener('keydown', closeOnEscape);
   }, [selectedRequest]);
 
-  const update = (key, value) => { setFilters((current) => ({ ...current, [key]: value })); setPage(1); };
-  const clear = () => { setFilters({ search: '', status: '', advisorEmail: '', courseId: '', from: '', to: '' }); setPage(1); };
+  const update = (key, value) => setDraftFilters((current) => ({ ...current, [key]: value }));
+  const applyFilters = () => { setFilters({ ...draftFilters }); setPage(1); };
+  const clear = () => { const empty = { search: '', status: '', advisorEmail: '', courseId: '', from: '', to: '' }; setDraftFilters(empty); setFilters(empty); setPage(1); };
+  const activeFilters = [
+    ['search', 'Search', filters.search], ['status', 'Status', statusOptions.find(([value]) => value === filters.status)?.[1]],
+    ['advisorEmail', 'Advisor', data.advisors.find((item) => item.email === filters.advisorEmail)?.fullName],
+    ['courseId', 'Course', data.courses.find((item) => item.id === filters.courseId)?.code], ['from', 'From', filters.from], ['to', 'Through', filters.to]
+  ].filter(([, , value]) => value).map(([key, label, value]) => ({ key, label, value, onRemove: () => { const emptyValue = { ...filters, [key]: '' }; setFilters(emptyValue); setDraftFilters(emptyValue); setPage(1); } }));
   const openRequest = async (request) => {
     setSelectedRequest(request); setComparison(null); setComparisonError(''); setComparisonLoading(true);
     try {
@@ -57,17 +65,21 @@ export default function AdvisorSlotChanges({ user }) {
 
   return <section className="admin-workspace slot-change-page">
     <div className="admin-heading slot-change-page-heading"><div><span className="admin-eyebrow">ADVISING WORKSPACE</span><h2>Slot-change requests</h2><p>{user?.role === 'coordinator' ? 'Find and review advising student requests.' : 'Find requests by student, course, status, advisor, or date.'}</p></div><button className="admin-secondary" onClick={load} disabled={loading}>{loading ? 'Refreshing…' : 'Refresh'}</button></div>
-    <div className="admin-card slot-change-filter-card">
-      <div className="slot-change-filter-heading"><div><h3>Search and filters</h3><p>Combine filters to narrow the matching requests.</p></div><span className="slot-change-result-count">{data.count} {data.count === 1 ? 'request' : 'requests'}</span></div>
-      <div className="admin-form-grid">
-        <label className="admin-field slot-change-search-field">Search<input type="search" value={filters.search} onChange={(event) => update('search', event.target.value)} placeholder="Student ID, full name, or course code" /></label>
-        <label className="admin-field">Request status<select value={filters.status} onChange={(event) => update('status', event.target.value)}><option value="">All statuses</option>{statusOptions.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
-        <label className="admin-field">Advisor<select value={filters.advisorEmail} onChange={(event) => update('advisorEmail', event.target.value)}><option value="">All advisors</option>{data.advisors.map((advisor) => <option key={advisor.id} value={advisor.email}>{advisor.fullName}</option>)}</select></label>
-        <label className="admin-field">Course<select value={filters.courseId} onChange={(event) => update('courseId', event.target.value)}><option value="">All courses</option>{data.courses.map((course) => <option key={course.id} value={course.id}>{course.code} · {course.name}</option>)}</select></label>
-        <label className="admin-field">Submitted from<input type="date" value={filters.from} max={filters.to || undefined} onChange={(event) => update('from', event.target.value)} /></label>
-        <label className="admin-field">Submitted through<input type="date" value={filters.to} min={filters.from || undefined} onChange={(event) => update('to', event.target.value)} /></label>
+    <div className="slot-change-filter-layout">
+      <div className="slot-change-toolbar-row">
+        <form className="directory-search-toolbar" onSubmit={(event) => { event.preventDefault(); applyFilters(); }}>
+          <label className="admin-field directory-search-field">Search requests
+            <input type="search" value={draftFilters.search} onChange={(event) => update('search', event.target.value)} placeholder="Student ID, student name, or course code" />
+          </label>
+          <button type="submit" className="admin-secondary">Search</button>
+        </form>
+      <FilterMenu title="Filter slot-change requests" activeFilters={activeFilters} onClear={clear} onApply={applyFilters}>
+      <section className="filter-menu-section"><h3>Request</h3><label className="admin-field">Request status<select value={draftFilters.status} onChange={(event) => update('status', event.target.value)}><option value="">All statuses</option>{statusOptions.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label><label className="admin-field">Course<select value={draftFilters.courseId} onChange={(event) => update('courseId', event.target.value)}><option value="">All courses</option>{data.courses.map((course) => <option key={course.id} value={course.id}>{course.code} · {course.name}</option>)}</select></label></section>
+      <section className="filter-menu-section"><h3>Assignment and date</h3><label className="admin-field">Advisor<select value={draftFilters.advisorEmail} onChange={(event) => update('advisorEmail', event.target.value)}><option value="">All advisors</option>{data.advisors.map((advisor) => <option key={advisor.id} value={advisor.email}>{advisor.fullName}</option>)}</select></label><div className="filter-menu-date-grid"><label className="admin-field">Submitted from<input type="date" value={draftFilters.from} max={draftFilters.to || undefined} onChange={(event) => update('from', event.target.value)} /></label><label className="admin-field">Submitted through<input type="date" value={draftFilters.to} min={draftFilters.from || undefined} onChange={(event) => update('to', event.target.value)} /></label></div></section>
+      </FilterMenu>
+      <span className="slot-change-result-count">{loading ? 'Updating…' : `${data.count} ${data.count === 1 ? 'request' : 'requests'}`}</span>
       </div>
-      <div className="slot-change-filter-actions"><button type="button" className="admin-secondary" onClick={clear}>Clear all filters</button>{loading && <span className="slot-change-loading-hint">Updating results…</span>}</div>
+      <ActiveFilterChips filters={activeFilters} className="slot-change-active-chips" />
     </div>
     {message && <div className="admin-message" role="alert">{message}</div>}
     <div className="slot-change-results-heading"><div><h3>Matching requests</h3><p>Select a request to open its details.</p></div><span>{data.count} total</span></div>

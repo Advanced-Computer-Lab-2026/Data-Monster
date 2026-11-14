@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { studentsApi } from '../services/api.js';
 import { useConfirmation } from '../components/ConfirmationProvider.jsx';
 import SchedulePreviewModal from '../components/SchedulePreviewModal.jsx';
+import FilterMenu, { ActiveFilterChips } from '../components/FilterMenu.jsx';
 
 const statusLabel = (request) => {
   if (request.status === 'Open' || request.status === 'pending') return 'Pending';
@@ -22,6 +23,8 @@ export default function SchedulingMyRequests({ user }) {
   const [requests, setRequests] = useState([]);
   const [type, setType] = useState('');
   const [status, setStatus] = useState('');
+  const [draftType, setDraftType] = useState('');
+  const [draftStatus, setDraftStatus] = useState('');
   const [selected, setSelected] = useState(null);
   const [schedulePreview, setSchedulePreview] = useState(null);
   const [message, setMessage] = useState('');
@@ -36,6 +39,20 @@ export default function SchedulingMyRequests({ user }) {
     } catch (error) { setMessage(error.response?.data?.message || 'Unable to load your scheduling requests.'); }
   }, [type, status]);
   useEffect(() => { load(); }, [load]);
+
+  const clearFilters = () => {
+    setType(''); setStatus(''); setDraftType(''); setDraftStatus('');
+  };
+  const activeFilterItems = [
+    ['type', 'Request type', type ? ({ wholeScheduleSwap: 'Whole-schedule swap', slotChange: 'Slot change' }[type] || type) : ''],
+    ['status', 'Status', status]
+  ].filter(([, , value]) => value).map(([key, label, value]) => ({
+    key, label, value,
+    onRemove: () => {
+      if (key === 'type') { setType(''); setDraftType(''); }
+      if (key === 'status') { setStatus(''); setDraftStatus(''); }
+    }
+  }));
 
   const withdraw = async (request) => {
     requestConfirmation({ action: 'withdraw', itemName: request.typeLabel.toLowerCase(), successMessage: 'Request withdrawn.', onConfirm: async () => {
@@ -54,10 +71,11 @@ export default function SchedulingMyRequests({ user }) {
   return <section className="schedule-workspace scheduling-requests-page">
     <div className="admin-heading"><div><span className="admin-eyebrow">STUDENT PORTAL</span><h2>My Requests</h2></div></div>
     {message && <div className="admin-message" role="status">{message}</div>}
-    <section className="admin-card scheduling-request-filters">
-      <label className="admin-field">Request type<select value={type} onChange={(event) => setType(event.target.value)}><option value="">All scheduling requests</option><option value="wholeScheduleSwap">Whole-schedule swap</option><option value="slotChange">Slot change</option></select></label>
-      <label className="admin-field">Status<select value={status} onChange={(event) => setStatus(event.target.value)}><option value="">All statuses</option><option value="Pending">Pending</option><option value="Accepted">Accepted</option><option value="Rejected">Rejected</option><option value="Withdrawn">Withdrawn</option><option value="Completed">Completed</option><option value="Expired">Expired</option></select></label>
-    </section>
+    <div className="filter-menu-toolbar"><FilterMenu title="Filter my requests" activeFilters={activeFilterItems} onClear={clearFilters} onApply={() => { setType(draftType); setStatus(draftStatus); }}>
+      <section className="filter-menu-section"><h3>Request</h3><label className="admin-field">Request type<select value={draftType} onChange={(event) => setDraftType(event.target.value)}><option value="">All scheduling requests</option><option value="wholeScheduleSwap">Whole-schedule swap</option><option value="slotChange">Slot change</option></select></label></section>
+      <section className="filter-menu-section"><h3>Status</h3><label className="admin-field">Status<select value={draftStatus} onChange={(event) => setDraftStatus(event.target.value)}><option value="">All statuses</option><option value="Pending">Pending</option><option value="Accepted">Accepted</option><option value="Rejected">Rejected</option><option value="Withdrawn">Withdrawn</option><option value="Completed">Completed</option><option value="Expired">Expired</option></select></label></section>
+    </FilterMenu><span className="slot-change-result-count">{requests.length} requests</span></div>
+    <ActiveFilterChips filters={activeFilterItems} />
     <section className="admin-card scheduling-request-results">
       <div className="admin-table-wrap scheduling-request-table-wrap"><table className="admin-table scheduling-request-table" aria-label="My scheduling requests"><thead><tr><th>Request type</th><th>Submitted</th><th>Term</th><th>Request details</th><th>Status</th><th>Response</th><th>Actions</th></tr></thead><tbody>
         {requests.map((request) => { const label = statusLabel(request); return <tr key={`${request.type}-${request.id}`}>
