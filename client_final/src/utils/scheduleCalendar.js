@@ -7,7 +7,7 @@ export const buildWeeklyScheduleRows = (entries = [], days) => {
   for (const day of days) {
     byDay[day].sort((a, b) => a.slot.startTime.localeCompare(b.slot.startTime) || a.slot.endTime.localeCompare(b.slot.endTime));
   }
-  return { byDay, rowCount: Math.max(6, ...days.map((day) => byDay[day].length)) };
+  return { byDay, rowCount: 5 };
 };
 
 export const scheduleReviewLabel = (status = '') => {

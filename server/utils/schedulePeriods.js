@@ -1,6 +1,6 @@
 const CourseOffering = require('../models/CourseOffering');
 
-const MAX_PERIODS_PER_DAY = 6;
+const MAX_PERIODS_PER_DAY = 5;
 
 function getDailyPeriodCounts(entries, offeringsById) {
   const periodsByDay = new Map();

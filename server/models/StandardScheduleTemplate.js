@@ -14,7 +14,7 @@ const StandardScheduleTemplateSchema = new mongoose.Schema({
   term: { type: mongoose.Schema.Types.ObjectId, ref: 'AcademicTerm', required: true },
   entries: {
     type: [ScheduleEntrySchema], default: [],
-    validate: { validator: async (entries) => { try { await validateDailyPeriodLimit(entries); return true; } catch { return false; } }, message: 'A template may contain at most 6 periods per day' }
+    validate: { validator: async (entries) => { try { await validateDailyPeriodLimit(entries); return true; } catch { return false; } }, message: 'A template may contain at most 5 periods per day' }
   }
 }, { timestamps: true });
 

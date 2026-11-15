@@ -45,10 +45,10 @@ export default function FilterMenu({ title = 'Filters', activeFilters = [], onCl
   };
 
   return <>
-    <button ref={triggerRef} type="button" className={`filter-menu-trigger${activeFilters.length ? ' has-active-filters' : ''}`} aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(true)} disabled={disabled}>
+    <div className="filter-menu-control"><button ref={triggerRef} type="button" className={`filter-menu-trigger${activeFilters.length ? ' has-active-filters' : ''}`} aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(true)} disabled={disabled}>
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M7 12h10m-7 6h4" /></svg>
       <span>Filter</span>{activeFilters.length > 0 && <span className="filter-menu-count" aria-label={`${activeFilters.length} active filters`}>{activeFilters.length}</span>}
-    </button>
+    </button></div>
     {open && <div className="filter-menu-overlay" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setOpen(false); }}>
       <aside ref={panelRef} className="filter-menu-panel" role="dialog" aria-modal="true" aria-labelledby={headingId}>
         <header className="filter-menu-header"><div><span className="admin-eyebrow">REFINE RESULTS</span><h2 id={headingId}>{title}</h2></div><button ref={closeRef} type="button" className="filter-menu-close" aria-label="Close filters" onClick={() => setOpen(false)}>×</button></header>

@@ -89,9 +89,15 @@ export default function ScheduleHistory() {
       <section className="filter-menu-section"><h3>Activity and dates</h3><label className="admin-field">Action type<select value={action} onChange={(event) => setAction(event.target.value)}><option value="">All actions</option><option value="processed">Processed</option><option value="reopened">Reopened</option></select></label><div className="filter-menu-date-grid"><label className="admin-field">From date<input type="date" value={startDate} onChange={(event) => setStartDate(event.target.value)} /></label><label className="admin-field">To date<input type="date" value={endDate} onChange={(event) => setEndDate(event.target.value)} /></label></div></section>
     </FilterMenu><span className="slot-change-result-count">{history.length} matching activities</span></div>
     <ActiveFilterChips filters={activeFilterItems} />
-    <div className="admin-card admin-table-wrap"><table className="admin-table"><thead><tr><th>Student ID</th><th>Action</th><th>Schedule version</th><th>Staff member</th><th>Role</th><th>Date and time</th><th>Reopening reason</th></tr></thead><tbody>
-      {history.map((entry) => <tr key={`${entry._id}`}><td>{entry.studentId}</td><td>{entry.action}</td><td>{entry.scheduleVersion}</td><td>{entry.staffName}<br />{entry.staffEmail}</td><td>{entry.staffRole}</td><td>{date(entry.occurredAt)}</td><td>{entry.reopeningReason || '—'}</td></tr>)}
-      {!history.length && <tr><td colSpan="7">No advising schedule processing history is recorded.</td></tr>}
+    <div className="admin-table-wrap schedule-history-table-wrap"><table className="admin-table schedule-history-table"><thead><tr><th>Student</th><th>Activity</th><th>Schedule</th><th>Staff member</th><th>Recorded</th></tr></thead><tbody>
+      {history.map((entry) => <tr key={`${entry._id}`}>
+        <td data-label="Student"><strong className="schedule-history-student-id">{entry.studentId}</strong></td>
+        <td data-label="Activity"><span className={`schedule-history-action is-${entry.action === 'reopened' ? 'reopened' : 'processed'}`}>{entry.action === 'reopened' ? 'Reopened' : 'Processed'}</span></td>
+        <td data-label="Schedule"><span className="schedule-history-version">Version {entry.scheduleVersion}</span></td>
+        <td data-label="Staff member"><span className="schedule-history-staff"><strong>{entry.staffName || '—'}</strong><small>{entry.staffEmail || '—'}</small><small>{entry.staffRole || '—'}</small></span></td>
+        <td data-label="Recorded"><span className="schedule-history-recorded"><strong>{date(entry.occurredAt)}</strong>{entry.reopeningReason && <small><b>Reopening reason</b>{entry.reopeningReason}</small>}</span></td>
+      </tr>)}
+      {!history.length && <tr className="schedule-history-empty-row"><td colSpan="5">{loading ? 'Loading schedule history…' : appliedFilters.action || appliedFilters.search || appliedFilters.startDate || appliedFilters.endDate ? 'No history entries match these filters.' : 'No advising schedule processing history is recorded.'}</td></tr>}
     </tbody></table></div>
   </section>;
 }

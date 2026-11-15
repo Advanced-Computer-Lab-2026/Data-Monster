@@ -18,6 +18,9 @@ import Transcript from './pages/Transcript.jsx';
 import SchedulingPreferences from './pages/SchedulingPreferences.jsx';
 import AdvisorStudents from './pages/AdvisorStudents.jsx';
 import CoordinatorWorkflows from './pages/CoordinatorWorkflows.jsx';
+import ExtraHoursRequests from './pages/ExtraHoursRequests.jsx';
+import ExitExamRequests from './pages/ExitExamRequests.jsx';
+import GraduationPlansList from './pages/GraduationPlansList.jsx';
 import ScheduleHistory from './pages/ScheduleHistory.jsx';
 import StudentRequests from './pages/StudentRequests.jsx';
 import AdvisorSlotChanges from './pages/AdvisorSlotChanges.jsx';
@@ -50,6 +53,12 @@ function NavigationIcon({ name }) {
     'schedule-history': <><path d="M4 5h16v16H4zM8 3v4M16 3v4M4 10h16"/><path d="M8 14h3M8 17h6"/></>,
     advisors: <><circle cx="9" cy="8" r="3"/><path d="M3 20a6 6 0 0 1 12 0M17 8h4M19 6v4M17 15a5 5 0 0 1 4 5"/></>,
     'extra-hours-financial': <><rect x="3" y="5" width="18" height="15" rx="2"/><path d="M3 9h18M7 15h4M16 14v4M14 16h4"/></>,
+    'workflow-advising': <><circle cx="9" cy="8" r="3"/><path d="M3 20a6 6 0 0 1 12 0M17 8h4M17 12h4M17 16h4"/></>,
+    'workflow-removals': <><path d="M4 5h16v14H4zM8 9h8M8 13h5M8 17h3"/><path d="M17 12v4M17 18h.01"/></>,
+    'workflow-requests': <><path d="M4 5h16v14H4zM8 9h8M8 13h5M8 17h3"/></>,
+    'workflow-extra-hours': <><rect x="3" y="5" width="18" height="15" rx="2"/><path d="M3 9h18M12 12v6M9 15h6"/></>,
+    'workflow-exit-exams': <><path d="M6 3h9l4 4v14H6zM14 3v5h5M9 12h7M9 16h5"/><path d="m15 17 2 2 4-4"/></>,
+    'workflow-graduation-plans': <><path d="m2 9 10-5 10 5-10 5L2 9Z"/><path d="M6 11v5c3 3 9 3 12 0v-5M22 9v6"/></>,
     'advisor-students': <><circle cx="9" cy="8" r="3"/><path d="M3 20a6 6 0 0 1 12 0M17 8h4M17 12h4M17 16h4"/></>,
     'slot-change-requests': <><path d="M4 7h15l-3-3M20 17H5l3 3M8 12h8"/><circle cx="12" cy="12" r="9"/></>,
     profile: <><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></>,
@@ -212,6 +221,7 @@ const Dashboard = () => {
 
   const [page, setPage] = useState('overview');
   const [scheduleExpanded, setScheduleExpanded] = useState(false);
+  const [requestsExpanded, setRequestsExpanded] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const profileMenuRef = useRef(null);
@@ -258,6 +268,7 @@ const Dashboard = () => {
   const navigateWorkspacePage = (targetPage) => {
     setPage(targetPage);
     if (getScheduleNavigationItems(user.role).some(([key]) => key === targetPage)) setScheduleExpanded(true);
+    if (['workflow-removals', 'workflow-requests', 'workflow-extra-hours', 'workflow-exit-exams', 'workflow-graduation-plans'].includes(targetPage)) setRequestsExpanded(true);
   };
 
   const navButton = (key, label) => (
@@ -280,6 +291,7 @@ const Dashboard = () => {
     aria-label={sidebarCollapsed ? label : undefined}
     onClick={() => { navigateWorkspacePage(key); setScheduleExpanded(true); }}
   ><NavigationIcon name={key} /><span className="navigation-label">{label}</span></button>;
+  const requestNavItem = (key, label) => <button type="button" key={key} className={`schedule-nav-item has-navigation-icon${page === key ? ' active' : ''}`} aria-current={page === key ? 'page' : undefined} title={sidebarCollapsed ? label : undefined} aria-label={sidebarCollapsed ? label : undefined} onClick={() => { navigateWorkspacePage(key); setRequestsExpanded(true); }}><NavigationIcon name={key} /><span className="navigation-label">{label}</span></button>;
 
   let workspace;
 
@@ -304,7 +316,21 @@ const Dashboard = () => {
   } else if (page === 'students' && canManageStudents) {
     workspace = <StudentDirectory />;
   } else if (page === 'workflows' && user.role === 'coordinator') {
-    workspace = <CoordinatorWorkflows />;
+    workspace = <CoordinatorWorkflows section="overview" onNavigate={navigateWorkspacePage} />;
+  } else if (page === 'workflow-advising' && user.role === 'coordinator') {
+    workspace = <CoordinatorWorkflows section="advising" />;
+  } else if (page === 'workflow-swaps' && user.role === 'coordinator') {
+    workspace = <CoordinatorWorkflows section="swaps" />;
+  } else if (page === 'workflow-requests' && user.role === 'coordinator') {
+    workspace = <CoordinatorWorkflows section="requests" />;
+  } else if (page === 'workflow-removals' && user.role === 'coordinator') {
+    workspace = <CoordinatorWorkflows section="removals" />;
+  } else if (page === 'workflow-extra-hours' && user.role === 'coordinator') {
+    workspace = <ExtraHoursRequests />;
+  } else if (page === 'workflow-exit-exams' && user.role === 'coordinator') {
+    workspace = <ExitExamRequests />;
+  } else if (page === 'workflow-graduation-plans' && user.role === 'coordinator') {
+    workspace = <GraduationPlansList role="coordinator" />;
   } else if (page === 'schedule-history' && canManageStudents) {
     workspace = <ScheduleHistory />;
   } else if (page === 'service-requests' && ['normalStudent', 'advisingStudent'].includes(user.role)) {
@@ -375,7 +401,7 @@ const Dashboard = () => {
           {navButton('overview', 'Dashboard')}
 
           <button type="button" className={`schedule-nav-toggle has-navigation-icon${['schedules', 'schedule-swap', 'scheduling-requests', 'registered-courses', 'slot-changes', 'preferences', 'slot-change-requests'].includes(page) ? ' active' : ''}`} title={sidebarCollapsed ? 'Schedule' : undefined} aria-label={sidebarCollapsed ? 'Schedule' : undefined} aria-expanded={scheduleExpanded} onClick={() => setScheduleExpanded((expanded) => !expanded)}>
-            <NavigationIcon name="schedule" /><span className="navigation-label">Schedule</span><span className={`schedule-nav-chevron${scheduleExpanded ? ' is-open' : ''}`} aria-hidden="true">⌄</span>
+            <NavigationIcon name="schedule" /><span className="navigation-label">Schedule</span><span className={`schedule-nav-chevron${scheduleExpanded ? ' is-open' : ''}`} aria-hidden="true" />
           </button>
           {scheduleExpanded && <div className="schedule-nav-items">{getScheduleNavigationItems(user.role).map(([key, label]) => scheduleNavItem(key, label))}</div>}
           {user.role === 'advisingStudent' &&
@@ -388,7 +414,21 @@ const Dashboard = () => {
 
           {canManageStudents &&
             navButton('students', 'Student directory')}
-          {user.role === 'coordinator' && navButton('workflows', 'Workflow dashboard')}
+          {user.role === 'coordinator' && <>
+            {navButton('workflows', 'Workflow dashboard')}
+            {navButton('workflow-advising', 'Advising Student Workflow')}
+            {navButton('workflow-swaps', 'Normal-student group swaps')}
+            <button type="button" className={`schedule-nav-toggle has-navigation-icon${['workflow-removals', 'workflow-requests', 'workflow-extra-hours', 'workflow-exit-exams', 'workflow-graduation-plans'].includes(page) ? ' active' : ''}`} title={sidebarCollapsed ? 'Requests' : undefined} aria-label={sidebarCollapsed ? 'Requests' : undefined} aria-expanded={requestsExpanded} onClick={() => setRequestsExpanded((expanded) => !expanded)}>
+              <NavigationIcon name="workflow-requests"/><span className="navigation-label">Requests</span><span className={`schedule-nav-chevron${requestsExpanded ? ' is-open' : ''}`} aria-hidden="true" />
+            </button>
+            {requestsExpanded && <div className="schedule-nav-items">{[
+              ['workflow-removals', 'Mandatory-course Removal Requests'],
+              ['workflow-requests', 'Other Requests'],
+              ['workflow-extra-hours', 'Extra Hours Requests'],
+              ['workflow-exit-exams', 'Exit Exam Requests'],
+              ['workflow-graduation-plans', 'Submitted Graduation Plans']
+            ].map(([key, label]) => requestNavItem(key, label))}</div>}
+          </>}
           {canManageStudents && navButton('schedule-history', 'Schedule history')}
           {['normalStudent', 'advisingStudent'].includes(user.role) && navButton('service-requests', 'Student services')}
 
@@ -404,7 +444,7 @@ const Dashboard = () => {
 
       </div>
 
-      <main className="main-content"><header className="dashboard-topbar"><div className="dashboard-profile-menu" ref={profileMenuRef}><button type="button" className="dashboard-profile-trigger" aria-haspopup="menu" aria-expanded={profileMenuOpen} onClick={() => setProfileMenuOpen((open) => !open)}><span className="dashboard-profile-avatar"><AccountIcon name="profile" /></span><span className="dashboard-user-summary"><strong>{user.fullName || user.username || user.email?.split('@')[0] || 'User'}</strong><span>{roleLabel}</span></span><span className="profile-menu-chevron" aria-hidden="true">⌄</span></button>{profileMenuOpen && <div className="dashboard-profile-dropdown" role="menu"><button type="button" role="menuitem" onClick={() => { setProfileMenuOpen(false); setPage('profile'); }}><AccountIcon name="profile" />View Profile</button><button type="button" role="menuitem" onClick={() => { setProfileMenuOpen(false); handleLogout(); }}><AccountIcon name="logout" />Sign Out</button></div>}</div></header><div className="workspace-frame">{workspace}</div></main>
+      <main className="main-content"><header className="dashboard-topbar"><div className="dashboard-profile-menu" ref={profileMenuRef}><button type="button" className="dashboard-profile-trigger" aria-haspopup="menu" aria-expanded={profileMenuOpen} onClick={() => setProfileMenuOpen((open) => !open)}><span className="dashboard-profile-avatar"><AccountIcon name="profile" /></span><span className="dashboard-user-summary"><strong>{user.fullName || user.username || user.email?.split('@')[0] || 'User'}</strong><span>{roleLabel}</span></span><span className="profile-menu-chevron" aria-hidden="true" /></button>{profileMenuOpen && <div className="dashboard-profile-dropdown" role="menu"><button type="button" role="menuitem" onClick={() => { setProfileMenuOpen(false); setPage('profile'); }}><AccountIcon name="profile" />View Profile</button><button type="button" role="menuitem" onClick={() => { setProfileMenuOpen(false); handleLogout(); }}><AccountIcon name="logout" />Sign Out</button></div>}</div></header><div className="workspace-frame">{workspace}</div></main>
     </div>
   );
 };

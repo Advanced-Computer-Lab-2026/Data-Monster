@@ -157,13 +157,13 @@ export default function StudentDirectory() {
       </header>
 
       <div className="directory-filter-toolbar">
-        <form className="directory-search-toolbar" onSubmit={submitFilters}>
-          <label className="admin-field directory-search-field">Search by student ID or email
+        <div className="directory-control-card directory-quick-search"><span className="admin-eyebrow">QUICK SEARCH</span><form className="directory-search-toolbar" onSubmit={submitFilters}>
+          <label className="admin-field directory-search-field">Student ID or email
             <input value={filters.search} onChange={(event) => updateFilter('search', event.target.value)} placeholder="e.g. 61-2101 or student@guc.edu.eg" />
           </label>
           <button type="submit" className="admin-secondary">Search</button>
-        </form>
-        <FilterMenu title="Filter students" activeFilters={activeFilterItems} onClear={clearFilters} onApply={submitFilters}>
+        </form></div>
+        <div className="directory-control-card directory-filter-control"><span className="admin-eyebrow">REFINE RESULTS</span><FilterMenu title="Filter students" activeFilters={activeFilterItems} onClear={clearFilters} onApply={submitFilters}>
         <section className="filter-menu-section"><h3>Student details</h3>
         <label className="admin-field">
           Student type
@@ -268,7 +268,7 @@ export default function StudentDirectory() {
           </select>
         </label>
         </section>
-        </FilterMenu>
+        </FilterMenu></div>
       </div>
       <ActiveFilterChips filters={activeFilterItems} />
 
@@ -278,12 +278,12 @@ export default function StudentDirectory() {
         </div>
       )}
 
-      <div className="directory-results-layout">
+      <div className="directory-results-layout directory-results-wide">
         <section
           className="admin-card directory-results"
           aria-label="Student search results"
         >
-          <h3>Search results</h3>
+          <div className="directory-results-heading"><div><span className="admin-eyebrow">STUDENT RECORDS</span><h3>Search results</h3></div><span className="directory-count">{loading ? 'Updating…' : `${students.length} result${students.length === 1 ? '' : 's'}`}</span></div>
 
           <div className="directory-result-list">
             {students.map((student) => (
@@ -297,9 +297,7 @@ export default function StudentDirectory() {
               >
                 <span className="directory-result-main">
                   <strong>{student.fullName}</strong>
-                  <small>
-                    {student.studentId || 'No student ID'} · {student.email}
-                  </small>
+                  <span className="directory-result-identifiers"><span><small>STUDENT ID</small><b>{student.studentId || 'No student ID'}</b></span><span><small>EMAIL</small><b>{student.email || 'No email recorded'}</b></span></span>
                 </span>
 
                 <span className="directory-result-meta">
@@ -308,89 +306,45 @@ export default function StudentDirectory() {
                       ? 'Advising'
                       : 'Normal'}
                   </span>
-                  <small>
-                    {student.workflowStatus || 'No workflow status'}
-                  </small>
+                  <span className={`directory-status-pill ${String(student.accountStatus || '').toLowerCase() === 'active' ? 'is-active' : ''}`}>{student.accountStatus || 'Status unavailable'}</span>
+                  <small>{student.workflowStatus || 'No workflow status'}</small>
                 </span>
               </button>
             ))}
 
-            {!loading && students.length === 0 && (
-              <p className="directory-empty">
-                No students match these search and filter values.
-              </p>
-            )}
+            {!loading && students.length === 0 && <div className="directory-empty-state"><span className="directory-empty-icon" aria-hidden="true">⌕</span><strong>{Object.values(appliedFilters).some(Boolean) ? 'No matching students' : 'No student records yet'}</strong><p>{Object.values(appliedFilters).some(Boolean) ? 'Try a different ID, email, or filter combination.' : 'Student records will appear here when available.'}</p></div>}
 
-            {loading && (
-              <p className="directory-empty">
-                Loading student records…
-              </p>
-            )}
+            {loading && <div className="directory-loading-state" role="status"><span className="directory-loading-spinner" aria-hidden="true" /><span><strong>Loading student records</strong><small>Updating results with your search and filters…</small></span></div>}
           </div>
         </section>
 
-        <section className="admin-card directory-detail" aria-live="polite">
-          {selectedId === 'history' && studentDetails && (
-              <AcademicHistory
-                studentId={studentDetails.id}
-                onBack={() => setSelectedId('')}
-              />
-            )}
-
-            {selectedId && selectedId !== 'history' && (
-              <div className="directory-empty-state">
-                <span className="admin-eyebrow">STUDENT DETAILS</span>
-                <h3>Select a search result</h3>
-                <p>The student profile will open here.</p>
-              </div>
-            )}
-
-            {detailsLoading && (
-              <p className="directory-empty">
-                Loading student details…
-              </p>
-            )}
-
-            {selectedId && selectedId !== 'history' && studentDetails && (
-              <>
-                <div className="admin-card-title">
-                  <div>
-                    <span className="admin-eyebrow">STUDENT DETAILS</span>
-                    <h3>{studentDetails.fullName}</h3>
-                    <p>
-                      {studentDetails.studentId} · {studentDetails.email}
-                    </p>
-                  </div>
-                </div>
-                <dl className="directory-detail-grid">
-                  <div><dt>Student type</dt><dd>{studentDetails.studentType === 'advising' ? 'Advising student' :
-  'Normal student'}</dd></div>
-                  <div><dt>Account status</dt><dd>{studentDetails.accountStatus}</dd></div>
-                  <div><dt>Faculty / major</dt><dd>{studentDetails.faculty} / {studentDetails.major || 'Not recorded'}</dd></div>
-                  <div><dt>Current semester</dt><dd>{studentDetails.currentSemester || 'Not recorded'}</dd></div>
-                  <div><dt>Study group</dt><dd>{studentDetails.studyGroup || 'Not recorded'}</dd></div>
-                  <div><dt>GPA</dt><dd>{Number.isFinite(studentDetails.gpa) ? studentDetails.gpa.toFixed(2) : 'Not recorded'}</dd></div>
-                  <div><dt>Academic standing</dt><dd>{studentDetails.academicStanding || 'Not recorded'}</dd></div>
-                  <div><dt>Assigned advisor</dt><dd>{studentDetails.assignedAdvisor ?
-  `${studentDetails.assignedAdvisor.fullName} · ${studentDetails.assignedAdvisor.email}` : 'Not assigned'}</dd></div>
-                  <div><dt>Workflow status</dt><dd>{studentDetails.workflowStatus || 'Not recorded'}</dd></div>
-                  <div><dt>Blocking step</dt><dd>{studentDetails.blockingStep || 'None'}</dd></div>
-                  <div><dt>Last updated</dt><dd>{formatDate(studentDetails.lastUpdateTime)}</dd></div>
-                </dl>
-                <div className="directory-actions" style={{ marginTop: '20px' }}>
-                  <button className="admin-primary" onClick={() => setSelectedId('history')}>
-                    View Academic History
-                  </button>
-                  {studentDetails.role === 'advisingStudent' && <button className="admin-secondary" disabled={auditBusy} onClick={loadScheduleAudit}>{auditBusy ? 'Loading…' : 'View Schedule History'}</button>}
-                </div>
-                {auditMessage && <div className="admin-message" role="status">{auditMessage}</div>}
-                {scheduleAudit && <div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Action</th><th>Version</th><th>Staff</th><th>Role</th><th>Date and time</th><th>Reopening reason</th></tr></thead><tbody>{scheduleAudit.map((entry) => <tr key={entry._id}><td>{entry.action}</td><td>{entry.scheduleVersion}</td><td>{entry.staffName}<br />{entry.staffEmail}</td><td>{entry.staffRole}</td><td>{formatDate(entry.occurredAt)}</td><td>{entry.reopeningReason || '—'}</td></tr>)}{!scheduleAudit.length && <tr><td colSpan="6">No schedule processing or reopening actions are recorded.</td></tr>}</tbody></table></div>}
-              </>
-            )}
-
-          
-        </section>
       </div>
+      {selectedId && <div className="directory-modal-overlay" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setSelectedId(''); }}>
+        <section className="admin-card directory-modal" role="dialog" aria-modal="true" aria-labelledby="directory-modal-title" onKeyDown={(event) => { if (event.key === 'Escape') setSelectedId(''); }}>
+          <header className="directory-modal-heading"><div><span className="admin-eyebrow">{selectedId === 'history' ? 'ACADEMIC HISTORY' : 'STUDENT DETAILS'}</span><h3 id="directory-modal-title">{selectedId === 'history' ? 'Academic history' : studentDetails?.fullName || 'Student details'}</h3>{selectedId !== 'history' && studentDetails && <p>{studentDetails.studentId} · {studentDetails.email}</p>}</div><button type="button" className="slot-change-modal-close" aria-label="Close student details" onClick={() => setSelectedId('')}>×</button></header>
+          {detailsLoading && <div className="directory-loading-state" role="status"><span className="directory-loading-spinner" aria-hidden="true" /><span><strong>Loading student details</strong><small>Please wait…</small></span></div>}
+          {!detailsLoading && selectedId !== 'history' && !studentDetails && <div className="directory-empty-state"><strong>Student details are unavailable</strong><p>Close this window and select the student again.</p></div>}
+          {selectedId === 'history' && studentDetails && <AcademicHistory studentId={studentDetails.id} onBack={() => setSelectedId(studentDetails.id)} />}
+          {selectedId !== 'history' && studentDetails && <>
+            <dl className="directory-detail-grid">
+              <div><dt>Student type</dt><dd>{studentDetails.studentType === 'advisingStudent' || studentDetails.studentType === 'advising' ? 'Advising student' : 'Normal student'}</dd></div>
+              <div><dt>Account status</dt><dd>{studentDetails.accountStatus}</dd></div>
+              <div><dt>Faculty / major</dt><dd>{studentDetails.faculty} / {studentDetails.major || 'Not recorded'}</dd></div>
+              <div><dt>Current semester</dt><dd>{studentDetails.currentSemester || 'Not recorded'}</dd></div>
+              <div><dt>Study group</dt><dd>{studentDetails.studyGroup || 'Not recorded'}</dd></div>
+              <div><dt>GPA</dt><dd>{Number.isFinite(studentDetails.gpa) ? studentDetails.gpa.toFixed(2) : 'Not recorded'}</dd></div>
+              <div><dt>Academic standing</dt><dd>{studentDetails.academicStanding || 'Not recorded'}</dd></div>
+              <div><dt>Assigned advisor</dt><dd>{studentDetails.assignedAdvisor ? `${studentDetails.assignedAdvisor.fullName} · ${studentDetails.assignedAdvisor.email}` : 'Not assigned'}</dd></div>
+              <div><dt>Workflow status</dt><dd>{studentDetails.workflowStatus || 'Not recorded'}</dd></div>
+              <div><dt>Blocking step</dt><dd>{studentDetails.blockingStep || 'None'}</dd></div>
+              <div><dt>Last updated</dt><dd>{formatDate(studentDetails.lastUpdateTime)}</dd></div>
+            </dl>
+            <div className="directory-actions directory-modal-actions"><button className="admin-primary" onClick={() => setSelectedId('history')}>View Academic History</button>{studentDetails.role === 'advisingStudent' && <button className="admin-secondary" disabled={auditBusy} onClick={loadScheduleAudit}>{auditBusy ? 'Loading…' : 'View Schedule History'}</button>}</div>
+            {auditMessage && <div className="admin-message" role="status">{auditMessage}</div>}
+            {scheduleAudit && <div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Action</th><th>Version</th><th>Staff</th><th>Role</th><th>Date and time</th><th>Reopening reason</th></tr></thead><tbody>{scheduleAudit.map((entry) => <tr key={entry._id}><td>{entry.action}</td><td>{entry.scheduleVersion}</td><td>{entry.staffName}<br />{entry.staffEmail}</td><td>{entry.staffRole}</td><td>{formatDate(entry.occurredAt)}</td><td>{entry.reopeningReason || '—'}</td></tr>)}{!scheduleAudit.length && <tr><td colSpan="6">No schedule processing or reopening actions are recorded.</td></tr>}</tbody></table></div>}
+          </>}
+        </section>
+      </div>}
     </section>
   );
 }

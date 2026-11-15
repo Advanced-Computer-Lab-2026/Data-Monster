@@ -2,6 +2,7 @@ const Course = require('../models/Course');
 const AcademicTerm = require('../models/AcademicTerm');
 const CourseOffering = require('../models/CourseOffering');
 const { ROOM_CODE_FORMAT, normalizeRoomCode } = require('../utils/roomCode');
+const ALLOWED_PERIODS = new Set(['08:15-09:45', '10:00-11:30', '11:45-13:15', '13:45-15:15', '15:45-17:15']);
 
 const overlaps = (left, right) => left.day === right.day
   && left.startTime < right.endTime
@@ -69,6 +70,7 @@ exports.createOffering = asyncHandler(async (req, res) => {
   if (!courseId || !termId) return res.status(400).json({ message: 'Select a catalogue course and academic term' });
   if (!Array.isArray(slots) || slots.length === 0) return res.status(400).json({ message: 'Add at least one lecture, tutorial or lab slot' });
   const normalizedSlots = slots.map((slot) => ({ ...slot, room: normalizeRoomCode(slot?.room) }));
+  if (normalizedSlots.some((slot) => !ALLOWED_PERIODS.has(`${slot.startTime}-${slot.endTime}`))) return res.status(400).json({ message: 'Choose one of the five approved schedule periods.' });
   const invalidRoomIndex = normalizedSlots.findIndex((slot) => !slot.room);
   if (invalidRoomIndex !== -1) return res.status(400).json({ message: `Slot ${invalidRoomIndex + 1}: ${ROOM_CODE_FORMAT}` });
   if (typeof published !== 'boolean') return res.status(400).json({ message: 'Publication status must be draft or published' });
@@ -220,6 +222,7 @@ exports.updateSlot = asyncHandler(async (req, res) => {
     if (!update.room) return res.status(400).json({ message: ROOM_CODE_FORMAT });
   }
   const candidate = { ...slot.toObject(), ...update };
+  if (!ALLOWED_PERIODS.has(`${candidate.startTime}-${candidate.endTime}`)) return res.status(400).json({ message: 'Choose one of the five approved schedule periods.' });
   if (Number(candidate.maximumCapacity) < slot.assignedStudentCount) {
     return res.status(400).json({ message: 'Maximum capacity cannot be lower than assigned students' });
   }

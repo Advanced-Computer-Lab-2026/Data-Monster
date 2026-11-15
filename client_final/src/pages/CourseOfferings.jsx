@@ -5,6 +5,13 @@ import { useConfirmation } from '../components/ConfirmationProvider.jsx';
 
 const blankSlot = () => ({ type: 'lecture', groupNumber: '', day: 'Sunday', startTime: '', endTime: '', room: '', maximumCapacity: '' });
 const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const periods = [
+  { label: 'Period 1 · 8:15–9:45', startTime: '08:15', endTime: '09:45' },
+  { label: 'Period 2 · 10:00–11:30', startTime: '10:00', endTime: '11:30' },
+  { label: 'Period 3 · 11:45–1:15', startTime: '11:45', endTime: '13:15' },
+  { label: 'Period 4 · 1:45–3:15', startTime: '13:45', endTime: '15:15' },
+  { label: 'Period 5 · 3:45–5:15', startTime: '15:45', endTime: '17:15' }
+];
 
 export default function CourseOfferings() {
   const { requestConfirmation } = useConfirmation();
@@ -150,8 +157,7 @@ export default function CourseOfferings() {
           <label className="admin-field">Group number<input required value={slot.groupNumber} onChange={(event) => updateSlot(index, 'groupNumber', event.target.value)} placeholder="1" /></label>
           <label className="admin-field">Day<select value={slot.day} onChange={(event) => updateSlot(index, 'day', event.target.value)}>{days.map((day) => <option key={day}>{day}</option>)}</select></label>
           <label className="admin-field">Room<input required value={slot.room} onChange={(event) => updateSlot(index, 'room', event.target.value)} pattern={ROOM_CODE_PATTERN} maxLength={6} placeholder="A1.105" title="Use a room code such as A1.105." autoCapitalize="characters" /></label>
-          <label className="admin-field">Start time<input required type="time" value={slot.startTime} onChange={(event) => updateSlot(index, 'startTime', event.target.value)} /></label>
-          <label className="admin-field">End time<input required type="time" value={slot.endTime} onChange={(event) => updateSlot(index, 'endTime', event.target.value)} /></label>
+          <label className="admin-field">Period<select required value={`${slot.startTime}-${slot.endTime}`} onChange={(event) => { const period = periods.find((item) => `${item.startTime}-${item.endTime}` === event.target.value); if (period) { updateSlot(index, 'startTime', period.startTime); updateSlot(index, 'endTime', period.endTime); } }}><option value="">Select period</option>{periods.map((period) => <option key={period.startTime} value={`${period.startTime}-${period.endTime}`}>{period.label}</option>)}</select></label>
           <label className="admin-field">Maximum capacity<input required type="number" min="1" value={slot.maximumCapacity} onChange={(event) => updateSlot(index, 'maximumCapacity', event.target.value)} /></label>
         </div></fieldset>)}
         <button className="admin-primary" disabled={busy || !courses.length}>Create offering</button>

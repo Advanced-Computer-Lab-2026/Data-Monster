@@ -306,7 +306,7 @@ export default function Schedules({ user }) {
   return <section className={`schedule-workspace${isStudent ? ' student-schedule-workspace' : ''}${isNormalStudent ? ' normal-student-schedule-workspace' : ''}${isScheduleManager ? ' schedule-management-workspace' : ''}${activeStaffSection === 'draft-editor' ? ' schedule-editor-open' : ''}`}>
     <div className="admin-heading"><div><span className="admin-eyebrow">{isStudent ? 'STUDENT PORTAL' : 'SCHEDULE MANAGEMENT'}</span><h2>{isStudent ? 'My Schedule' : 'Schedule management'}</h2>
       {isStudent && schedule && !isNormalStudent && <div className="schedule-student-summary"><strong>{scheduleStudentName}</strong><span className={`schedule-review-status status-${String(schedule.status || '').toLowerCase()}`} data-status={schedule.status} aria-label="Schedule review status">{scheduleReviewLabel(schedule.status)}</span><span className="schedule-term-label">{schedule.term?.name || ''}</span></div>}
-    </div><div className="schedule-header-actions">{schedule && <button type="button" className="schedule-print-button" onClick={() => window.print()} aria-label="Print schedule"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 8V3h10v5M7 17H5a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v4h-2M7 14h10v7H7z"/><path d="M17 11h.01"/></svg>Print Schedule</button>}{isStudent && scheduleActionsAvailable && <button type="button" className="schedule-print-button" onClick={downloadSchedule}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0 4-4m-4 4-4-4M5 17v4h14v-4"/></svg>{isNormalStudent ? 'Download schedule' : 'Download schedule'}</button>}{isStudent && scheduleActionsAvailable && googleCalendarToolbar}</div></div>
+    </div><div className="schedule-header-actions">{isStudent && schedule && <button type="button" className="schedule-print-button" onClick={() => window.print()} aria-label="Print schedule"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 8V3h10v5M7 17H5a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v4h-2M7 14h10v7H7z"/><path d="M17 11h.01"/></svg>Print Schedule</button>}{isStudent && scheduleActionsAvailable && <button type="button" className="schedule-print-button" onClick={downloadSchedule}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0 4-4m-4 4-4-4M5 17v4h14v-4"/></svg>{isNormalStudent ? 'Download schedule' : 'Download schedule'}</button>}{isStudent && scheduleActionsAvailable && googleCalendarToolbar}</div></div>
     {isScheduleManager && activeStaffSection !== 'draft-editor' && <div className="schedule-workspace-tabs" role="tablist" aria-label="Schedule management sections">
       <>
         <button type="button" role="tab" aria-selected={activeStaffSection === 'draft'} onClick={() => setActiveStaffSection('draft')}>Draft &amp; Review</button>
@@ -356,7 +356,7 @@ export default function Schedules({ user }) {
       </div>
       <button type="button" className="admin-secondary" onClick={loadTemplate}>Load existing template</button>
       <div className="admin-slot-heading"><h4>Course teaching groups</h4><button type="button" className="admin-secondary" onClick={() => setEntries((current) => [...current, emptyEntry()])}>Add course</button></div>
-      <p className="schedule-period-limit-hint">A day can have up to 6 distinct class periods. Courses at the same time count as one period.</p>
+      <p className="schedule-period-limit-hint">Each day has five periods: 8:15–9:45, 10:00–11:30, 11:45–1:15, 1:45–3:15 and 3:45–5:15. Courses at the same time count as one period.</p>
       {templatePeriodIssues.length > 0 && <div className="admin-message schedule-period-limit-error" role="alert">{templatePeriodIssues.join(' ')}</div>}
       {entries.map((entry, index) => {
         const available = termOfferings.filter((offering) => !entry.courseId || String(offering.course?._id) === String(entry.courseId));
@@ -377,7 +377,7 @@ export default function Schedules({ user }) {
       </form>
     </div></section>}
     {(isStudent || isScheduleManager) && <section hidden={!isStudent && activeStaffSection !== 'student-schedules'} className="schedule-management-section schedule-tab-panel" aria-labelledby="student-schedule-lookup-heading">
-      {!isStudent && <header className="schedule-management-section-heading"><div><span className="admin-eyebrow">SCHEDULE LOOKUP</span><h3 id="student-schedule-lookup-heading">Find a student schedule</h3></div></header>}
+      {!isStudent && <header className="schedule-management-section-heading"><div><span className="admin-eyebrow">SCHEDULE LOOKUP</span><h3 id="student-schedule-lookup-heading">Find a student schedule</h3></div>{isScheduleManager && schedule && <button type="button" className="schedule-print-button" onClick={() => window.print()} aria-label="Print schedule"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 8V3h10v5M7 17H5a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v4h-2M7 14h10v7H7z"/><path d="M17 11h.01"/></svg>Print Schedule</button>}</header>}
       <div className="schedule-management-card-stack">
     <form className={`admin-card schedule-viewer${isStudent ? ' student-schedule-viewer' : ''}`} ref={scheduleViewerRef} onSubmit={viewSchedule}>
       {!isStudent && <div className="schedule-viewer-controls">

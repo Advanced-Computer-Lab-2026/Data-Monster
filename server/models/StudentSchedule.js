@@ -40,7 +40,7 @@ const StudentScheduleSchema = new mongoose.Schema({
   pendingRequestType: { type: String, trim: true },
   entries: {
     type: [ScheduleEntrySchema], default: [],
-    validate: { validator: async (entries) => { try { await validateDailyPeriodLimit(entries); return true; } catch { return false; } }, message: 'A schedule may contain at most 6 periods per day' }
+    validate: { validator: async (entries) => { try { await validateDailyPeriodLimit(entries); return true; } catch { return false; } }, message: 'A schedule may contain at most 5 periods per day' }
   },
   slotChangeRequests: { type: [SlotChangeRequestSchema], default: [] },
   mandatoryCourses: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Course' }],
