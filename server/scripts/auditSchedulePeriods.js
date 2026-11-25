@@ -36,10 +36,10 @@ async function main() {
   ]);
   const total = schedules.length + templates.length;
   if (total) {
-    console.error('Audit found over-limit records. No database data was changed. Review and rebuild those schedules before using the 6-period rule.');
+    console.error('Audit found schedules or templates over the five-period daily limit. No database data was changed.');
     process.exitCode = 2;
   } else {
-    console.log('All existing records satisfy the 6-period-per-day rule. No migration changes were needed.');
+    console.log('All existing records satisfy the five-period-per-day rule. No migration changes were needed.');
   }
 }
 

@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { MAX_PERIODS_PER_DAY, getDailyPeriodCounts, findOverLimitDays } = require('../utils/schedulePeriods');
-const { WEEKLY_PERIODS, timetablePositionMap, slotAt } = require('../utils/timetableLayout');
+const { DAYS, WEEKLY_PERIODS, timetablePositionMap, slotAt } = require('../utils/timetableLayout');
 
 function fixtures(numberOfPeriods) {
   const offerings = [];
@@ -15,13 +15,13 @@ function fixtures(numberOfPeriods) {
   return { entries, offeringsById: new Map(offerings.map((offering) => [offering._id, offering])) };
 }
 
-test('six distinct periods in one day are allowed', () => {
+test('five distinct periods in one day are allowed', () => {
   const { entries, offeringsById } = fixtures(MAX_PERIODS_PER_DAY);
   assert.equal(getDailyPeriodCounts(entries, offeringsById).get('Monday').size, MAX_PERIODS_PER_DAY);
   assert.deepEqual(findOverLimitDays(entries, offeringsById), []);
 });
 
-test('a seventh distinct period in one day is reported as over limit', () => {
+test('a sixth distinct period in one day is reported as over limit', () => {
   const { entries, offeringsById } = fixtures(MAX_PERIODS_PER_DAY + 1);
   assert.deepEqual(findOverLimitDays(entries, offeringsById), [{ day: 'Monday', count: MAX_PERIODS_PER_DAY + 1 }]);
 });
@@ -35,7 +35,25 @@ test('matching time intervals count as one period', () => {
   assert.equal(getDailyPeriodCounts(entries, offeringsById).get('Tuesday').size, 1);
 });
 
-test('seed timetable positions fit within six periods per day for both groups', () => {
+test('seed timetable uses the five published time windows', () => {
+  const expected = [
+    ['08:15', '09:45'],
+    ['10:00', '11:30'],
+    ['11:45', '13:15'],
+    ['13:45', '15:15'],
+    ['15:45', '17:15']
+  ];
+  assert.deepEqual(expected.map((_, index) => {
+    const { startTime, endTime } = slotAt(index, '1', 'TEST', 'lecture');
+    return [startTime, endTime];
+  }), expected);
+  for (let index = 0; index < WEEKLY_PERIODS; index += 1) {
+    assert.notEqual(slotAt(index, '1', 'TEST', 'lecture').day, 'Friday');
+    assert.notEqual(slotAt(index, '2', 'TEST', 'lecture').day, 'Friday');
+  }
+});
+
+test('seed timetable positions fit within five periods per day for both groups', () => {
   const batches = [{ courseCodes: ['A', 'B', 'C'] }, { courseCodes: ['B', 'D'] }];
   const types = new Map([['A', ['lecture', 'tutorial']], ['B', ['lecture']], ['C', ['lecture', 'lab']], ['D', ['lecture']]]);
   const positions = timetablePositionMap(batches, types);
@@ -57,5 +75,6 @@ test('seed timetable positions fit within six periods per day for both groups', 
       assert.ok([...dayCounts.values()].every((count) => count <= MAX_PERIODS_PER_DAY));
     }
   }
-  assert.equal(WEEKLY_PERIODS, 42);
+  assert.equal(WEEKLY_PERIODS, 30);
+  assert.deepEqual(DAYS, ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Saturday']);
 });

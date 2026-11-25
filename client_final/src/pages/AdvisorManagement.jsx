@@ -3,8 +3,6 @@ import { coordinatorApi } from '../services/api.js';
 import AcademicHistory from './AcademicHistory.jsx';
 import { useConfirmation } from '../components/ConfirmationProvider.jsx';
 
-const emailPattern = /^[^\s@]+@guc\.edu\.eg$/i;
-
 const errorText = (error, fallback) => error.response?.data?.message || fallback;
 const emailNote = (status) => status === 'sent' ? 'A notification email was sent to the advisor.'
   : status === 'logged' ? 'No email was sent because SMTP delivery was not configured.'
@@ -207,12 +205,21 @@ function AdvisorAssignment({ refreshKey }) {
 export default function AdvisorManagement() {
   const [tab, setTab] = useState('roster');
   const [refreshKey, setRefreshKey] = useState(0);
+  const onTabKeyDown = (event) => {
+    const tabs = [...event.currentTarget.parentElement.querySelectorAll('[role="tab"]')];
+    const current = tabs.indexOf(event.currentTarget);
+    const next = event.key === 'ArrowRight' ? (current + 1) % tabs.length
+      : event.key === 'ArrowLeft' ? (current - 1 + tabs.length) % tabs.length
+        : event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1 : -1;
+    if (next < 0) return;
+    event.preventDefault(); tabs[next].focus(); tabs[next].click();
+  };
   return <section className="admin-workspace">
     <div className="admin-heading"><div><span className="admin-eyebrow">COORDINATION</span><h2>Advisors</h2><p>Manage who is in the advising system and who advises each advising student.</p></div></div>
-    <div className="admin-tabs" role="tablist">
-      <button className={tab === 'roster' ? 'active' : ''} onClick={() => setTab('roster')}>Advisor roster</button>
-      <button className={tab === 'assign' ? 'active' : ''} onClick={() => setTab('assign')}>Assign advisors</button>
+    <div className="admin-tabs" role="tablist" aria-label="Advisor management sections">
+      <button id="advisor-roster-tab" type="button" role="tab" aria-controls="advisor-management-panel" aria-selected={tab === 'roster'} tabIndex={tab === 'roster' ? 0 : -1} className={tab === 'roster' ? 'active' : ''} onKeyDown={onTabKeyDown} onClick={() => setTab('roster')}>Advisor roster</button>
+      <button id="advisor-assign-tab" type="button" role="tab" aria-controls="advisor-management-panel" aria-selected={tab === 'assign'} tabIndex={tab === 'assign' ? 0 : -1} className={tab === 'assign' ? 'active' : ''} onKeyDown={onTabKeyDown} onClick={() => setTab('assign')}>Assign advisors</button>
     </div>
-    {tab === 'roster' ? <AdvisorRoster onChanged={() => setRefreshKey((key) => key + 1)} /> : <AdvisorAssignment refreshKey={refreshKey} />}
+    <div id="advisor-management-panel" role="tabpanel" aria-labelledby={tab === 'roster' ? 'advisor-roster-tab' : 'advisor-assign-tab'} tabIndex={0}>{tab === 'roster' ? <AdvisorRoster onChanged={() => setRefreshKey((key) => key + 1)} /> : <AdvisorAssignment refreshKey={refreshKey} />}</div>
   </section>;
 }

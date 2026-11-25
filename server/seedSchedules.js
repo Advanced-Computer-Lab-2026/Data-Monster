@@ -16,29 +16,29 @@ const SWAP_GROUP = '5th Semester - Group 2';
 
 const alternateSlots = {
   'MATH 501': [
-    { type: 'lecture', groupNumber: '2', day: 'Thursday', startTime: '08:00', endTime: '09:00', room: 'B3.201' },
-    { type: 'tutorial', groupNumber: '2', day: 'Thursday', startTime: '09:00', endTime: '10:00', room: 'B3.202' }
+    { type: 'lecture', groupNumber: '2', day: 'Thursday', startTime: '08:15', endTime: '09:45', room: 'B3.201' },
+    { type: 'tutorial', groupNumber: '2', day: 'Thursday', startTime: '10:00', endTime: '11:30', room: 'B3.202' }
   ],
   'DMET 501': [
-    { type: 'lecture', groupNumber: '2', day: 'Thursday', startTime: '10:00', endTime: '11:00', room: 'B3.203' },
-    { type: 'tutorial', groupNumber: '2', day: 'Thursday', startTime: '11:00', endTime: '12:00', room: 'B3.204' }
+    { type: 'lecture', groupNumber: '2', day: 'Thursday', startTime: '11:45', endTime: '13:15', room: 'B3.203' },
+    { type: 'tutorial', groupNumber: '2', day: 'Thursday', startTime: '13:45', endTime: '15:15', room: 'B3.204' }
   ],
   'CSEN 501': [
-    { type: 'lecture', groupNumber: '2', day: 'Friday', startTime: '08:00', endTime: '09:00', room: 'B3.205' },
-    { type: 'tutorial', groupNumber: '2', day: 'Friday', startTime: '09:00', endTime: '10:00', room: 'B3.206' },
-    { type: 'lab', groupNumber: '2', day: 'Friday', startTime: '10:00', endTime: '11:00', room: 'B3.207' }
+    { type: 'lecture', groupNumber: '2', day: 'Monday', startTime: '08:15', endTime: '09:45', room: 'B3.205' },
+    { type: 'tutorial', groupNumber: '2', day: 'Monday', startTime: '10:00', endTime: '11:30', room: 'B3.206' },
+    { type: 'lab', groupNumber: '2', day: 'Monday', startTime: '11:45', endTime: '13:15', room: 'B3.207' }
   ],
   'CSEN 503': [
-    { type: 'lecture', groupNumber: '2', day: 'Friday', startTime: '11:00', endTime: '12:00', room: 'B3.208' },
-    { type: 'tutorial', groupNumber: '2', day: 'Saturday', startTime: '08:00', endTime: '09:00', room: 'B3.209' }
+    { type: 'lecture', groupNumber: '2', day: 'Monday', startTime: '13:45', endTime: '15:15', room: 'B3.208' },
+    { type: 'tutorial', groupNumber: '2', day: 'Saturday', startTime: '08:15', endTime: '09:45', room: 'B3.209' }
   ],
   'CSEN 605': [
-    { type: 'lecture', groupNumber: '2', day: 'Saturday', startTime: '09:00', endTime: '10:00', room: 'B3.210' },
-    { type: 'tutorial', groupNumber: '2', day: 'Saturday', startTime: '10:00', endTime: '11:00', room: 'B3.211' }
+    { type: 'lecture', groupNumber: '2', day: 'Saturday', startTime: '10:00', endTime: '11:30', room: 'B3.210' },
+    { type: 'tutorial', groupNumber: '2', day: 'Saturday', startTime: '11:45', endTime: '13:15', room: 'B3.211' }
   ],
   'CSEN 502': [
-    { type: 'lecture', groupNumber: '2', day: 'Saturday', startTime: '11:00', endTime: '12:00', room: 'B3.212' },
-    { type: 'tutorial', groupNumber: '2', day: 'Sunday', startTime: '08:00', endTime: '09:00', room: 'B3.213' }
+    { type: 'lecture', groupNumber: '2', day: 'Saturday', startTime: '13:45', endTime: '15:15', room: 'B3.212' },
+    { type: 'tutorial', groupNumber: '2', day: 'Sunday', startTime: '08:15', endTime: '09:45', room: 'B3.213' }
   ]
 };
 

@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { coordinatorApi } from '../services/api.js';
 import FilterMenu, { ActiveFilterChips } from '../components/FilterMenu.jsx';
+import useDialogFocus from '../hooks/useDialogFocus.js';
+import AsyncState from '../components/AsyncState.jsx';
 
 // A plain text box (written with createElement so this file can be shared as text in chat).
 const TextInput = (props) => React.createElement('input', props);
@@ -30,19 +32,25 @@ export default function CoordinatorWorkflows({ section = 'overview', onNavigate 
   const [removalFilters, setRemovalFilters] = useState({ search: '', advisor: '', status: '', date: '' });
   const [draftRemovalFilters, setDraftRemovalFilters] = useState({ search: '', advisor: '', status: '', date: '' });
   const [removalMessage, setRemovalMessage] = useState('');
-  const [removalLoading, setRemovalLoading] = useState(false);
+  const [removalLoading, setRemovalLoading] = useState(true);
   const [selectedRemovalId, setSelectedRemovalId] = useState('');
   const [message, setMessage] = useState('');
+  const [dashboardLoading, setDashboardLoading] = useState(true);
+  const [dashboardLoadError, setDashboardLoadError] = useState(false);
   const [busyId, setBusyId] = useState('');
   const [removalDecision, setRemovalDecision] = useState(null);
   const [removalResponseNote, setRemovalResponseNote] = useState('');
   const removalRequestSequence = useRef(0);
   const load = useCallback(async () => {
+    setDashboardLoading(true);
     try {
       const [workflowResult, requestResult] = await Promise.all([coordinatorApi.get('/workflow-dashboard'), coordinatorApi.get('/action-requests')]);
-      setDashboard(workflowResult.data); setRequests(requestResult.data.requests || []); setMessage('');
+      setDashboard(workflowResult.data); setRequests(requestResult.data.requests || []); setMessage(''); setDashboardLoadError(false);
     } catch (error) {
+      setDashboardLoadError(true);
       setMessage(error.response?.data?.message || 'Unable to load workflow dashboard.');
+    } finally {
+      setDashboardLoading(false);
     }
   }, []);
   const loadRemovalRequests = useCallback(async () => {
@@ -101,6 +109,8 @@ export default function CoordinatorWorkflows({ section = 'overview', onNavigate 
   // Graduation-plan decisions have their own page and require the plan-specific response flow.
   const otherRequests = requests.filter((request) => !['mandatoryCourseRemoval', 'extraHours', 'exitExam', 'graduationPlan'].includes(request.type));
   const selectedRemoval = removalRequests.find((request) => request._id === selectedRemovalId);
+  const removalDetailsDialogRef = useDialogFocus(Boolean(selectedRemoval), () => setSelectedRemovalId(''));
+  const removalDecisionDialogRef = useDialogFocus(Boolean(removalDecision), () => { setRemovalDecision(null); setRemovalResponseNote(''); });
   const advisingStudents = dashboard.advisingWorkflow || [];
   const openSwaps = (dashboard.normalStudentSwaps || []).filter((swap) => swap.status === 'Open').length;
   const drafts = advisingStudents.filter((item) => item.schedule?.status === 'draft').length;
@@ -111,8 +121,9 @@ export default function CoordinatorWorkflows({ section = 'overview', onNavigate 
 
   return <section className="admin-workspace workflow-dashboard">
     <div className="admin-heading"><div><span className="admin-eyebrow">COORDINATOR WORKSPACE</span><h2>{heading}</h2><p>{description}</p></div><span className="workflow-live-status" role="status">Updates automatically</span></div>
-    {message && <div className="admin-message" role="status">{message}</div>}
-    {(section === 'overview' || section === 'swaps') && <>
+    {message && <div className="admin-message" role="status">{message}{!dashboardLoading && <button type="button" className="admin-secondary" onClick={load}>Retry</button>}</div>}
+    {['overview', 'swaps', 'advising', 'requests'].includes(section) && <AsyncState loading={dashboardLoading} error={dashboardLoadError ? (message || 'Unable to load workflow information.') : ''} onRetry={load} />}
+    {!dashboardLoading && !dashboardLoadError && (section === 'overview' || section === 'swaps') && <>
     <div className="workflow-summary" aria-label="Workflow summary" hidden={section !== 'overview'}>
       <article className="admin-card"><span>Advising students</span><strong>{advisingStudents.length}</strong><small>Students tracked in advising workflows</small></article>
       <article className="admin-card"><span>Draft schedules</span><strong>{drafts}</strong><small>Schedules still being prepared</small></article>
@@ -125,10 +136,10 @@ export default function CoordinatorWorkflows({ section = 'overview', onNavigate 
     </section>
     <div className="admin-card workflow-section" hidden={section !== 'swaps'}><div className="workflow-section-heading"><div><h3>Normal-student group swaps</h3><p>Open and completed swaps submitted by normal students.</p></div><span>{dashboard.normalStudentSwaps.length} total</span></div><div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Student</th><th>Current group</th><th>Requested groups</th><th>Completed by</th><th>Term</th><th>Status</th></tr></thead><tbody>
       {dashboard.normalStudentSwaps.map((swap) => <tr key={swap._id}><td>{swap.requester?.fullName} · {swap.requester?.studentId}</td><td>{swap.currentGroup}</td><td>{swap.desiredGroups.join(', ')}</td><td>{swap.completedBy?.fullName || '—'}</td><td>{swap.term?.name || '—'}</td><td>{swap.status}</td></tr>)}
-      {!dashboard.normalStudentSwaps.length && <tr><td colSpan="6">No open or completed swaps.</td></tr>}
+        {!dashboard.normalStudentSwaps.length && <tr><td colSpan="6">{dashboardLoading ? 'Loading schedule swaps…' : 'No open or completed swaps.'}</td></tr>}
     </tbody></table></div></div>
     </>}
-    {section === 'advising' && <div className="admin-card workflow-section workflow-advising-section"><div className="workflow-section-heading"><div><h3>Advising-student workflow</h3><p>Review each student's latest schedule and outstanding requests.</p></div><span>{advisingStudents.length} students</span></div><div className="admin-table-wrap"><table className="admin-table workflow-advising-table"><thead><tr><th>Student</th><th>Schedule</th><th>Version</th><th>Workflow status</th><th>Requests</th><th>Last updated</th></tr></thead><tbody>
+    {!dashboardLoading && !dashboardLoadError && section === 'advising' && <div className="admin-card workflow-section workflow-advising-section"><div className="workflow-section-heading"><div><h3>Advising-student workflow</h3><p>Review each student's latest schedule and outstanding requests.</p></div><span>{advisingStudents.length} students</span></div><div className="admin-table-wrap"><table className="admin-table workflow-advising-table"><thead><tr><th>Student</th><th>Schedule</th><th>Version</th><th>Workflow status</th><th>Requests</th><th>Last updated</th></tr></thead><tbody>
       {advisingStudents.map((item) => <tr key={item.student.id}>
         <td><span className="workflow-student-cell"><strong>{item.student.fullName}</strong><span>{item.student.studentId || 'ID unavailable'}</span>{item.student.email && <small>{item.student.email}</small>}</span></td>
         <td><span className={`workflow-badge ${item.schedule?.status ? `is-${item.schedule.status.toLowerCase()}` : 'is-empty'}`}>{scheduleStatusLabels[item.schedule?.status] || 'No schedule'}</span></td>
@@ -137,7 +148,7 @@ export default function CoordinatorWorkflows({ section = 'overview', onNavigate 
         <td><span className="workflow-request-count">{item.requests.length}</span></td>
         <td>{date(item.schedule?.updatedAt)}</td>
       </tr>)}
-      {!advisingStudents.length && <tr><td colSpan="6" className="workflow-table-empty">No advising students.</td></tr>}
+      {!advisingStudents.length && <tr><td colSpan="6" className="workflow-table-empty">{dashboardLoading ? 'Loading advising schedules…' : 'No advising students.'}</td></tr>}
     </tbody></table></div></div>}
     {section === 'removals' && <>
     <div className="admin-card">
@@ -149,11 +160,11 @@ export default function CoordinatorWorkflows({ section = 'overview', onNavigate 
       <ActiveFilterChips filters={activeRemovalFilters} />
       {removalMessage && <div className="admin-message" role="alert">{removalMessage}</div>}
       <div className="admin-table-wrap workflow-request-table-wrap"><table className="admin-table workflow-requests-table"><thead><tr><th>Submitted</th><th>Student</th><th>Course</th><th>Advisor</th><th>Reason</th><th>Status</th><th>Decision</th><th>Details</th></tr></thead><tbody>
-        {removalRequests.map((request) => <tr key={request._id}><td className="workflow-request-date">{date(request.createdAt)}</td><td><span className="workflow-request-person"><strong>{request.student?.fullName || 'Student'}</strong><small>{request.studentId || request.student?.studentId || 'ID unavailable'}</small></span></td><td><span className="workflow-request-course"><strong>{request.mandatoryCourseRemoval?.courseCode || request.mandatoryCourseRemoval?.course?.code || 'Course unavailable'}</strong><small>{request.mandatoryCourseRemoval?.course?.name || 'Name unavailable'}</small></span></td><td><span className="workflow-request-person"><strong>{request.requestedBy?.name || 'Advisor unavailable'}</strong><small>{request.requestedBy?.email || '—'}</small></span></td><td>{request.details || '—'}</td><td>{requestStatusBadge(request.status)}</td><td>{request.status === 'requiresAction' ? removalDecision?.requestId === request._id ? <div className="admin-form workflow-inline-decision"><label className="admin-field">Response note (optional)<textarea rows={3} maxLength={1000} value={removalResponseNote} onChange={(event) => setRemovalResponseNote(event.target.value)} placeholder="Add a response for the student" /></label><span className="workflow-request-actions"><button className={removalDecision.decision === 'approved' ? 'admin-primary' : 'admin-danger'} disabled={busyId === request._id} onClick={() => decide(request._id, removalDecision.decision, removalResponseNote)}>{busyId === request._id ? 'Saving…' : `Confirm ${removalDecision.decision}`}</button><button className="admin-secondary" type="button" disabled={busyId === request._id} onClick={() => { setRemovalDecision(null); setRemovalResponseNote(''); }}>Cancel</button></span></div> : <span className="workflow-request-actions"><button className="admin-primary" disabled={busyId === request._id} onClick={() => { setRemovalDecision({ requestId: request._id, decision: 'approved' }); setRemovalResponseNote(''); }}>Approve</button><button className="admin-danger" disabled={busyId === request._id} onClick={() => { setRemovalDecision({ requestId: request._id, decision: 'rejected' }); setRemovalResponseNote(''); }}>Reject</button></span> : <span className="workflow-request-decision">{request.decidedByName || 'System'}<small>{date(request.decidedAt)}</small></span>}</td><td><button type="button" className="admin-secondary workflow-details-button" aria-expanded={selectedRemovalId === request._id} onClick={() => setSelectedRemovalId((current) => current === request._id ? '' : request._id)}>{selectedRemovalId === request._id ? 'Hide details' : 'View details'}</button></td></tr>)}
-        {!removalRequests.length && <tr><td colSpan="8">{removalLoading ? 'Loading mandatory-course removal requests…' : 'No mandatory-course removal requests match these filters.'}</td></tr>}
+        {removalRequests.map((request) => <tr key={request._id}><td data-label="Submitted" className="workflow-request-date">{date(request.createdAt)}</td><td data-label="Student"><span className="workflow-request-person"><strong>{request.student?.fullName || 'Student'}</strong><small>{request.studentId || request.student?.studentId || 'ID unavailable'}</small></span></td><td data-label="Course"><span className="workflow-request-course"><strong>{request.mandatoryCourseRemoval?.courseCode || request.mandatoryCourseRemoval?.course?.code || 'Course unavailable'}</strong><small>{request.mandatoryCourseRemoval?.course?.name || 'Name unavailable'}</small></span></td><td data-label="Advisor"><span className="workflow-request-person"><strong>{request.requestedBy?.name || 'Advisor unavailable'}</strong><small>{request.requestedBy?.email || '—'}</small></span></td><td data-label="Reason">{request.details || '—'}</td><td data-label="Status">{requestStatusBadge(request.status)}</td><td data-label="Decision">{request.status === 'requiresAction' ? <span className="workflow-request-actions"><button className="admin-primary" disabled={busyId === request._id} onClick={() => { setRemovalDecision({ requestId: request._id, decision: 'approved' }); setRemovalResponseNote(''); }}>Approve</button><button className="admin-danger" disabled={busyId === request._id} onClick={() => { setRemovalDecision({ requestId: request._id, decision: 'rejected' }); setRemovalResponseNote(''); }}>Reject</button></span> : <span className="workflow-request-decision">{request.decidedByName || 'System'}<small>{date(request.decidedAt)}</small></span>}</td><td data-label="Details"><button type="button" className="admin-secondary workflow-details-button" aria-expanded={selectedRemovalId === request._id} onClick={() => setSelectedRemovalId((current) => current === request._id ? '' : request._id)}>{selectedRemovalId === request._id ? 'Hide details' : 'View details'}</button></td></tr>)}
+        {!removalRequests.length && !removalMessage && <tr><td colSpan="8">No mandatory-course removal requests match these filters.</td></tr>}
       </tbody></table></div>
       {selectedRemoval && <div className="workflow-request-modal-overlay" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setSelectedRemovalId(''); }}>
-        <section className="admin-card workflow-request-modal" role="dialog" aria-modal="true" aria-labelledby="removal-request-details-title" onKeyDown={(event) => { if (event.key === 'Escape') setSelectedRemovalId(''); }}>
+        <section ref={removalDetailsDialogRef} tabIndex={-1} className="admin-card workflow-request-modal" role="dialog" aria-modal="true" aria-labelledby="removal-request-details-title">
         <div className="admin-card-title"><div><span className="admin-eyebrow">REQUEST DETAILS</span><h3 id="removal-request-details-title">Mandatory-course removal</h3><p>Submitted {date(selectedRemoval.createdAt)}</p></div><button type="button" className="slot-change-modal-close" aria-label="Close request details" onClick={() => setSelectedRemovalId('')}>×</button></div>
         <dl className="request-detail-grid">
           <div><dt>Student</dt><dd>{selectedRemoval.student?.fullName || 'Student'} · {selectedRemoval.studentId || selectedRemoval.student?.studentId || 'ID unavailable'}</dd></div>
@@ -167,11 +178,18 @@ export default function CoordinatorWorkflows({ section = 'overview', onNavigate 
         </dl>
         </section>
       </div>}
+      {removalDecision && <div className="workflow-request-modal-overlay" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !busyId) { setRemovalDecision(null); setRemovalResponseNote(''); } }}>
+        <section ref={removalDecisionDialogRef} tabIndex={-1} className="admin-card workflow-request-modal workflow-decision-modal" role="dialog" aria-modal="true" aria-labelledby="removal-decision-title" aria-describedby="removal-decision-description">
+          <div className="admin-card-title"><div><span className="admin-eyebrow">REQUEST DECISION</span><h3 id="removal-decision-title">{removalDecision.decision === 'approved' ? 'Approve request?' : 'Reject request?'}</h3><p id="removal-decision-description">{removalRequests.find((request) => request._id === removalDecision.requestId)?.student?.fullName || 'This student'} · {removalRequests.find((request) => request._id === removalDecision.requestId)?.mandatoryCourseRemoval?.courseCode || 'Mandatory-course removal'}</p></div><button type="button" className="slot-change-modal-close" aria-label="Close decision dialog" disabled={Boolean(busyId)} onClick={() => { setRemovalDecision(null); setRemovalResponseNote(''); }}>×</button></div>
+          <label className="admin-field">Response note <span className="field-optional">Optional</span><textarea rows={4} maxLength={1000} value={removalResponseNote} onChange={(event) => setRemovalResponseNote(event.target.value)} placeholder="Add a response for the student" /></label>
+          <div className="workflow-decision-actions"><button type="button" className="admin-secondary" disabled={Boolean(busyId)} onClick={() => { setRemovalDecision(null); setRemovalResponseNote(''); }}>Cancel</button><button type="button" className={removalDecision.decision === 'approved' ? 'admin-primary' : 'admin-danger'} disabled={Boolean(busyId)} onClick={() => decide(removalDecision.requestId, removalDecision.decision, removalResponseNote)}>{busyId ? 'Saving…' : `Confirm ${removalDecision.decision}`}</button></div>
+        </section>
+      </div>}
     </div>
     </>}
-    {section === 'requests' && <div className="admin-card workflow-other-requests"><div><h3>Requests</h3><p className="admin-help">Graduation plan decisions are handled on the Submitted Graduation Plans page.</p></div><div className="admin-table-wrap workflow-request-table-wrap"><table className="admin-table workflow-requests-table workflow-other-requests-table"><thead><tr><th>Submitted</th><th>Student</th><th>Request</th><th>Details</th><th>Status</th><th>Decision</th></tr></thead><tbody>
-      {otherRequests.map((request) => <tr key={request._id}><td className="workflow-request-date">{date(request.createdAt)}</td><td><span className="workflow-request-person"><strong>{requestStudentName(request.student?.fullName)}</strong><small>{request.student?.studentId || 'ID unavailable'}</small></span></td><td><strong className="workflow-request-type">{labels[request.type] || request.type}</strong></td><td>{request.details || request.relatedId || '—'}</td><td>{requestStatusBadge(request.status)}</td><td>{request.status === 'requiresAction' ? <span className="workflow-request-actions"><button type="button" className="admin-primary" disabled={busyId === request._id} onClick={() => decide(request._id, 'approved')}>{busyId === request._id ? 'Saving…' : 'Approve'}</button><button type="button" className="admin-danger" disabled={busyId === request._id} onClick={() => decide(request._id, 'rejected')}>{busyId === request._id ? 'Saving…' : 'Reject'}</button></span> : <span className="workflow-request-decision">{request.decidedByName || 'System'}<small>{date(request.decidedAt)}</small></span>}</td></tr>)}
-      {!otherRequests.length && <tr><td colSpan="6">No other requests yet.</td></tr>}
+    {!dashboardLoading && !dashboardLoadError && section === 'requests' && <div className="admin-card workflow-other-requests"><div><h3>Requests</h3><p className="admin-help">Graduation plan decisions are handled on the Submitted Graduation Plans page.</p></div><div className="admin-table-wrap workflow-request-table-wrap"><table className="admin-table workflow-requests-table workflow-other-requests-table"><thead><tr><th>Submitted</th><th>Student</th><th>Request</th><th>Details</th><th>Status</th><th>Decision</th></tr></thead><tbody>
+      {otherRequests.map((request) => <tr key={request._id}><td data-label="Submitted" className="workflow-request-date">{date(request.createdAt)}</td><td data-label="Student"><span className="workflow-request-person"><strong>{requestStudentName(request.student?.fullName)}</strong><small>{request.student?.studentId || 'ID unavailable'}</small></span></td><td data-label="Request"><strong className="workflow-request-type">{labels[request.type] || request.type}</strong></td><td data-label="Details">{request.details || request.relatedId || '—'}</td><td data-label="Status">{requestStatusBadge(request.status)}</td><td data-label="Decision">{request.status === 'requiresAction' ? <span className="workflow-request-actions"><button type="button" className="admin-primary" disabled={busyId === request._id} onClick={() => decide(request._id, 'approved')}>{busyId === request._id ? 'Saving…' : 'Approve'}</button><button type="button" className="admin-danger" disabled={busyId === request._id} onClick={() => decide(request._id, 'rejected')}>{busyId === request._id ? 'Saving…' : 'Reject'}</button></span> : <span className="workflow-request-decision">{request.decidedByName || 'System'}<small>{date(request.decidedAt)}</small></span>}</td></tr>)}
+      {!otherRequests.length && !message && <tr><td colSpan="6">No other requests yet.</td></tr>}
     </tbody></table></div><p className="admin-help">Workflow states are derived from saved schedules, request decisions, and wallet transactions. Advisors cannot edit coordinator request status.</p></div>}
   </section>;
 }

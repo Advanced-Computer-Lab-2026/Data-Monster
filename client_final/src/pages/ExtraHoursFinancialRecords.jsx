@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { adminApi, coordinatorApi } from '../services/api.js';
 import FilterMenu, { ActiveFilterChips } from '../components/FilterMenu.jsx';
+import useDialogFocus from '../hooks/useDialogFocus.js';
 
 const PAGE_SIZE = 25;
 const STATUSES = ['Awaiting Payment Choice', 'Paid', 'Deferred to Next Installment', 'Failed', 'Cancelled', 'Refunded', 'Not settled'];
@@ -13,15 +14,21 @@ export default function ExtraHoursFinancialRecords({ user }) {
   const [page, setPage] = useState(1);
   const [result, setResult] = useState({ records: [], count: 0, totalPages: 0 });
   const [selected, setSelected] = useState(null);
+  const [reversalRequest, setReversalRequest] = useState(null);
+  const [reversalNote, setReversalNote] = useState('');
+  const [confirmReversal, setConfirmReversal] = useState(false);
+  const [reversalBusy, setReversalBusy] = useState(false);
   const [loading, setLoading] = useState(false);
   const [detailLoading, setDetailLoading] = useState(false);
   const [modalScale, setModalScale] = useState(1);
   const [message, setMessage] = useState('');
+  const [loadError, setLoadError] = useState(false);
   const [detailMessage, setDetailMessage] = useState('');
   const [exporting, setExporting] = useState(false);
   const closeButtonRef = useRef(null);
   const modalRef = useRef(null);
   const returnFocusRef = useRef(null);
+  const reversalDialogRef = useDialogFocus(confirmReversal, () => { if (!reversalBusy) setConfirmReversal(false); });
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -29,8 +36,10 @@ export default function ExtraHoursFinancialRecords({ user }) {
       const params = Object.fromEntries(Object.entries({ ...filters, page, pageSize: PAGE_SIZE }).filter(([, value]) => value !== ''));
       const { data } = await recordsApi.get('/extra-hours-financial-records', { params });
       setResult(data);
+      setLoadError(false);
       setMessage('');
     } catch (error) {
+      setLoadError(true);
       setMessage(error.response?.data?.message || 'Unable to load financial records.');
     } finally {
       setLoading(false);
@@ -113,15 +122,49 @@ export default function ExtraHoursFinancialRecords({ user }) {
   const openRecord = async (record) => {
     returnFocusRef.current = document.activeElement;
     setSelected(null);
+    setReversalRequest(null);
+    setConfirmReversal(false);
+    setReversalNote('');
     setDetailMessage('');
     setDetailLoading(true);
     try {
       const { data } = await recordsApi.get(`/extra-hours-financial-records/${record.id}`);
       setSelected(data.record);
+      if (user?.role === 'coordinator' && !data.record.extraHours?.reversal) {
+        try {
+          const { data: actionData } = await coordinatorApi.get('/action-requests');
+          const expectedType = data.record.extraHours?.paymentStatus === 'Paid' ? 'financialReversal'
+            : data.record.extraHours?.paymentStatus === 'Deferred to Next Installment' ? 'deferredCharge' : '';
+          const matchingRequest = (actionData.requests || []).find((request) => request.relatedId === String(data.record._id)
+            && request.type === expectedType && request.status === 'requiresAction');
+          setReversalRequest(matchingRequest || null);
+        } catch (error) {
+          setDetailMessage(error.response?.data?.message || 'Unable to check for a pending financial reversal request.');
+        }
+      }
     } catch (error) {
       setDetailMessage(error.response?.data?.message || 'Unable to load financial record details.');
     } finally {
       setDetailLoading(false);
+    }
+  };
+
+  const resolveReversal = async () => {
+    if (!reversalRequest || reversalBusy) return;
+    setReversalBusy(true);
+    try {
+      await coordinatorApi.patch(`/action-requests/${reversalRequest._id}/decision`, { decision: 'approved', note: reversalNote.trim() });
+      setConfirmReversal(false);
+      setReversalRequest(null);
+      setReversalNote('');
+      const { data } = await recordsApi.get(`/extra-hours-financial-records/${selected._id}`);
+      setSelected(data.record);
+      await load();
+      setDetailMessage('Financial reversal completed. The record and list were refreshed.');
+    } catch (error) {
+      setDetailMessage(error.response?.data?.message || 'Unable to complete the financial reversal.');
+    } finally {
+      setReversalBusy(false);
     }
   };
 
@@ -142,7 +185,7 @@ export default function ExtraHoursFinancialRecords({ user }) {
     </FilterMenu><span className="slot-change-result-count">{loading ? 'Updating…' : `${result.count || 0} records`}</span></div>
     <ActiveFilterChips filters={activeFilterItems} />
 
-    {message && <div className="admin-message" role="alert">{message}</div>}
+    {message && <div className="admin-message" role={loadError ? 'alert' : 'status'}>{message}{loadError && <button type="button" className="admin-secondary" onClick={load} disabled={loading}>Retry</button>}</div>}
     <div className="admin-card financial-results-card"><div className="financial-results-heading"><div><span className="financial-section-kicker">LEDGER</span><h3>Search results</h3><p>{result.count || 0} {result.count === 1 ? 'record' : 'records'} found</p></div><span className="financial-page-count">Page {page} <span>of {Math.max(1, result.totalPages || 0)}</span></span></div>
       <div className="admin-table-wrap financial-table-wrap"><table className="admin-table financial-ledger-table"><thead><tr><th>Student</th><th>Request</th><th>Amount</th><th>Settlement</th><th>Reference</th><th>Actions</th></tr></thead><tbody>
       {records.map((record) => <tr key={record.id}>
@@ -153,7 +196,8 @@ export default function ExtraHoursFinancialRecords({ user }) {
         <td data-label="Reference"><span className="financial-ledger-reference" title={record.reference}>{record.reference || '—'}</span></td>
         <td data-label="Actions"><button type="button" className="financial-open-button" onClick={() => openRecord(record)} disabled={detailLoading}>View details <span aria-hidden="true">→</span></button></td>
       </tr>)}
-      {!records.length && <tr className="financial-empty-row"><td colSpan="6"><span className="financial-empty-icon" aria-hidden="true">⌕</span><strong>{loading ? 'Loading records…' : 'No records found'}</strong><span>{loading ? 'Searching the financial ledger.' : 'Try changing or clearing your search filters.'}</span></td></tr>}
+      {!records.length && (loading || loadError) && <tr className="financial-empty-row"><td colSpan="6"><strong role={loading ? 'status' : undefined}>{loading ? 'Loading records…' : 'Records could not be loaded. Retry the search above.'}</strong></td></tr>}
+      {!records.length && !loading && !loadError && <tr className="financial-empty-row"><td colSpan="6"><span className="financial-empty-icon" aria-hidden="true">⌕</span><strong>No records found</strong><span>Try changing or clearing your search filters.</span></td></tr>}
     </tbody></table></div>
       <div className="financial-pagination"><span>Showing {records.length ? (page - 1) * PAGE_SIZE + 1 : 0}–{(page - 1) * PAGE_SIZE + records.length} of {result.count || 0}</span><div><button className="admin-secondary" onClick={() => setPage((current) => Math.max(1, current - 1))} disabled={loading || page <= 1}>← Previous</button><button className="admin-secondary" onClick={() => setPage((current) => current + 1)} disabled={loading || page >= (result.totalPages || 0)}>Next →</button></div></div>
     </div>
@@ -167,6 +211,10 @@ export default function ExtraHoursFinancialRecords({ user }) {
         {!selected.extraHours?.courses?.length && <tr><td colSpan="3">No course items recorded.</td></tr>}
       </tbody></table></div>
       </div><div className="financial-detail-section"><h4>Settlement history</h4>{(selected.extraHours?.history || []).length ? <ol className="financial-history">{selected.extraHours.history.map((event, index) => <li key={`${event.status}-${event.at}-${index}`}><strong>{event.status}</strong><span>{event.at ? new Date(event.at).toLocaleString() : '—'}</span><span>{event.reference || '—'}</span>{event.note && <span className="financial-history-note">{event.note}</span>}</li>)}</ol> : <p className="financial-no-history">No settlement history recorded.</p>}</div></div>
+      {detailMessage && <div className="admin-message" role="status">{detailMessage}</div>}
+      {reversalRequest && !selected.extraHours?.reversal && <div className="financial-detail-section"><h4>Financial reversal</h4><p>{reversalRequest.type === 'financialReversal' ? 'A paid charge has a pending refund request.' : 'A deferred charge has a pending cancellation request.'}</p>
+        {!confirmReversal ? <button type="button" className="admin-danger" onClick={() => { setReversalNote(''); setConfirmReversal(true); }}>{reversalRequest.type === 'financialReversal' ? 'Refund paid' : 'Cancel deferred'}</button> : <div ref={reversalDialogRef} tabIndex={-1} className="financial-reversal-confirm" role="alertdialog" aria-modal="true" aria-labelledby="financial-reversal-title"><h4 id="financial-reversal-title">{reversalRequest.type === 'financialReversal' ? 'Refund this paid charge?' : 'Cancel this deferred charge?'}</h4><p>{reversalRequest.type === 'financialReversal' ? 'The amount will be returned to the student’s wallet and the record will show Refunded.' : 'The charge will be removed from the next installment and the record will show Cancelled.'}</p><label className="admin-field">Note (optional)<textarea rows="3" maxLength="1000" value={reversalNote} onChange={(event) => setReversalNote(event.target.value)} /></label><div className="directory-actions"><button type="button" className="admin-secondary" disabled={reversalBusy} onClick={() => setConfirmReversal(false)}>Cancel</button><button type="button" className="admin-danger" disabled={reversalBusy} onClick={resolveReversal}>{reversalBusy ? 'Processing…' : 'Confirm'}</button></div></div>}
+      </div>}
     </section></div>}
   </section>;
 }

@@ -1,43 +1,44 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
 import { BrowserRouter as Router, Routes, Route } from 'react-router-dom';
 import Login from './pages/Login.jsx';
 import ForgotPassword from './pages/ForgotPassword.jsx';
 import ResetPassword from './pages/ResetPassword.jsx';
 import api, { adminApi } from './services/api.js';
-import AcademicTerms from './pages/AcademicTerms.jsx';
-import CourseOfferings from './pages/CourseOfferings.jsx';
-import CourseCsvImport from './pages/CourseCsvImport.jsx';
 import './App.css';
-import StudentDirectory from './pages/StudentDirectory.jsx';
-import AdvisorManagement from './pages/AdvisorManagement.jsx';
 import { ProfilePage, NotificationsPage, WalletPage } from './pages/SelfService.jsx';
-import Schedules from './pages/Schedules.jsx';
-import RegisteredCourses from './pages/RegisteredCourses.jsx';
-import SlotChange from './pages/SlotChange.jsx';
-import Transcript from './pages/Transcript.jsx';
-import SchedulingPreferences from './pages/SchedulingPreferences.jsx';
-import AdvisorStudents from './pages/AdvisorStudents.jsx';
-import CoordinatorWorkflows from './pages/CoordinatorWorkflows.jsx';
-import ExtraHoursRequests from './pages/ExtraHoursRequests.jsx';
-import ExitExamRequests from './pages/ExitExamRequests.jsx';
-import GraduationPlansList from './pages/GraduationPlansList.jsx';
-import ScheduleHistory from './pages/ScheduleHistory.jsx';
-import StudentRequests from './pages/StudentRequests.jsx';
-import AdvisorSlotChanges from './pages/AdvisorSlotChanges.jsx';
-import ExtraHoursFinancialRecords from './pages/ExtraHoursFinancialRecords.jsx';
-import StudentGraduationPlan from './pages/StudentGraduationPlan.jsx';
-import ScheduleSwap from './pages/ScheduleSwap.jsx';
-import SchedulingMyRequests from './pages/SchedulingMyRequests.jsx';
 import { getScheduleNavigationItems } from './utils/scheduleNavigation.js';
 import ConfirmationProvider, { useConfirmation } from './components/ConfirmationProvider.jsx';
-import StudentDashboard from './pages/StudentDashboard.jsx';
-import StaffDashboard from './pages/StaffDashboard.jsx';
+import { getUnreadNotificationCount } from './utils/studentDashboard.js';
+
+const AcademicTerms = lazy(() => import('./pages/AcademicTerms.jsx'));
+const CourseOfferings = lazy(() => import('./pages/CourseOfferings.jsx'));
+const CourseCsvImport = lazy(() => import('./pages/CourseCsvImport.jsx'));
+const StudentDirectory = lazy(() => import('./pages/StudentDirectory.jsx'));
+const AdvisorManagement = lazy(() => import('./pages/AdvisorManagement.jsx'));
+const Schedules = lazy(() => import('./pages/Schedules.jsx'));
+const RegisteredCourses = lazy(() => import('./pages/RegisteredCourses.jsx'));
+const SlotChange = lazy(() => import('./pages/SlotChange.jsx'));
+const Transcript = lazy(() => import('./pages/Transcript.jsx'));
+const SchedulingPreferences = lazy(() => import('./pages/SchedulingPreferences.jsx'));
+const AdvisorStudents = lazy(() => import('./pages/AdvisorStudents.jsx'));
+const CoordinatorWorkflows = lazy(() => import('./pages/CoordinatorWorkflows.jsx'));
+const ExtraHoursRequests = lazy(() => import('./pages/ExtraHoursRequests.jsx'));
+const ExitExamRequests = lazy(() => import('./pages/ExitExamRequests.jsx'));
+const GraduationPlansList = lazy(() => import('./pages/GraduationPlansList.jsx'));
+const ScheduleHistory = lazy(() => import('./pages/ScheduleHistory.jsx'));
+const StudentRequests = lazy(() => import('./pages/StudentRequests.jsx'));
+const AdvisorSlotChanges = lazy(() => import('./pages/AdvisorSlotChanges.jsx'));
+const ExtraHoursFinancialRecords = lazy(() => import('./pages/ExtraHoursFinancialRecords.jsx'));
+const StudentGraduationPlan = lazy(() => import('./pages/StudentGraduationPlan.jsx'));
+const ScheduleSwap = lazy(() => import('./pages/ScheduleSwap.jsx'));
+const StudentDashboard = lazy(() => import('./pages/StudentDashboard.jsx'));
+const StaffDashboard = lazy(() => import('./pages/StaffDashboard.jsx'));
 
 function NavigationIcon({ name }) {
   const common = { fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round', strokeLinejoin: 'round' };
   const shapes = {
     overview: <><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></>,
-    schedule: <><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18M8 14h3M14 14h2M8 17h3"/></>,
+    schedule: <><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/><circle cx="12" cy="15" r="3.5"/><path d="M12 13v2l1.5 1"/></>,
     schedules: <><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18M8 14h3M14 14h2M8 17h3"/></>,
     'registered-courses': <><path d="M6 3h12v18H6zM9 8h6M9 12h6M9 16h4"/><path d="M4 6v15"/></>,
     'schedule-swap': <><path d="M4 7h15l-3-3M20 17H5l3 3"/></>,
@@ -163,16 +164,29 @@ function AdminWorkspace() {
     <label className="admin-field" key={label}>{label}<input value={value} onChange={onChange} required {...props} /></label>
   );
 
-  return <section className="admin-workspace">
+  const handleTabKeyDown = (event) => {
+    const tabs = [...event.currentTarget.parentElement.querySelectorAll('[role="tab"]')];
+    const currentIndex = tabs.indexOf(event.currentTarget);
+    const nextIndex = event.key === 'ArrowRight' ? (currentIndex + 1) % tabs.length
+      : event.key === 'ArrowLeft' ? (currentIndex - 1 + tabs.length) % tabs.length
+        : event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1 : -1;
+    if (nextIndex < 0) return;
+    event.preventDefault();
+    tabs[nextIndex].focus();
+    tabs[nextIndex].click();
+  };
+
+  return <section className="admin-workspace administrator-workspace">
     <div className="admin-heading"><div><span className="admin-eyebrow">ADMINISTRATION</span><h2>Academic setup</h2><p>Manage the MET and DMET course catalogue and academic term dates.</p></div></div>
-    <div className="admin-tabs" role="tablist">
-      <button className={tab === 'courses' ? 'active' : ''} onClick={() => { setTab('courses'); setMessage(''); }}>Course catalogue</button>
-      <button className={tab === 'terms' ? 'active' : ''} onClick={() => { setTab('terms'); setMessage(''); }}>Academic terms</button>
-      <button className={tab === 'offerings' ? 'active' : ''} onClick={() => { setTab('offerings'); setMessage(''); }}>Course offerings</button>
-      <button className={tab === 'import' ? 'active' : ''} onClick={() => { setTab('import'); setMessage(''); }}>Import courses</button>
+    <div className="admin-tabs" role="tablist" aria-label="Academic setup sections">
+      <button id="admin-tab-courses" type="button" role="tab" aria-selected={tab === 'courses'} aria-controls="admin-panel" tabIndex={tab === 'courses' ? 0 : -1} className={tab === 'courses' ? 'active' : ''} onKeyDown={handleTabKeyDown} onClick={() => { setTab('courses'); setMessage(''); }}>Course catalogue</button>
+      <button id="admin-tab-terms" type="button" role="tab" aria-selected={tab === 'terms'} aria-controls="admin-panel" tabIndex={tab === 'terms' ? 0 : -1} className={tab === 'terms' ? 'active' : ''} onKeyDown={handleTabKeyDown} onClick={() => { setTab('terms'); setMessage(''); }}>Academic terms</button>
+      <button id="admin-tab-offerings" type="button" role="tab" aria-selected={tab === 'offerings'} aria-controls="admin-panel" tabIndex={tab === 'offerings' ? 0 : -1} className={tab === 'offerings' ? 'active' : ''} onKeyDown={handleTabKeyDown} onClick={() => { setTab('offerings'); setMessage(''); }}>Course offerings</button>
+      <button id="admin-tab-import" type="button" role="tab" aria-selected={tab === 'import'} aria-controls="admin-panel" tabIndex={tab === 'import' ? 0 : -1} className={tab === 'import' ? 'active' : ''} onKeyDown={handleTabKeyDown} onClick={() => { setTab('import'); setMessage(''); }}>Import courses</button>
     </div>
     {message && <div className="admin-message" role="status">{message}</div>}
 
+    <div id="admin-panel" role="tabpanel" aria-labelledby={`admin-tab-${tab}`} tabIndex={0}>
     {tab === 'offerings' ? <CourseOfferings /> : tab === 'import' ? <CourseCsvImport /> : tab === 'terms' ? <AcademicTerms /> : tab === 'courses' ? <div className="admin-columns">
       <form className="admin-card admin-form" onSubmit={createCourse}>
         <h3>Add a course</h3><p>Core, elective and humanities courses share this catalogue.</p>
@@ -209,22 +223,67 @@ function AdminWorkspace() {
       </form>
       <div className="admin-card"><h3>Academic terms</h3><p>{terms.length} terms</p><div className="admin-term-list">{terms.map((item) => <article key={item._id} className="admin-term-row"><div><strong>{item.name}</strong><span>{item.academicYear} · {item.season}</span></div><dl>{dateFields.map(([key, label]) => <div key={key}><dt>{label}</dt><dd>{new Date(item[key]).toLocaleDateString()}</dd></div>)}</dl></article>)}{!terms.length && <p>No academic terms have been created.</p>}</div></div>
     </div>}
+    </div>
   </section>;
 }
 
 const Dashboard = () => {
   const { notify } = useConfirmation();
-  const user = JSON.parse(localStorage.getItem('user'));
+  const [user, setUser] = useState(() => {
+    try { return JSON.parse(localStorage.getItem('user')); } catch { return null; }
+  });
+  const isStudent = ['normalStudent', 'advisingStudent'].includes(user?.role);
   const roleLabel = user?.role
     ? user.role.replace(/([A-Z])/g, ' $1').replace(/^./, (letter) => letter.toUpperCase())
     : 'User';
+  const studentProfileLabel = [user?.faculty, user?.major].filter(Boolean).join(' · ') || user?.studentId || '';
 
   const [page, setPage] = useState('overview');
+  useEffect(() => {
+    if (page !== 'service-requests') return undefined;
+    const previousTitle = document.title;
+    document.title = 'Service requests | GUC Portal';
+    return () => { document.title = previousTitle; };
+  }, [page]);
   const [scheduleExpanded, setScheduleExpanded] = useState(false);
   const [requestsExpanded, setRequestsExpanded] = useState(false);
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(() => localStorage.getItem('guc-sidebar-collapsed') === 'true');
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
+  const [notifications, setNotifications] = useState([]);
+  const [notificationsLoading, setNotificationsLoading] = useState(true);
+  const [notificationsError, setNotificationsError] = useState('');
+  const unreadNotificationCount = getUnreadNotificationCount(notifications);
   const profileMenuRef = useRef(null);
+
+  useEffect(() => {
+    let active = true;
+    const refreshNotifications = () => {
+      setNotificationsLoading(true);
+      api.get('/notifications').then(({ data }) => {
+        if (active) { setNotifications(data.notifications || []); setNotificationsError(''); }
+      }).catch(() => { if (active) setNotificationsError('Notifications could not be loaded.'); })
+        .finally(() => { if (active) setNotificationsLoading(false); });
+    };
+    refreshNotifications();
+    window.addEventListener('portal:notification-read', refreshNotifications);
+    return () => { active = false; window.removeEventListener('portal:notification-read', refreshNotifications); };
+  }, [page]);
+
+  useEffect(() => {
+    localStorage.setItem('guc-sidebar-collapsed', String(sidebarCollapsed));
+  }, [sidebarCollapsed]);
+
+  useEffect(() => {
+    if (!isStudent) return undefined;
+    let active = true;
+    api.get('/me').then(({ data }) => {
+      if (!active || !data.profile) return;
+      const nextUser = { ...(JSON.parse(localStorage.getItem('user')) || {}), ...data.profile };
+      setUser(nextUser);
+      localStorage.setItem('user', JSON.stringify(nextUser));
+    }).catch(() => {});
+    return () => { active = false; };
+  }, [isStudent]);
 
   useEffect(() => {
     if (!profileMenuOpen) return undefined;
@@ -267,7 +326,7 @@ const Dashboard = () => {
 
   const navigateWorkspacePage = (targetPage) => {
     setPage(targetPage);
-    if (getScheduleNavigationItems(user.role).some(([key]) => key === targetPage)) setScheduleExpanded(true);
+    if (targetPage === 'scheduling-requests' || getScheduleNavigationItems(user.role).some(([key]) => key === targetPage)) setScheduleExpanded(true);
     if (['workflow-removals', 'workflow-requests', 'workflow-extra-hours', 'workflow-exit-exams', 'workflow-graduation-plans'].includes(targetPage)) setRequestsExpanded(true);
   };
 
@@ -275,8 +334,10 @@ const Dashboard = () => {
     <button
       type="button"
       className={`${page === key ? 'active' : ''} has-navigation-icon`}
-      title={sidebarCollapsed ? label : undefined}
-      aria-label={sidebarCollapsed ? label : undefined}
+      aria-current={page === key ? 'page' : undefined}
+      title={label}
+      aria-label={label}
+      data-tooltip={label}
       onClick={() => setPage(key)}
     >
       <NavigationIcon name={key} /><span className="navigation-label">{label}</span>
@@ -287,11 +348,12 @@ const Dashboard = () => {
     key={key}
     className={`schedule-nav-item has-navigation-icon${page === key ? ' active' : ''}`}
     aria-current={page === key ? 'page' : undefined}
-    title={sidebarCollapsed ? label : undefined}
-    aria-label={sidebarCollapsed ? label : undefined}
+    title={label}
+    aria-label={label}
+    data-tooltip={label}
     onClick={() => { navigateWorkspacePage(key); setScheduleExpanded(true); }}
   ><NavigationIcon name={key} /><span className="navigation-label">{label}</span></button>;
-  const requestNavItem = (key, label) => <button type="button" key={key} className={`schedule-nav-item has-navigation-icon${page === key ? ' active' : ''}`} aria-current={page === key ? 'page' : undefined} title={sidebarCollapsed ? label : undefined} aria-label={sidebarCollapsed ? label : undefined} onClick={() => { navigateWorkspacePage(key); setRequestsExpanded(true); }}><NavigationIcon name={key} /><span className="navigation-label">{label}</span></button>;
+  const requestNavItem = (key, label) => <button type="button" key={key} className={`schedule-nav-item has-navigation-icon${page === key ? ' active' : ''}`} aria-current={page === key ? 'page' : undefined} title={label} aria-label={label} data-tooltip={label} onClick={() => { navigateWorkspacePage(key); setRequestsExpanded(true); }}><NavigationIcon name={key} /><span className="navigation-label">{label}</span></button>;
 
   let workspace;
 
@@ -304,9 +366,9 @@ const Dashboard = () => {
   } else if (page === 'schedule-swap' && user.role === 'normalStudent') {
     workspace = <ScheduleSwap user={user} />;
   } else if (page === 'scheduling-requests' && ['normalStudent', 'advisingStudent'].includes(user.role)) {
-    workspace = <SchedulingMyRequests user={user} />;
+    workspace = <Schedules key={page} user={user} initialStudentTab="requests" />;
   } else if (page === 'schedules') {
-    workspace = <Schedules user={user} />;
+    workspace = <Schedules key={page} user={user} />;
   } else if (page === 'transcript' && canViewTranscript) {
     workspace = <Transcript user={user} />;
   } else if (page === 'preferences' && user.role === 'advisingStudent') {
@@ -352,7 +414,7 @@ const Dashboard = () => {
   } else if (page === 'wallet' && user.role === 'advisingStudent') {
     workspace = <WalletPage />;
   } else if (page === 'overview' && ['normalStudent', 'advisingStudent'].includes(user.role)) {
-    workspace = <StudentDashboard user={user} onNavigate={navigateWorkspacePage} />;
+    workspace = <StudentDashboard user={user} onNavigate={navigateWorkspacePage} notifications={notifications} notificationsLoading={notificationsLoading} notificationError={notificationsError} onNotificationUpdated={(updated) => setNotifications((current) => current.map((item) => item._id === updated._id ? updated : item))} />;
   } else if (page === 'overview' && ['advisor', 'coordinator', 'administrator'].includes(user.role)) {
     workspace = <StaffDashboard user={user} onNavigate={navigateWorkspacePage} />;
   } else {
@@ -393,14 +455,14 @@ const Dashboard = () => {
   }
 
   return (
-    <div className={`dashboard-layout${sidebarCollapsed ? ' is-collapsed' : ''}`}>
+    <div className={`dashboard-layout role-${user.role}${sidebarCollapsed ? ' is-collapsed' : ''}`}>
       <div className="sidebar">
-        <div className="sidebar-brand-row"><div className="sidebar-logo">GUC PORTAL</div><button type="button" className="sidebar-collapse-toggle" onClick={() => setSidebarCollapsed((value) => !value)} aria-label={sidebarCollapsed ? 'Expand navigation' : 'Collapse navigation'} aria-expanded={!sidebarCollapsed}><NavigationIcon name="collapse" /></button></div>
+        <div className="sidebar-brand-row"><div className="sidebar-logo">GUC PORTAL</div><button type="button" className="sidebar-collapse-toggle" onClick={() => setSidebarCollapsed((value) => !value)} aria-label={sidebarCollapsed ? 'Expand navigation' : 'Collapse navigation'} title={sidebarCollapsed ? 'Expand navigation' : 'Collapse navigation'} data-tooltip={sidebarCollapsed ? 'Expand navigation' : 'Collapse navigation'} aria-expanded={!sidebarCollapsed}><NavigationIcon name="collapse" /></button></div>
 
         <nav className="dashboard-nav" aria-label="Main navigation">
           {navButton('overview', 'Dashboard')}
 
-          <button type="button" className={`schedule-nav-toggle has-navigation-icon${['schedules', 'schedule-swap', 'scheduling-requests', 'registered-courses', 'slot-changes', 'preferences', 'slot-change-requests'].includes(page) ? ' active' : ''}`} title={sidebarCollapsed ? 'Schedule' : undefined} aria-label={sidebarCollapsed ? 'Schedule' : undefined} aria-expanded={scheduleExpanded} onClick={() => setScheduleExpanded((expanded) => !expanded)}>
+          <button type="button" className={`schedule-nav-toggle has-navigation-icon${['schedules', 'schedule-swap', 'scheduling-requests', 'registered-courses', 'slot-changes', 'preferences', 'slot-change-requests'].includes(page) ? ' contains-active' : ''}`} title="Schedule" aria-label="Schedule" data-tooltip="Schedule" aria-expanded={scheduleExpanded} onClick={() => setScheduleExpanded((expanded) => !expanded)}>
             <NavigationIcon name="schedule" /><span className="navigation-label">Schedule</span><span className={`schedule-nav-chevron${scheduleExpanded ? ' is-open' : ''}`} aria-hidden="true" />
           </button>
           {scheduleExpanded && <div className="schedule-nav-items">{getScheduleNavigationItems(user.role).map(([key, label]) => scheduleNavItem(key, label))}</div>}
@@ -418,7 +480,7 @@ const Dashboard = () => {
             {navButton('workflows', 'Workflow dashboard')}
             {navButton('workflow-advising', 'Advising Student Workflow')}
             {navButton('workflow-swaps', 'Normal-student group swaps')}
-            <button type="button" className={`schedule-nav-toggle has-navigation-icon${['workflow-removals', 'workflow-requests', 'workflow-extra-hours', 'workflow-exit-exams', 'workflow-graduation-plans'].includes(page) ? ' active' : ''}`} title={sidebarCollapsed ? 'Requests' : undefined} aria-label={sidebarCollapsed ? 'Requests' : undefined} aria-expanded={requestsExpanded} onClick={() => setRequestsExpanded((expanded) => !expanded)}>
+            <button type="button" className={`schedule-nav-toggle has-navigation-icon${['workflow-removals', 'workflow-requests', 'workflow-extra-hours', 'workflow-exit-exams', 'workflow-graduation-plans'].includes(page) ? ' contains-active' : ''}`} title="Requests" aria-label="Requests" data-tooltip="Requests" aria-expanded={requestsExpanded} onClick={() => setRequestsExpanded((expanded) => !expanded)}>
               <NavigationIcon name="workflow-requests"/><span className="navigation-label">Requests</span><span className={`schedule-nav-chevron${requestsExpanded ? ' is-open' : ''}`} aria-hidden="true" />
             </button>
             {requestsExpanded && <div className="schedule-nav-items">{[
@@ -430,7 +492,7 @@ const Dashboard = () => {
             ].map(([key, label]) => requestNavItem(key, label))}</div>}
           </>}
           {canManageStudents && navButton('schedule-history', 'Schedule history')}
-          {['normalStudent', 'advisingStudent'].includes(user.role) && navButton('service-requests', 'Student services')}
+          {['normalStudent', 'advisingStudent'].includes(user.role) && navButton('service-requests', 'Service requests')}
 
           {user.role === 'coordinator' &&
             navButton('advisors', 'Advisor management')}
@@ -438,13 +500,12 @@ const Dashboard = () => {
           {user.role === 'advisor' &&
             navButton('advisor-students', 'My advising students')}
           {navButton('profile', 'My profile')}
-          {navButton('notifications', 'Notifications')}
           {user.role === 'advisingStudent' && navButton('wallet', 'Wallet')}
         </nav>
 
       </div>
 
-      <main className="main-content"><header className="dashboard-topbar"><div className="dashboard-profile-menu" ref={profileMenuRef}><button type="button" className="dashboard-profile-trigger" aria-haspopup="menu" aria-expanded={profileMenuOpen} onClick={() => setProfileMenuOpen((open) => !open)}><span className="dashboard-profile-avatar"><AccountIcon name="profile" /></span><span className="dashboard-user-summary"><strong>{user.fullName || user.username || user.email?.split('@')[0] || 'User'}</strong><span>{roleLabel}</span></span><span className="profile-menu-chevron" aria-hidden="true" /></button>{profileMenuOpen && <div className="dashboard-profile-dropdown" role="menu"><button type="button" role="menuitem" onClick={() => { setProfileMenuOpen(false); setPage('profile'); }}><AccountIcon name="profile" />View Profile</button><button type="button" role="menuitem" onClick={() => { setProfileMenuOpen(false); handleLogout(); }}><AccountIcon name="logout" />Sign Out</button></div>}</div></header><div className="workspace-frame">{workspace}</div></main>
+      <main className="main-content"><header className="dashboard-topbar"><div className="dashboard-topbar-actions"><button type="button" className="dashboard-notifications-trigger" aria-label={unreadNotificationCount ? `Notifications, ${unreadNotificationCount} unread` : 'Notifications'} title="Notifications" onClick={() => { setPage('notifications'); setProfileMenuOpen(false); }}><NavigationIcon name="notifications" />{unreadNotificationCount > 0 && <span className="dashboard-notifications-count">{unreadNotificationCount > 9 ? '9+' : unreadNotificationCount}</span>}</button><div className="dashboard-profile-menu" ref={profileMenuRef}><button type="button" className="dashboard-profile-trigger" aria-expanded={profileMenuOpen} aria-controls="dashboard-profile-options" onClick={() => setProfileMenuOpen((open) => !open)}><span className="dashboard-profile-avatar"><AccountIcon name="profile" /></span><span className="dashboard-user-summary"><strong>{user.fullName || user.username || user.email?.split('@')[0] || 'User'}</strong>{(isStudent ? studentProfileLabel : roleLabel) && <span>{isStudent ? studentProfileLabel : roleLabel}</span>}</span><span className="profile-menu-chevron" aria-hidden="true" /></button>{profileMenuOpen && <div className="dashboard-profile-dropdown" id="dashboard-profile-options" aria-label="Profile options"><button type="button" onClick={() => { setProfileMenuOpen(false); setPage('profile'); }}><AccountIcon name="profile" />View Profile</button><button type="button" onClick={() => { setProfileMenuOpen(false); handleLogout(); }}><AccountIcon name="logout" />Sign Out</button></div>}</div></div></header><div className="workspace-frame"><Suspense fallback={<div className="page-loading-state" role="status" aria-live="polite">Loading page…</div>}>{workspace}</Suspense></div></main>
     </div>
   );
 };

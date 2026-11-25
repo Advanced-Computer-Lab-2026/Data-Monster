@@ -16,7 +16,7 @@ const SchedulingPreference = require('../models/SchedulingPreference');
 const { inspectDailyPeriodLimit, validateDailyPeriodLimit } = require('../utils/schedulePeriods');
 
 
-const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Saturday'];
 const dayIndex = (day) => DAYS.indexOf(day);
 
 exports.getScheduleOptions = async (_req, res) => {

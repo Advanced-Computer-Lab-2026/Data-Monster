@@ -1,5 +1,5 @@
-// Adds sample transcript rows (with academic year, season and makeup attempts) to the
-// seeded advising students so Req 55/56 can be tested.  Run: npm run seed:transcripts
+// Adds sample transcript rows (with academic year, season and makeup attempts) to
+// seeded students so the student and staff transcript views can be tested.
 const mongoose = require('mongoose');
 const dotenv = require('dotenv');
 const User = require('./models/User');

@@ -413,7 +413,7 @@ async function verifyFixtures(terms) {
       if (!periodsByDay.has(slot.day)) periodsByDay.set(slot.day, new Set());
       periodsByDay.get(slot.day).add(`${slot.startTime}-${slot.endTime}`);
     }
-    if ([...periodsByDay.values()].some((periods) => periods.size > 6)) throw new Error(`A template for ${template.major} semester ${template.semester} exceeds six periods in a day`);
+    if ([...periodsByDay.values()].some((periods) => periods.size > 5)) throw new Error(`A template for ${template.major} semester ${template.semester} exceeds five periods in a day`);
   }
   const mariam = fixtureUsers.find((user) => user.studentId === '61-2101');
   const [preferenceCount, noticeCount, walletRows, assignmentCount, rosterCount] = await Promise.all([

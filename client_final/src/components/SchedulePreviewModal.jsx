@@ -1,7 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import WeeklyScheduleCalendar from './WeeklyScheduleCalendar.jsx';
 
-export default function SchedulePreviewModal({ schedule, title, onClose, onSelect, selected = false }) {
+export default function SchedulePreviewModal({ schedule, title, onClose, onSelect, selected = false, returnFocusRef }) {
   const closeRef = useRef(null);
   const onCloseRef = useRef(onClose);
 
@@ -22,8 +22,12 @@ export default function SchedulePreviewModal({ schedule, title, onClose, onSelec
       }
     };
     document.addEventListener('keydown', onKeyDown);
-    return () => { document.body.style.overflow = previousOverflow; document.removeEventListener('keydown', onKeyDown); };
-  }, []);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      document.removeEventListener('keydown', onKeyDown);
+      if (returnFocusRef?.current?.isConnected) returnFocusRef.current.focus();
+    };
+  }, [returnFocusRef]);
 
   return <div className="schedule-preview-overlay" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
     <section className="schedule-preview-dialog" role="dialog" aria-modal="true" aria-labelledby="schedule-preview-title">

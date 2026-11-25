@@ -1,7 +1,9 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { studentsApi } from '../services/api.js';
+import { adminApi, studentsApi } from '../services/api.js';
 import FilterMenu, { ActiveFilterChips } from '../components/FilterMenu.jsx';
-  import AcademicHistory from './AcademicHistory.jsx';
+import AcademicHistory from './AcademicHistory.jsx';
+import useDialogFocus from '../hooks/useDialogFocus.js';
+import { useConfirmation } from '../components/ConfirmationProvider.jsx';
 
 const emptyFilters = {
   search: '',
@@ -30,6 +32,9 @@ export default function StudentDirectory() {
   const [scheduleAudit, setScheduleAudit] = useState(null);
   const [auditBusy, setAuditBusy] = useState(false);
   const [auditMessage, setAuditMessage] = useState('');
+  const [statusBusy, setStatusBusy] = useState(false);
+  const { requestConfirmation } = useConfirmation();
+  const dialogRef = useDialogFocus(Boolean(selectedId), () => setSelectedId(''));
 
   const loadStudents = useCallback(async () => {
     setLoading(true);
@@ -105,6 +110,39 @@ export default function StudentDirectory() {
     try { const { data } = await studentsApi.get(`/${encodeURIComponent(studentDetails.studentId)}/schedule-history`); setScheduleAudit(data.history || []); }
     catch (error) { setAuditMessage(error.response?.data?.message || 'Unable to load schedule history.'); }
     finally { setAuditBusy(false); }
+  };
+
+  const changeAccountStatus = () => {
+    if (!studentDetails || statusBusy) return;
+
+    const isActive = String(studentDetails.accountStatus || '').toLowerCase() === 'active';
+    const nextIsActive = !isActive;
+    const studentName = studentDetails.fullName || studentDetails.studentId || 'this student';
+
+    requestConfirmation({
+      action: 'remove',
+      itemName: `access for ${studentName}`,
+      title: `Confirm ${nextIsActive ? 'Activation' : 'Deactivation'}`,
+      description: nextIsActive
+        ? `Are you sure you want to activate ${studentName}'s account?`
+        : `Are you sure you want to deactivate ${studentName}'s account? The account history will be kept, but the user will no longer be able to log in.`,
+      confirmLabel: nextIsActive ? 'Confirm Activation' : 'Confirm Deactivation',
+      successMessage: `${studentName}'s account ${nextIsActive ? 'activated' : 'deactivated'} successfully.`,
+      errorMessage: `Unable to ${nextIsActive ? 'activate' : 'deactivate'} ${studentName}'s account.`,
+      onConfirm: async () => {
+        setStatusBusy(true);
+        try {
+          const { data } = await adminApi.patch(
+            `/users/${encodeURIComponent(studentDetails.id)}/status`,
+            { isActive: nextIsActive }
+          );
+          if (data.user) setStudentDetails((current) => ({ ...current, ...data.user }));
+          await loadStudents();
+        } finally {
+          setStatusBusy(false);
+        }
+      }
+    });
   };
 
   const updateFilter = (key, value) => {
@@ -273,8 +311,8 @@ export default function StudentDirectory() {
       <ActiveFilterChips filters={activeFilterItems} />
 
       {message && (
-        <div className="admin-message" role="status">
-          {message}
+        <div className="admin-message" role="alert">
+          {message}{!loading && <button type="button" className="admin-secondary" onClick={loadStudents}>Retry</button>}
         </div>
       )}
 
@@ -306,13 +344,13 @@ export default function StudentDirectory() {
                       ? 'Advising'
                       : 'Normal'}
                   </span>
-                  <span className={`directory-status-pill ${String(student.accountStatus || '').toLowerCase() === 'active' ? 'is-active' : ''}`}>{student.accountStatus || 'Status unavailable'}</span>
+                  <span className={`directory-status-pill ${String(student.accountStatus || '').toLowerCase() === 'active' ? 'is-active' : ''}`}><span aria-hidden="true">{String(student.accountStatus || '').toLowerCase() === 'active' ? '●' : '○'}</span>{student.accountStatus || 'Status unavailable'}</span>
                   <small>{student.workflowStatus || 'No workflow status'}</small>
                 </span>
               </button>
             ))}
 
-            {!loading && students.length === 0 && <div className="directory-empty-state"><span className="directory-empty-icon" aria-hidden="true">⌕</span><strong>{Object.values(appliedFilters).some(Boolean) ? 'No matching students' : 'No student records yet'}</strong><p>{Object.values(appliedFilters).some(Boolean) ? 'Try a different ID, email, or filter combination.' : 'Student records will appear here when available.'}</p></div>}
+            {!loading && !message && students.length === 0 && <div className="directory-empty-state"><span className="directory-empty-icon" aria-hidden="true">⌕</span><strong>{Object.values(appliedFilters).some(Boolean) ? 'No matching students' : 'No student records yet'}</strong><p>{Object.values(appliedFilters).some(Boolean) ? 'Try a different ID, email, or filter combination.' : 'Student records will appear here when available.'}</p></div>}
 
             {loading && <div className="directory-loading-state" role="status"><span className="directory-loading-spinner" aria-hidden="true" /><span><strong>Loading student records</strong><small>Updating results with your search and filters…</small></span></div>}
           </div>
@@ -320,7 +358,7 @@ export default function StudentDirectory() {
 
       </div>
       {selectedId && <div className="directory-modal-overlay" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setSelectedId(''); }}>
-        <section className="admin-card directory-modal" role="dialog" aria-modal="true" aria-labelledby="directory-modal-title" onKeyDown={(event) => { if (event.key === 'Escape') setSelectedId(''); }}>
+        <section ref={dialogRef} tabIndex={-1} className="admin-card directory-modal" role="dialog" aria-modal="true" aria-labelledby="directory-modal-title">
           <header className="directory-modal-heading"><div><span className="admin-eyebrow">{selectedId === 'history' ? 'ACADEMIC HISTORY' : 'STUDENT DETAILS'}</span><h3 id="directory-modal-title">{selectedId === 'history' ? 'Academic history' : studentDetails?.fullName || 'Student details'}</h3>{selectedId !== 'history' && studentDetails && <p>{studentDetails.studentId} · {studentDetails.email}</p>}</div><button type="button" className="slot-change-modal-close" aria-label="Close student details" onClick={() => setSelectedId('')}>×</button></header>
           {detailsLoading && <div className="directory-loading-state" role="status"><span className="directory-loading-spinner" aria-hidden="true" /><span><strong>Loading student details</strong><small>Please wait…</small></span></div>}
           {!detailsLoading && selectedId !== 'history' && !studentDetails && <div className="directory-empty-state"><strong>Student details are unavailable</strong><p>Close this window and select the student again.</p></div>}
@@ -328,7 +366,7 @@ export default function StudentDirectory() {
           {selectedId !== 'history' && studentDetails && <>
             <dl className="directory-detail-grid">
               <div><dt>Student type</dt><dd>{studentDetails.studentType === 'advisingStudent' || studentDetails.studentType === 'advising' ? 'Advising student' : 'Normal student'}</dd></div>
-              <div><dt>Account status</dt><dd>{studentDetails.accountStatus}</dd></div>
+              <div><dt>Account status</dt><dd><span className={`directory-status-pill ${String(studentDetails.accountStatus || '').toLowerCase() === 'active' ? 'is-active' : ''}`}><span aria-hidden="true">{String(studentDetails.accountStatus || '').toLowerCase() === 'active' ? '●' : '○'}</span>{studentDetails.accountStatus || 'Status unavailable'}</span></dd></div>
               <div><dt>Faculty / major</dt><dd>{studentDetails.faculty} / {studentDetails.major || 'Not recorded'}</dd></div>
               <div><dt>Current semester</dt><dd>{studentDetails.currentSemester || 'Not recorded'}</dd></div>
               <div><dt>Study group</dt><dd>{studentDetails.studyGroup || 'Not recorded'}</dd></div>
@@ -339,7 +377,7 @@ export default function StudentDirectory() {
               <div><dt>Blocking step</dt><dd>{studentDetails.blockingStep || 'None'}</dd></div>
               <div><dt>Last updated</dt><dd>{formatDate(studentDetails.lastUpdateTime)}</dd></div>
             </dl>
-            <div className="directory-actions directory-modal-actions"><button className="admin-primary" onClick={() => setSelectedId('history')}>View Academic History</button>{studentDetails.role === 'advisingStudent' && <button className="admin-secondary" disabled={auditBusy} onClick={loadScheduleAudit}>{auditBusy ? 'Loading…' : 'View Schedule History'}</button>}</div>
+            <div className="directory-actions directory-modal-actions"><button type="button" className="admin-primary" onClick={() => setSelectedId('history')}>View Academic History</button><button type="button" className="admin-secondary" disabled={statusBusy || !studentDetails.id} onClick={changeAccountStatus}><span aria-hidden="true">{String(studentDetails.accountStatus || '').toLowerCase() === 'active' ? '○' : '●'}</span>{statusBusy ? 'Updating status…' : String(studentDetails.accountStatus || '').toLowerCase() === 'active' ? 'Deactivate account' : 'Activate account'}</button>{studentDetails.role === 'advisingStudent' && <button type="button" className="admin-secondary" disabled={auditBusy} onClick={loadScheduleAudit}>{auditBusy ? 'Loading…' : 'View Schedule History'}</button>}</div>
             {auditMessage && <div className="admin-message" role="status">{auditMessage}</div>}
             {scheduleAudit && <div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Action</th><th>Version</th><th>Staff</th><th>Role</th><th>Date and time</th><th>Reopening reason</th></tr></thead><tbody>{scheduleAudit.map((entry) => <tr key={entry._id}><td>{entry.action}</td><td>{entry.scheduleVersion}</td><td>{entry.staffName}<br />{entry.staffEmail}</td><td>{entry.staffRole}</td><td>{formatDate(entry.occurredAt)}</td><td>{entry.reopeningReason || '—'}</td></tr>)}{!scheduleAudit.length && <tr><td colSpan="6">No schedule processing or reopening actions are recorded.</td></tr>}</tbody></table></div>}
           </>}

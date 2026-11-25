@@ -3,6 +3,32 @@ import { studentsApi } from '../services/api.js';
 import { useConfirmation } from '../components/ConfirmationProvider.jsx';
 import SchedulePreviewModal from '../components/SchedulePreviewModal.jsx';
 
+const slotSignature = (entry) => {
+  const rawType = String(entry.slot?.type || '').toLowerCase();
+  const type = rawType === 'tut' ? 'tutorial' : rawType === 'laboratory' ? 'lab' : rawType;
+  return [entry.courseCode, type].join('|');
+};
+const groupHeading = (value = '') => String(value || '');
+
+function compareSchedules(currentEntries = [], destinationEntries = []) {
+  const destinationBySession = new Map(destinationEntries.map((entry) => [slotSignature(entry), entry]));
+  const currentSignatures = new Set(currentEntries.map(slotSignature));
+  const currentChanges = currentEntries.flatMap((current) => {
+    const destination = destinationBySession.get(slotSignature(current));
+    if (!destination) return [{ key: slotSignature(current), label: `${current.courseCode} ${current.slot?.type || 'session'} is not in the destination schedule.` }];
+    const from = current.slot || {};
+    const to = destination.slot || {};
+    const same = ['day', 'startTime', 'endTime', 'room'].every((key) => String(from[key] || '') === String(to[key] || ''));
+    if (same) return [];
+    const time = (slot) => `${slot.day || 'Day TBD'} ${slot.startTime || ''}${slot.endTime ? `–${slot.endTime}` : ''}`;
+    return [{ key: slotSignature(current), label: `${current.courseCode} ${current.slot?.type || 'session'}: ${time(from)} → ${time(to)}${from.room && to.room && from.room !== to.room ? ` · room ${from.room} → ${to.room}` : ''}` }];
+  });
+  const addedChanges = destinationEntries
+    .filter((entry) => !currentSignatures.has(slotSignature(entry)))
+    .map((entry) => ({ key: `added-${slotSignature(entry)}`, label: `${entry.courseCode} ${entry.slot?.type || 'session'} is added to the destination schedule.` }));
+  return [...currentChanges, ...addedChanges];
+}
+
 export default function ScheduleSwap({ user }) {
   const { requestConfirmation } = useConfirmation();
   const studentId = user.studentId || user._id;
@@ -70,49 +96,41 @@ export default function ScheduleSwap({ user }) {
     } });
   };
 
-  const showPreview = (title, data, group = null) => setPreview({ title, schedule: data, group });
-  const choosePreviewGroup = () => {
-    if (!preview?.group) return closePreview();
-    setSelectedGroups((current) => current.includes(preview.group)
-      ? current.filter((group) => group !== preview.group)
-      : [...current, preview.group]);
-    closePreview();
-  };
-
+  const showPreview = (title, data) => setPreview({ title, schedule: data });
   return <section className="schedule-workspace scheduling-requests-page">
-    <div className="admin-heading"><div><span className="admin-eyebrow">STUDENT PORTAL</span><h2>Schedule Swap</h2></div></div>
+    <div className="admin-heading"><div><h2>Schedule Swap</h2></div></div>
     {message && <div className="admin-message" role="status">{message}</div>}
     {schedule && <section className="admin-card swap-section-card">
-      <div className="swap-section-heading"><div><h3>Request a whole-schedule swap</h3><p>Current group: <strong>{currentGroup || 'Your assigned group'}</strong> · {schedule.term?.name || ''}</p></div><button type="button" className="admin-secondary" onClick={() => showPreview('My current schedule', schedule)}>View My Schedule</button></div>
+      <div className="swap-section-heading"><div><span className="swap-current-line">{schedule.term?.name || 'Current term'} · Current group: <strong>{groupHeading(currentGroup) || '—'}</strong></span><p>Choose one or more matching groups to request a full schedule change.</p></div></div>
       {options.length ? <>
         <div className="swap-destination-list">{options.map((option) => {
           const isSelected = selectedGroups.includes(option.destinationGroupNumber);
+          const changes = compareSchedules(schedule.entries || [], option.entries || []);
           return <article className={`swap-destination-card${isSelected ? ' is-selected' : ''}`} key={option.templateId}>
-            <div><strong>Group {option.destinationGroupNumber}</strong><span>{isSelected ? 'Selected for this request' : 'Matching schedule available'}</span></div>
+            <div className="swap-destination-summary"><div className="swap-destination-title"><strong>{groupHeading(option.destinationGroupNumber)}</strong><span className="swap-course-match">Same registered courses</span></div><p className="swap-difference-heading">{changes.length ? `${changes.length} ${changes.length === 1 ? 'schedule change' : 'schedule changes'}` : 'Class times and rooms match your current schedule'}</p>{changes.length > 0 && <ul className="swap-difference-list">{changes.slice(0, 3).map((change) => <li key={change.key}>{change.label}</li>)}</ul>}{changes.length > 3 && <span className="swap-difference-more">+{changes.length - 3} more schedule changes</span>}</div>
             <div className="swap-card-actions">
-              <button type="button" className="admin-secondary" onClick={() => showPreview(`Group ${option.destinationGroupNumber} schedule`, { entries: option.entries, term: schedule.term }, option.destinationGroupNumber)}>View Schedule</button>
-              <button type="button" className={isSelected ? 'admin-primary' : 'admin-secondary'} aria-pressed={isSelected} onClick={() => setSelectedGroups((current) => isSelected ? current.filter((group) => group !== option.destinationGroupNumber) : [...current, option.destinationGroupNumber])}>{isSelected ? 'Selected' : 'Select'}</button>
+              <button type="button" className={isSelected ? 'admin-secondary' : 'admin-primary'} aria-pressed={isSelected} onClick={() => setSelectedGroups((current) => isSelected ? current.filter((group) => group !== option.destinationGroupNumber) : [...current, option.destinationGroupNumber])}>{isSelected ? 'Remove from request' : 'Request this group'}</button>
             </div>
           </article>;
         })}</div>
-        <button className="admin-primary" type="button" onClick={submit} disabled={busy || !selectedGroups.length || history.some((item) => item.status === 'Open')}>{history.some((item) => item.status === 'Open') ? 'An open request already exists' : 'Submit swap request'}{selectedGroups.length > 0 && !history.some((item) => item.status === 'Open') ? ` · ${selectedGroups.length} selected` : ''}</button>
+        {selectedGroups.length > 0 && <div className="swap-request-summary"><strong>Requested change</strong><span>{groupHeading(currentGroup) || '—'} → {selectedGroups.map(groupHeading).join(' or ')}</span><button className="admin-primary" type="button" onClick={submit} disabled={busy || history.some((item) => item.status === 'Open')}>{history.some((item) => item.status === 'Open') ? 'Request already pending' : 'Submit swap request'}</button></div>}
       </> : <p>No eligible destination group is available for this term.</p>}
     </section>}
     {schedule && <section className="admin-card">
       <h3>Open requests you can complete</h3>
       {openRequests.length ? <div className="swap-destination-list">{openRequests.map((request) => <article className="swap-open-request" key={request.id}>
-        <div><strong>Current group {request.currentGroup} · Wants group {request.desiredGroups?.join(', ')}</strong><span>{request.term?.name || schedule.term?.name || ''}</span></div>
-        <div className="swap-card-actions"><button type="button" className="admin-secondary" onClick={() => showPreview(`Group ${request.currentGroup} schedule`, { entries: request.currentSchedule, term: request.term || schedule.term })}>View Schedule</button><button type="button" className="admin-primary" disabled={busy} onClick={() => complete(request.id)}>Complete swap</button></div>
+        <div><div className="swap-open-request-title"><strong>{groupHeading(request.currentGroup)} → {request.desiredGroups?.map(groupHeading).join(' or ')}</strong><span className="swap-history-status status-open">Pending</span></div><span>{request.term?.name || schedule.term?.name || ''}</span></div>
+        <div className="swap-card-actions"><button type="button" className="admin-secondary" onClick={() => showPreview(`${groupHeading(request.currentGroup)} timetable`, { entries: request.currentSchedule, term: request.term || schedule.term })}>Review current timetable</button><button type="button" className="admin-primary" disabled={busy} onClick={() => complete(request.id)}>Complete swap</button></div>
       </article>)}</div> : <p>No open request currently matches your term, current group, processed schedule, and registered courses.</p>}
     </section>}
     <section className="admin-card swap-history-card">
       <div className="swap-history-heading"><div><h3>My swap history</h3><p>{history.length} {history.length === 1 ? 'request' : 'requests'}</p></div></div>
       {history.length ? <div className="swap-history-grid">{history.map((request) => <article className="swap-history-entry" key={request.id}>
-        <div className="swap-history-entry-heading"><div><strong>{request.term?.name || 'Schedule swap'}</strong><time>{request.createdAt ? new Date(request.createdAt).toLocaleString() : 'Date unavailable'}</time></div><span className={`swap-history-status status-${String(request.status || '').toLowerCase()}`}>{request.status}</span></div>
+        <div className="swap-history-entry-heading"><div><strong>{request.term?.name || 'Schedule swap'}</strong><time>{request.createdAt ? new Date(request.createdAt).toLocaleString() : 'Date unavailable'}</time></div><span className={`swap-history-status status-${String(request.status || '').toLowerCase()}`}>{request.status === 'Open' ? 'Pending' : request.status}</span></div>
         <div className="swap-history-route"><span><small>Current group</small><strong>{request.currentGroup || '—'}</strong></span><span className="swap-history-arrow" aria-hidden="true">→</span><span><small>Requested groups</small><strong>{request.desiredGroups?.join(', ') || '—'}</strong></span></div>
-        <div className="swap-history-actions"><button type="button" className="admin-secondary" onClick={() => showPreview('Saved schedule', { entries: request.currentSchedule, term: request.term })}>View Schedule</button>{request.status === 'Open' && <button className="admin-remove" type="button" disabled={busy} onClick={() => withdraw(request.id)}>Withdraw request</button>}</div>
+        <div className="swap-history-actions"><button type="button" className="admin-secondary" onClick={() => showPreview('Saved request timetable', { entries: request.currentSchedule, term: request.term })}>Open saved timetable</button>{request.status === 'Open' && <button className="admin-remove" type="button" disabled={busy} onClick={() => withdraw(request.id)}>Withdraw request</button>}</div>
       </article>)}</div> : <div className="swap-history-empty">You have not submitted a swap request.</div>}
     </section>
-    {preview && <SchedulePreviewModal schedule={preview.schedule} title={preview.title} onClose={closePreview} onSelect={preview.group ? choosePreviewGroup : undefined} selected={preview.group ? selectedGroups.includes(preview.group) : false} />}
+    {preview && <SchedulePreviewModal schedule={preview.schedule} title={preview.title} onClose={closePreview} />}
   </section>;
 }

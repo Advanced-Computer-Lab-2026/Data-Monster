@@ -24,7 +24,7 @@ export function ProfilePage() {
   );
   const initials = (profile.fullName || 'User').trim().split(/\s+/).map((part) => part[0]).slice(0, 2).join('').toUpperCase();
   return <section className="admin-card self-service self-service-profile">
-    <span className="admin-eyebrow">ACCOUNT</span><h2>My profile</h2>
+    <span className="admin-eyebrow">STUDENT PORTAL</span><h2>My profile</h2>
     <div className="profile-identity-card"><span className="profile-identity-avatar" aria-hidden="true">{initials}</span><div><strong>{profile.fullName}</strong><span>Account profile</span></div><span className="profile-identity-role">{roleName(profile.role)}</span></div>
     <div className="self-service-profile-details"><h3>Account details</h3><dl className="self-service-grid">{fields.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value ?? 'Not available'}</dd></div>)}</dl></div>
   </section>;
@@ -41,11 +41,12 @@ export function NotificationsPage() {
     try {
       const { data } = await api.patch(`/notifications/${id}/read`);
       setNotifications((current) => current.map((item) => item._id === id ? data.notification : item));
+      window.dispatchEvent(new CustomEvent('portal:notification-read'));
     } catch (requestError) {
       setError(requestError.response?.data?.message || 'Unable to update notification.');
     }
   };
-  return <section className="admin-card self-service"><span className="admin-eyebrow">UPDATES</span><h2>Notifications</h2>
+  return <section className="admin-card self-service self-service-notifications"><span className="admin-eyebrow">UPDATES</span><h2>Notifications</h2>
     {error && <p role="alert">{error}</p>}{!notifications.length && !error && <p>No notifications yet.</p>}
     <div className="notification-list">{notifications.map((item) => <article className={`notification-item ${item.isRead ? 'read' : ''}`} key={item._id}>
       <div><strong>{item.title}</strong><p>{item.message}</p><small>{new Date(item.createdAt).toLocaleString()}</small></div>

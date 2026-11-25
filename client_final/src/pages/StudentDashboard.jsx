@@ -1,19 +1,47 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import api, { studentsApi } from '../services/api.js';
+import { formatScheduleTime } from '../utils/scheduleCalendar.js';
+import { getNotificationDueDate, getNotificationType, getUnreadNotificationCount, getUpcomingClasses, normalizeSemesterText, notificationNeedsAction, relativeTime, studyGroupLabel } from '../utils/studentDashboard.js';
 
 const pendingStatus = (status) => ['open', 'pending', 'requiresaction'].includes(String(status || '').replace(/\s/g, '').toLowerCase());
-const dateTime = (value) => value ? new Date(value).toLocaleString() : '';
+const nameInitials = (name) => {
+  const parts = String(name || 'Student').trim().split(/\s+/).filter(Boolean);
+  return `${parts[0]?.[0] || 'S'}${parts.length > 1 ? parts[parts.length - 1][0] : ''}`.toUpperCase();
+};
 
 function CalendarIcon() {
   return <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M16 3v4M8 3v4M3 10h18M8 14h3M8 17h6"/></svg>;
 }
 
-function WalletIcon() {
-  return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6.5A2.5 2.5 0 0 1 6.5 4H19a2 2 0 0 1 2 2v13H5a2 2 0 0 1-2-2V6.5Z"/><path d="M3 8h15a2 2 0 0 1 2 2v3h-5a2 2 0 0 1 0-5h5M16 11.5h.01"/></svg>;
+function MetricIcon({ kind }) {
+  const paths = {
+    gpa: <><path d="m12 3 2.7 5.5 6.1.9-4.4 4.3 1 6.1-5.4-2.9-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/></>,
+    semester: <><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M16 3v4M8 3v4M3 10h18"/></>,
+    credits: <><path d="M5 4.5A2.5 2.5 0 0 1 7.5 2H20v17H7.5A2.5 2.5 0 0 0 5 21.5z"/><path d="M5 5h12M9 9h7M9 13h7"/></>,
+    requests: <><path d="M7 3h8l4 4v14H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z"/><path d="M14 3v5h5M9 12h6M9 16h6"/></>,
+    notifications: <><path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></>,
+  };
+  return <svg viewBox="0 0 24 24" aria-hidden="true">{paths[kind]}</svg>;
 }
 
-function RequestsIcon() {
-  return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h8l4 4v14H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z"/><path d="M14 3v5h5M9 12h6M9 16h6"/></svg>;
+function NotificationTypeIcon({ kind }) {
+  const icons = {
+    request: <><path d="M7 3h8l4 4v14H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z"/><path d="M14 3v5h5M9 12h6M9 16h6"/></>,
+    schedule: <><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M16 3v4M8 3v4M3 10h18M8 14h3"/></>,
+    academic: <><path d="m2.5 9 9.5-5 9.5 5-9.5 5zM6 11v5c3.8 2.7 8.2 2.7 12 0v-5"/></>,
+    service: <><path d="M4 5h16v14H4zM8 9h8M8 13h5M8 17h3"/></>,
+  };
+  return <svg viewBox="0 0 24 24" aria-hidden="true">{icons[kind] || icons.service}</svg>;
+}
+
+function StudentInfoIcon({ kind }) {
+  const shapes = {
+    id: <><rect x="4" y="5" width="16" height="14" rx="2"/><circle cx="9" cy="11" r="2"/><path d="M6.5 16c.8-1.8 4.2-1.8 5 0M14 10h3M14 14h3"/></>,
+    faculty: <><path d="m2.5 9 9.5-5 9.5 5-9.5 5zM6 11v5c3.8 2.7 8.2 2.7 12 0v-5M21.5 9v6"/></>,
+    group: <><circle cx="9" cy="8" r="3"/><path d="M3.5 19c.5-3 2.3-4.5 5.5-4.5s5 1.5 5.5 4.5M16 5.5a3 3 0 0 1 0 5.8M17 14.5c2.2.6 3.4 2.1 3.7 4.5"/></>,
+    advisor: <><circle cx="12" cy="8" r="3"/><path d="M5 20c.6-4 2.9-6 7-6s6.4 2 7 6M18 4v5M15.5 6.5h5"/></>,
+  };
+  return <svg viewBox="0 0 24 24" aria-hidden="true">{shapes[kind]}</svg>;
 }
 
 function notificationDestination(item, role) {
@@ -26,12 +54,14 @@ function notificationDestination(item, role) {
   return 'notifications';
 }
 
-export default function StudentDashboard({ user, onNavigate }) {
+export default function StudentDashboard({ user, onNavigate, notifications = [], notificationsLoading = false, notificationError = '', onNotificationUpdated }) {
   const [profile, setProfile] = useState(user || null);
   const [schedule, setSchedule] = useState(null);
-  const [notifications, setNotifications] = useState([]);
   const [requests, setRequests] = useState([]);
   const [loadError, setLoadError] = useState('');
+  const [scheduleLoading, setScheduleLoading] = useState(true);
+  const [requestsLoading, setRequestsLoading] = useState(true);
+  const [requestError, setRequestError] = useState('');
   const role = user?.role;
 
   useEffect(() => {
@@ -39,96 +69,131 @@ export default function StudentDashboard({ user, onNavigate }) {
     const load = async () => {
       const results = await Promise.allSettled([
         api.get('/me'),
-        api.get('/notifications'),
         studentsApi.get('/me/schedule'),
         studentsApi.get('/scheduling-requests/me'),
       ]);
       if (!active) return;
-      const [profileResult, notificationsResult, scheduleResult, requestsResult] = results;
+      const [profileResult, scheduleResult, requestsResult] = results;
       if (profileResult.status === 'fulfilled') setProfile(profileResult.value.data.profile);
-      if (notificationsResult.status === 'fulfilled') setNotifications(notificationsResult.value.data.notifications || []);
       if (scheduleResult.status === 'fulfilled') setSchedule(scheduleResult.value.data.schedule || null);
+      setScheduleLoading(false);
       if (requestsResult.status === 'fulfilled') setRequests(requestsResult.value.data.requests || []);
-      if (results.every((result) => result.status === 'rejected')) setLoadError('Some dashboard information could not be loaded. Please refresh the page.');
+      const expectedMissingSchedule = scheduleResult.status === 'rejected' && scheduleResult.reason?.response?.status === 404;
+      setRequestError(requestsResult.status === 'rejected' ? 'Your requests could not be loaded.' : '');
+      setRequestsLoading(false);
+      const profileFailed = profileResult.status === 'rejected';
+      const dashboardDataFailed = requestsResult.status === 'rejected'
+        && scheduleResult.status === 'rejected' && !expectedMissingSchedule;
+      setLoadError(profileFailed
+        ? 'Your profile information could not be refreshed. Some details may be out of date.'
+        : dashboardDataFailed ? 'Dashboard information could not be loaded. Please refresh the page.' : '');
     };
     load();
     return () => { active = false; };
   }, []);
 
-  const deadlineItems = useMemo(() => {
-    const term = schedule?.term;
-    if (!term) return [];
-    const candidates = [
-      ...(role === 'advisingStudent' && term.advisingDeadline ? [{ id: 'advising-deadline', title: 'Advising deadline', message: `Submit your scheduling preferences for ${term.name || 'this term'} before the deadline.`, date: term.advisingDeadline, page: 'preferences' }] : []),
-      ...(role === 'normalStudent' && term.wholeScheduleSwapDeadline ? [{ id: 'swap-deadline', title: 'Schedule swap deadline', message: `Submit a whole-schedule swap request for ${term.name || 'this term'} before the deadline.`, date: term.wholeScheduleSwapDeadline, page: 'schedule-swap' }] : []),
-    ];
-    return candidates.filter((item) => new Date(item.date).getTime() >= Date.now());
-  }, [role, schedule]);
+  const pendingRequestCount = requests.filter((request) => pendingStatus(request.status)).length;
+  const recentNotifications = [...notifications]
+    .sort((left, right) => new Date(right.createdAt || 0) - new Date(left.createdAt || 0));
+  const unreadNotificationCount = getUnreadNotificationCount(notifications);
+  const notificationsNeedingAction = recentNotifications.filter((item) => notificationNeedsAction(item));
+  const earlierNotifications = recentNotifications.filter((item) => !notificationNeedsAction(item));
 
-  const pendingItems = useMemo(() => requests.filter((request) => pendingStatus(request.status)).map((request) => ({
-    id: `request-${request.id}`,
-    title: request.typeLabel || 'Pending request',
-    message: request.type === 'wholeScheduleSwap'
-      ? `Your request to move from ${request.details?.currentGroup || 'your current group'} to ${request.details?.desiredGroups?.join(', ') || 'a new group'} is awaiting a response.`
-      : request.type === 'slotChange'
-        ? `${request.details?.courseCode || 'A course'} ${request.details?.componentType || ''} slot-change request is awaiting a response.`
-        : 'This request is awaiting a response.',
-    date: request.submittedAt,
-    page: request.type === 'wholeScheduleSwap' && role === 'normalStudent' ? 'schedule-swap' : 'scheduling-requests',
-    kind: 'pending',
-  })), [requests, role]);
+  const studentName = profile?.fullName || user?.fullName || 'Student';
+  const firstName = studentName.trim().split(/\s+/)[0] || 'Student';
+  const upcomingClasses = getUpcomingClasses(schedule?.entries, undefined, Number.POSITIVE_INFINITY);
+  const nextSchedule = upcomingClasses[0] || null;
+  const nextClassSessionType = nextSchedule?.entry?.slot?.type
+    ? `${nextSchedule.entry.slot.type.charAt(0).toUpperCase()}${nextSchedule.entry.slot.type.slice(1).toLowerCase()}`
+    : '';
+  const sameDayUpcomingCount = nextSchedule ? upcomingClasses.filter((item) => item.daysAhead === nextSchedule.daysAhead).length : 0;
+  const classRelativeTime = (item) => item.daysAhead === 0 ? 'Today'
+    : item.daysAhead === 1 ? 'Tomorrow'
+      : `In ${item.daysAhead} days`;
+  const studyGroup = studyGroupLabel(profile?.studyGroup);
+  const metrics = [
+    { label: 'Current GPA', value: profile?.gpa != null ? Number(profile.gpa).toFixed(2) : '—', icon: 'gpa', tone: 'navy', primary: true, page: 'profile' },
+    { label: 'Study semester', value: profile?.currentSemester ? `Semester ${profile.currentSemester}` : '—', icon: 'semester', tone: 'teal', page: 'profile' },
+    // TODO: the standard student schedule response does not include the student's allowed credit-hour maximum.
+    { label: 'Registered credits', value: schedule ? `${Number(schedule.totalCreditHours || 0)} credits` : '—', helper: null, icon: 'credits', tone: 'blue', page: 'registered-courses' },
+    { label: 'Schedule requests', value: requestsLoading ? '…' : requestError ? '—' : pendingRequestCount, icon: 'requests', tone: 'amber', page: 'scheduling-requests' },
+  ];
+  const studentDetails = [
+    { label: 'Student ID', value: profile?.studentId || 'Not available', icon: 'id' },
+    { label: 'Faculty / Major', value: [profile?.faculty, profile?.major].filter(Boolean).join(' / ') || 'Not available', icon: 'faculty' },
+    { label: 'Study group', value: studyGroup, icon: 'group' },
+    ...(profile?.assignedAdvisor?.fullName ? [{ label: 'Assigned advisor', value: profile.assignedAdvisor.fullName, icon: 'advisor' }] : []),
+  ];
 
-  const activityItems = useMemo(() => [
-    ...notifications.map((item) => ({ ...item, id: item._id, date: item.createdAt, page: notificationDestination(item, role), kind: item.isRead ? 'read' : 'unread' })),
-    ...pendingItems,
-    ...deadlineItems.map((item) => ({ ...item, kind: 'deadline' })),
-  ].sort((left, right) => {
-    const priority = { unread: 0, deadline: 1, pending: 2, read: 3 };
-    return (priority[left.kind] ?? 4) - (priority[right.kind] ?? 4) || new Date(right.date || 0) - new Date(left.date || 0);
-  }).slice(0, 6), [notifications, pendingItems, deadlineItems]);
+  return <section className="student-dashboard student-dashboard-redesign">
+    <header className="student-dashboard-welcome student-dashboard-compact-welcome"><span className="student-welcome-monogram" aria-hidden="true">{nameInitials(studentName)}</span><div className="student-dashboard-intro"><span className="admin-eyebrow">STUDENT DASHBOARD</span><h1><span className="student-welcome-phrase">Hi</span>{' '}<span className="student-welcome-name">{firstName}</span></h1><div className="student-dashboard-status-line"><span className={`student-profile-standing${profile?.academicStanding === 'Probation' ? ' on-probation' : ''}`}>{profile?.academicStanding || 'Academic standing unavailable'}</span><span className="student-dashboard-status-divider" aria-hidden="true">·</span><span>{schedule?.term?.name || 'Current academic term'}</span></div></div></header>
+    {loadError && <div className="admin-message" role="status">{loadError}</div>}
 
-  const openActivity = async (item) => {
+    <section className="student-dashboard-hero" aria-label="Next scheduled class">
+      <span className="student-dashboard-hero-icon"><CalendarIcon /></span>
+      <div className="student-dashboard-hero-content">
+        <span className="student-dashboard-hero-eyebrow">{nextSchedule ? 'UP NEXT' : 'YOUR TIMETABLE'}</span>
+        {scheduleLoading ? <><h2>Loading your schedule…</h2></> : nextSchedule ? <>
+          <h2>{nextSchedule.entry.courseName || nextSchedule.entry.courseCode}</h2>
+          <p className="student-dashboard-hero-meta"><strong>{nextSchedule.entry.courseCode}</strong>{nextClassSessionType && <> · {nextClassSessionType}</>}<span aria-hidden="true"> · </span>{nextSchedule.day} {formatScheduleTime(nextSchedule.entry.slot.startTime)}<span aria-hidden="true"> · </span>{classRelativeTime(nextSchedule)}</p>
+          {nextSchedule.entry.slot.room && <span className="student-dashboard-hero-room">Room {nextSchedule.entry.slot.room}</span>}
+          {sameDayUpcomingCount > 1 && <button type="button" className="student-dashboard-more-classes" onClick={() => onNavigate('schedules')}>+{sameDayUpcomingCount - 1} more classes that day <span aria-hidden="true">→</span></button>}
+        </> : <>
+          <h2>{schedule ? 'No classes on your timetable yet' : 'Your schedule is on its way'}</h2>
+          <p>{schedule ? 'Check back after your courses have been assigned.' : 'Your published classes will appear here.'}</p>
+        </>}
+      </div>
+      <button type="button" className="student-dashboard-hero-action" onClick={() => {
+        if (nextSchedule?.entry?.slot) {
+          const params = new URLSearchParams(window.location.search);
+          params.set('scheduleClass', [nextSchedule.entry.courseCode, nextSchedule.entry.slot.day, nextSchedule.entry.slot.startTime].join('|'));
+          window.history.replaceState(window.history.state, '', `${window.location.pathname}?${params.toString()}${window.location.hash}`);
+        }
+        onNavigate('schedules');
+      }}>{nextSchedule ? 'View Class Details' : 'View Schedule'} <span aria-hidden="true">→</span></button>
+    </section>
+
+    <section className="student-dashboard-overview" aria-label="Academic overview">
+      {metrics.map((metric) => <button type="button" className={`student-dashboard-metric tone-${metric.tone}${metric.primary ? ' is-primary' : ''}`} key={metric.label} onClick={() => onNavigate(metric.page)} aria-label={`${metric.label}: ${metric.value}${metric.helper ? `. ${metric.helper}` : ''}`}><span className="student-dashboard-metric-icon"><MetricIcon kind={metric.icon} /></span><span className="student-dashboard-metric-copy"><span>{metric.label}</span><strong>{metric.value}</strong>{metric.helper && <small>{metric.helper}</small>}</span></button>)}
+    </section>
+
+    <section className="student-activity-card student-dashboard-notifications" aria-labelledby="student-activity-heading"><div className="student-dashboard-section-heading"><h2 id="student-activity-heading">Recent notifications{unreadNotificationCount > 0 && <span className="student-dashboard-unread-summary"> · {unreadNotificationCount} unread</span>}</h2><button type="button" className="student-view-all" onClick={() => onNavigate('notifications')}>View all <span aria-hidden="true">→</span></button></div>
+        {notificationsLoading ? <p className="student-activity-loading" role="status">Loading notifications…</p> : <>
+          {notificationError && <p className="student-activity-partial" role="status">Notifications could not be loaded. Refresh to try again.</p>}
+          {recentNotifications.length ? <div className="student-dashboard-notification-groups">
+            {notificationsNeedingAction.length > 0 && <section aria-labelledby="notifications-needs-action-heading"><h3 id="notifications-needs-action-heading" className="student-dashboard-notification-group-heading">Needs action</h3><div className="student-activity-list">{notificationsNeedingAction.map((item) => renderNotification(item, onNotificationUpdated, onNavigate, role))}</div></section>}
+            {earlierNotifications.length > 0 && <section aria-labelledby="notifications-earlier-heading"><h3 id="notifications-earlier-heading" className="student-dashboard-notification-group-heading">Earlier</h3><div className="student-activity-list">{earlierNotifications.map((item) => renderNotification(item, onNotificationUpdated, onNavigate, role))}</div></section>}
+          </div> : !notificationError && <div className="student-activity-empty"><strong>No notifications yet</strong><p>Important updates will show here.</p></div>}
+        </>}
+    </section>
+
+    <section className="student-dashboard-profile student-dashboard-profile-summary" aria-label="Student information">
+        <div className="student-dashboard-info-summary-heading"><h2>Student snapshot</h2></div>
+        <div className="student-dashboard-info-grid">{studentDetails.map((detail) => <article className="student-dashboard-info-item" key={detail.label}><span className="student-dashboard-info-icon"><StudentInfoIcon kind={detail.icon} /></span><span className="student-dashboard-info-copy"><span>{detail.label}</span><strong>{detail.value}</strong></span></article>)}</div>
+    </section>
+    {requestError && <p className="student-activity-partial student-dashboard-data-note" role="status">{requestError}</p>}
+  </section>;
+}
+
+function renderNotification(item, onNotificationUpdated, onNavigate, role) {
+  const openActivity = async () => {
     if (item._id && !item.isRead) {
       try {
         const { data } = await api.patch(`/notifications/${item._id}/read`);
-        setNotifications((current) => current.map((notification) => notification._id === item._id ? data.notification : notification));
+        onNotificationUpdated?.(data.notification);
+        window.dispatchEvent(new CustomEvent('portal:notification-read'));
       } catch { /* Navigation remains useful if marking read fails. */ }
     }
-    onNavigate(item.page || 'notifications');
+    onNavigate(notificationDestination(item, role));
   };
-
-  const advisingStudent = role === 'advisingStudent';
-  const quickLinks = [
-    { label: 'My Schedule', detail: 'See your weekly timetable and class locations.', page: 'schedules', icon: <CalendarIcon />, tone: 'blue' },
-    advisingStudent
-      ? { label: 'My Wallet', detail: 'Review your balance and payment activity.', page: 'wallet', icon: <WalletIcon />, tone: 'cyan' }
-      : { label: 'My Requests', detail: 'Check your schedule swap requests and updates.', page: 'scheduling-requests', icon: <RequestsIcon />, tone: 'cyan' },
-  ];
-
-  return <section className="student-dashboard">
-    <header className="student-dashboard-welcome"><div><span className="admin-eyebrow">STUDENT DASHBOARD</span><h1>Welcome back, {profile?.fullName || user?.fullName || 'Student'}</h1></div><span className="student-dashboard-term-chip">{schedule?.term?.name || 'Current academic term'}</span></header>
-    {loadError && <div className="admin-message" role="status">{loadError}</div>}
-
-    <section className="student-profile-card" aria-labelledby="student-profile-heading">
-      <div className="student-profile-heading"><div><span className="admin-eyebrow">YOUR INFORMATION</span><h2 id="student-profile-heading">Student profile</h2></div><span className={`student-profile-standing${profile?.academicStanding === 'Probation' ? ' on-probation' : ''}`}>{profile?.academicStanding || 'Academic standing unavailable'}</span></div>
-      <div className="student-profile-grid">
-        <div className="student-profile-name"><span>Student</span><strong>{profile?.fullName || 'Loading…'}</strong><small>{profile?.email || ''}</small></div>
-        <div><span>Student ID</span><strong>{profile?.studentId || 'Not available'}</strong></div>
-        <div><span>Faculty / Major</span><strong>{[profile?.faculty, profile?.major].filter(Boolean).join(' / ') || 'Not available'}</strong></div>
-        <div><span>Current semester</span><strong>{profile?.currentSemester ? `Semester ${profile.currentSemester}` : 'Not available'}</strong></div>
-        <div><span>Academic term</span><strong>{schedule?.term?.name || 'Not available'}</strong></div>
-        {profile?.studyGroup && <div><span>Study group</span><strong>{profile.studyGroup}</strong></div>}
-        {profile?.gpa !== undefined && profile?.gpa !== null && <div><span>GPA</span><strong>{Number(profile.gpa).toFixed(2)}</strong></div>}
-        {profile?.assignedAdvisor?.fullName && <div><span>Assigned advisor</span><strong>{profile.assignedAdvisor.fullName}</strong></div>}
-      </div>
-    </section>
-
-    <section className="student-quick-section" aria-labelledby="student-quick-heading"><div className="student-dashboard-section-heading"><div><span className="admin-eyebrow">QUICK ACCESS</span><h2 id="student-quick-heading">Your shortcuts</h2></div></div>
-      <div className="student-quick-grid">{quickLinks.map((item) => <button type="button" className={`student-quick-card tone-${item.tone}`} key={item.page} onClick={() => onNavigate(item.page)}><span className="student-quick-icon">{item.icon}</span><span className="student-quick-copy"><strong>{item.label}</strong><small>{item.detail}</small></span><span className="student-quick-arrow" aria-hidden="true">→</span></button>)}</div>
-    </section>
-
-    <section className="student-activity-card" aria-labelledby="student-activity-heading"><div className="student-dashboard-section-heading"><div><span className="admin-eyebrow">UPDATES</span><h2 id="student-activity-heading">Notifications &amp; activities</h2></div><button type="button" className="student-view-all" onClick={() => onNavigate('notifications')}>View all notifications <span aria-hidden="true">→</span></button></div>
-      {activityItems.length ? <div className="student-activity-list">{activityItems.map((item) => <button type="button" className={`student-activity-item activity-${item.kind}`} key={`${item.kind}-${item.id}`} onClick={() => openActivity(item)}><span className="student-activity-indicator" aria-hidden="true"/><span className="student-activity-copy"><strong>{item.title}</strong><small>{item.message}</small><time>{dateTime(item.date)}</time></span><span className="student-activity-arrow" aria-hidden="true">→</span></button>)}</div> : <div className="student-activity-empty"><span className="student-activity-empty-icon" aria-hidden="true">✓</span><strong>You’re all caught up</strong><p>No unread notifications, pending requests, or upcoming deadlines.</p></div>}
-    </section>
-  </section>;
+  const type = getNotificationType(item);
+  const dueDate = getNotificationDueDate(item);
+  const fullDate = item.createdAt && Number.isFinite(new Date(item.createdAt).getTime()) ? new Date(item.createdAt).toLocaleString() : '';
+  const needsAction = notificationNeedsAction(item);
+  const actionLabel = needsAction ? (dueDate ? 'Review deadline' : 'Review request') : '';
+  return <button type="button" className={`student-activity-item activity-${item.isRead ? 'read' : 'unread'} notification-type-${type.key}`} key={item._id} onClick={openActivity} aria-label={`${item.isRead ? '' : 'Unread. '}${type.label} notification: ${item.title}. ${item.message || ''} ${relativeTime(item.createdAt)}${actionLabel ? `. ${actionLabel}` : ''}`}>
+    <span className="student-activity-indicator" aria-hidden="true"/>
+    <span className="student-activity-copy"><span className="student-activity-title"><strong>{normalizeSemesterText(item.title)}</strong><small className={`student-activity-kind kind-${type.key}`}><NotificationTypeIcon kind={type.key}/>{type.label}</small></span><time dateTime={item.createdAt || undefined} title={fullDate || undefined}>{relativeTime(item.createdAt)}</time><small className="student-activity-message">{normalizeSemesterText(item.message)}</small>{dueDate && <small className="student-activity-due">Due {new Date(dueDate).toLocaleDateString()}</small>}</span>
+    {actionLabel && <span className="student-activity-action-label">{actionLabel}<span aria-hidden="true">→</span></span>}
+  </button>;
 }

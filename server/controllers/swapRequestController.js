@@ -6,7 +6,7 @@ const User = require('../models/User');
 const WholeScheduleSwapRequest = require('../models/WholeScheduleSwapRequest');
 const { notifyUser } = require('../services/notifications');
 
-const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Saturday'];
 const dayIndex = (day) => DAYS.indexOf(day);
 
 function fail(status, message) { throw Object.assign(new Error(message), { status }); }

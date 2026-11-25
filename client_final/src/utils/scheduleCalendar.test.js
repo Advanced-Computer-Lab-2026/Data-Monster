@@ -2,28 +2,35 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { buildWeeklyScheduleRows, scheduleReviewLabel } from './scheduleCalendar.js';
 
-const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-const entry = (day, startTime, endTime = '10:00') => ({ slot: { day, startTime, endTime } });
+const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Saturday'];
+const periods = [
+  ['08:15', '09:45'], ['10:00', '11:30'], ['11:45', '13:15'],
+  ['13:45', '15:15'], ['15:45', '17:15']
+];
+const entry = (day, startTime, endTime = periods.find(([start]) => start === startTime)?.[1] || '10:00') => ({ slot: { day, startTime, endTime } });
 
-test('keeps an empty week and a sparse week at six period rows', () => {
-  assert.equal(buildWeeklyScheduleRows([], days).rowCount, 6);
-  const sparse = buildWeeklyScheduleRows([entry('Monday', '09:00'), entry('Thursday', '11:00')], days);
-  assert.equal(sparse.rowCount, 6);
-  assert.equal(sparse.byDay.Monday.length, 1);
-  assert.equal(sparse.byDay.Thursday.length, 1);
+test('keeps five period rows and places sessions in their matching time columns', () => {
+  const result = buildWeeklyScheduleRows([entry('Monday', '08:15'), entry('Monday', '13:45'), entry('Thursday', '11:45')], days);
+  assert.equal(result.rowCount, 5);
+  assert.equal(result.byDay.Monday.length, 5);
+  assert.equal(result.byDay.Monday[0].slot.startTime, '08:15');
+  assert.equal(result.byDay.Monday[3].slot.startTime, '13:45');
+  assert.equal(result.byDay.Monday[1], null);
+  assert.equal(result.byDay.Thursday[2].slot.startTime, '11:45');
 });
 
-test('lays out six periods on a busy day and sorts them by start time', () => {
-  const entries = ['13:00', '08:00', '11:00', '09:00', '12:00', '10:00'].map((time) => entry('Tuesday', time));
+test('keeps only the five supported periods and omits Friday from the visible week', () => {
+  const entries = [...periods.map(([start, end]) => entry('Tuesday', start, end)), entry('Tuesday', '17:30', '18:30'), entry('Friday', '08:15')];
   const result = buildWeeklyScheduleRows(entries, days);
-  assert.equal(result.rowCount, 6);
-  assert.deepEqual(result.byDay.Tuesday.map(({ slot }) => slot.startTime), ['08:00', '09:00', '10:00', '11:00', '12:00', '13:00']);
+  assert.equal(result.rowCount, 5);
+  assert.deepEqual(result.byDay.Tuesday.map((item) => item?.slot.startTime), periods.map(([start]) => start));
+  assert.equal(Object.hasOwn(result.byDay, 'Friday'), false);
 });
 
-test('retains legacy over-limit schedules without hiding entries', () => {
-  const result = buildWeeklyScheduleRows(Array.from({ length: 7 }, (_, index) => entry('Friday', `${String(index + 8).padStart(2, '0')}:00`)), days);
-  assert.equal(result.rowCount, 7);
-  assert.equal(result.byDay.Friday.length, 7);
+test('places legacy times into available columns without expanding the five-period limit', () => {
+  const result = buildWeeklyScheduleRows([entry('Saturday', '09:00'), entry('Saturday', '12:00')], days);
+  assert.equal(result.rowCount, 5);
+  assert.deepEqual(result.byDay.Saturday.filter(Boolean).map(({ slot }) => slot.startTime), ['09:00', '12:00']);
 });
 
 test('formats the persisted review status for display', () => {

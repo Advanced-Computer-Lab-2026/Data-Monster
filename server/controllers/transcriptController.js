@@ -8,18 +8,18 @@ const ATTEMPT_LABELS = { regular: 'Regular', firstMakeup: 'First makeup', second
 const ATTEMPT_ORDER = ['regular', 'firstMakeup', 'secondMakeup'];
 const YEAR_FORMAT = /^\d{4}\/\d{4}$/;
 
-// Req 55/56: only the student themself, their assigned advisor, or a coordinator
-// may see an advising student's transcript.
+// Req 55/56: students may view their own transcript; advisors may view their
+// assigned advising students; coordinators may view student transcripts.
 async function loadAuthorizedStudent(req, res) {
   const { studentId } = req.params;
   const filter = mongoose.isValidObjectId(studentId) ? { _id: studentId } : { studentId };
-  const student = await User.findOne({ ...filter, role: 'advisingStudent' }).lean();
-  if (!student) { res.status(404).json({ message: 'Advising student not found' }); return null; }
+  const student = await User.findOne({ ...filter, role: { $in: ['normalStudent', 'advisingStudent'] } }).lean();
+  if (!student) { res.status(404).json({ message: 'Student not found' }); return null; }
 
   const user = req.user;
   const allowed =
     (user.role === 'advisingStudent' && String(user._id) === String(student._id)) ||
-    (user.role === 'advisor' && student.assignedAdvisorEmail === user.email) ||
+    (user.role === 'advisor' && student.role === 'advisingStudent' && student.assignedAdvisorEmail === user.email) ||
     user.role === 'coordinator';
   if (!allowed) { res.status(403).json({ message: 'You are not authorized to view this transcript' }); return null; }
   return student;

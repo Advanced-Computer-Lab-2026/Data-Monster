@@ -73,7 +73,7 @@ export default function StaffDashboard({ user, onNavigate }) {
   const roleLabel = role?.replace(/([A-Z])/g, ' $1').replace(/^./, (letter) => letter.toUpperCase()) || 'Staff';
   const unread = notifications.filter((item) => !item.isRead).length;
 
-  return <section className="staff-dashboard">
+  return <section className={`staff-dashboard${role === 'administrator' ? ' role-administrator' : ''}`}>
     <header className="staff-dashboard-header">
       <div><span className="admin-eyebrow">GUC PORTAL · {roleLabel.toUpperCase()}</span><h1>Welcome back, {profile?.fullName || user?.fullName || 'there'}</h1></div>
     </header>

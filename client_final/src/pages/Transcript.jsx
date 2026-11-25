@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { studentsApi } from '../services/api.js';
 
 // Req 55 (view transcript by academic year) and Req 56 (download as PDF).
-// Advising students see their own transcript; advisors/coordinators pick a student.
+// Advising students view their own transcript; advisors/coordinators pick a student.
 export default function Transcript({ user }) {
   const isStudent = user.role === 'advisingStudent';
   const [roster, setRoster] = useState([]);
@@ -13,6 +13,15 @@ export default function Transcript({ user }) {
   const [selectedSeason, setSelectedSeason] = useState('');
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
+  const handleSeasonTabKeyDown = (event) => {
+    const tabs = [...event.currentTarget.parentElement.querySelectorAll('[role="tab"]')];
+    const current = tabs.indexOf(event.currentTarget);
+    const next = event.key === 'ArrowRight' ? (current + 1) % tabs.length
+      : event.key === 'ArrowLeft' ? (current - 1 + tabs.length) % tabs.length
+        : event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1 : -1;
+    if (next < 0) return;
+    event.preventDefault(); tabs[next].focus(); tabs[next].click();
+  };
 
   useEffect(() => {
     if (isStudent) return;
@@ -57,7 +66,7 @@ export default function Transcript({ user }) {
   const totalCourses = transcript?.seasons.reduce((total, item) => total + item.results.length, 0) || 0;
 
   return <section className="admin-workspace transcript-page">
-    <div className="admin-heading"><div><span className="admin-eyebrow">ACADEMIC RECORD</span><h2>Transcript</h2><p>Select an attended academic year to view its Winter, Spring and Summer results, including makeup exams.</p></div></div>
+    <div className="admin-heading"><div><span className="admin-eyebrow">ACADEMIC RECORD</span><h2>Transcript</h2><p>{isStudent ? 'Review your academic results by year and term.' : 'Select an attended academic year to review course results.'}</p></div></div>
     {message && <div className="admin-message" role="status">{message}</div>}
     <div className="admin-card transcript-card">
       <div className="schedule-viewer-controls transcript-controls">
@@ -69,9 +78,9 @@ export default function Transcript({ user }) {
       {transcript && <>
         <header className="transcript-summary"><div><h3>{transcript.student.fullName}</h3><p>{transcript.student.studentId} · {transcript.student.faculty} / {transcript.student.major}</p></div><div className="transcript-summary-stat"><strong>{totalCourses}</strong><span>course results</span></div></header>
         <div className="transcript-season-tabs" role="tablist" aria-label="Academic term results">
-          {transcript.seasons.map(({ season, results }) => <button key={season} type="button" role="tab" aria-selected={selectedSeason === season} onClick={() => setSelectedSeason(season)}>{season}<span>{results.length}</span></button>)}
+          {transcript.seasons.map(({ season, results }, index) => <button id={`transcript-season-tab-${index}`} key={season} type="button" role="tab" aria-controls="transcript-season-panel" aria-selected={selectedSeason === season} tabIndex={selectedSeason === season ? 0 : -1} onKeyDown={handleSeasonTabKeyDown} onClick={() => setSelectedSeason(season)}>{season}<span>{results.length}</span></button>)}
         </div>
-        {activeSeason ? <section className="transcript-season-panel" role="tabpanel">
+        {activeSeason ? <section id="transcript-season-panel" className="transcript-season-panel" role="tabpanel" aria-labelledby={`transcript-season-tab-${transcript.seasons.findIndex((item) => item.season === selectedSeason)}`} tabIndex={0}>
           <div className="transcript-season-heading"><div><span className="admin-eyebrow">{transcript.academicYear}</span><h4>{activeSeason.season} results</h4></div><span>{activeSeason.results.length} course results</span></div>
           <div className="admin-table-wrap"><table className="admin-table transcript-results-table">
             <thead><tr><th>Code</th><th>Course</th><th>Hours</th><th>Result type</th><th>Grade</th></tr></thead>

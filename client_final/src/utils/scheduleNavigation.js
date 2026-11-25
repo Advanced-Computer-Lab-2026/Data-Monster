@@ -3,13 +3,11 @@ const scheduleNavigationByRole = {
     ['schedules', 'My Schedule'],
     ['registered-courses', 'Registered Courses'],
     ['schedule-swap', 'Schedule Swap'],
-    ['scheduling-requests', 'My Requests'],
   ],
   advisingStudent: [
     ['schedules', 'My Schedule'],
     ['registered-courses', 'Registered Courses'],
     ['slot-changes', 'Slot Change'],
-    ['scheduling-requests', 'My Requests'],
     ['preferences', 'Scheduling Preferences'],
   ],
   advisor: [

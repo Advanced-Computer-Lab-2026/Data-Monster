@@ -3,6 +3,7 @@ import { schedulesApi } from '../services/api.js';
 import SlotChangeComparison from './SlotChangeComparison.jsx';
 import { describeSlotChangeStatus } from '../utils/slotChangeStatus.js';
 import FilterMenu, { ActiveFilterChips } from '../components/FilterMenu.jsx';
+import useDialogFocus from '../hooks/useDialogFocus.js';
 
 const statusOptions = [
   ['pending', 'Pending'],
@@ -22,6 +23,7 @@ export default function AdvisorSlotChanges({ user }) {
   const [comparison, setComparison] = useState(null);
   const [comparisonLoading, setComparisonLoading] = useState(false);
   const [comparisonError, setComparisonError] = useState('');
+  const dialogRef = useDialogFocus(Boolean(selectedRequest), () => setSelectedRequest(null));
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -38,13 +40,6 @@ export default function AdvisorSlotChanges({ user }) {
     const timer = window.setTimeout(load, filters.search ? 250 : 0);
     return () => window.clearTimeout(timer);
   }, [load, filters.search]);
-
-  useEffect(() => {
-    if (!selectedRequest) return undefined;
-    const closeOnEscape = (event) => { if (event.key === 'Escape') setSelectedRequest(null); };
-    document.addEventListener('keydown', closeOnEscape);
-    return () => document.removeEventListener('keydown', closeOnEscape);
-  }, [selectedRequest]);
 
   const update = (key, value) => setDraftFilters((current) => ({ ...current, [key]: value }));
   const applyFilters = () => { setFilters({ ...draftFilters }); setPage(1); };
@@ -93,7 +88,7 @@ export default function AdvisorSlotChanges({ user }) {
     </button>)}</div>}
     <div className="slot-change-pagination"><span>Page {page} of {Math.max(1, data.totalPages)}</span><div><button className="admin-secondary" disabled={loading || page <= 1} onClick={() => setPage((current) => current - 1)}>Previous</button><button className="admin-secondary" disabled={loading || page >= data.totalPages} onClick={() => setPage((current) => current + 1)}>Next</button></div></div>
     {selectedRequest && <div className="slot-change-modal-overlay" role="presentation" onClick={() => setSelectedRequest(null)}>
-      <section role="dialog" aria-modal="true" aria-labelledby="slot-change-detail-title" onClick={(event) => event.stopPropagation()} className="admin-card slot-change-modal">
+      <section ref={dialogRef} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="slot-change-detail-title" onClick={(event) => event.stopPropagation()} className="admin-card slot-change-modal">
         <div className="slot-change-modal-heading"><div><span className="admin-eyebrow">REQUEST DETAILS</span><h2 id="slot-change-detail-title">{selectedRequest.course?.code || 'Slot change'}</h2><p>{selectedRequest.course?.name || ''} · {selectedRequest.componentType}</p></div><button type="button" className="slot-change-modal-close" aria-label="Close request details" onClick={() => setSelectedRequest(null)}>×</button></div>
         <div className="slot-change-detail-status"><span className={`slot-change-status ${describeSlotChangeStatus(selectedRequest.status).className}`} data-status={selectedRequest.status}>{describeSlotChangeStatus(selectedRequest.status).label}</span><span>Submitted {selectedRequest.requestedAt ? new Date(selectedRequest.requestedAt).toLocaleString() : '—'}</span></div>
         <dl className="admin-detail-grid">

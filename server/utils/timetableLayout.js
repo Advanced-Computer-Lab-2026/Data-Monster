@@ -1,5 +1,5 @@
-const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-const PERIODS_PER_DAY = 6;
+const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Saturday'];
+const PERIODS_PER_DAY = 5;
 const WEEKLY_PERIODS = DAYS.length * PERIODS_PER_DAY;
 const crypto = require('crypto');
 const { normalizeExistingRoomCode } = require('./roomCode');
@@ -39,7 +39,7 @@ function timetablePositionMap(batches, typesByCode) {
     }
     let start = 0;
     while (start + length <= WEEKLY_PERIODS && Array.from({ length }, (_, index) => start + index).some((slot) => blocked.has(slot))) start += 1;
-    if (start + length > WEEKLY_PERIODS) throw new Error(`Unable to place non-overlapping fixture slots for ${code} within a six-period day`);
+    if (start + length > WEEKLY_PERIODS) throw new Error(`Unable to place non-overlapping fixture slots for ${code} within a five-period weekly timetable`);
     positions.set(code, start);
   }
   return positions;
@@ -50,9 +50,15 @@ function slotAt(index, groupNumber, code, type, maximumCapacity = 30) {
     ? (Math.floor(index / PERIODS_PER_DAY) + 3) % DAYS.length * PERIODS_PER_DAY + index % PERIODS_PER_DAY
     : index;
   const day = DAYS[Math.floor(normalized / PERIODS_PER_DAY)];
-  const hour = 8 + normalized % PERIODS_PER_DAY;
-  const hhmm = (value) => `${String(value).padStart(2, '0')}:00`;
-  return { type, groupNumber, day, startTime: hhmm(hour), endTime: hhmm(hour + 1), room: roomCodeForKey(`${code}|${groupNumber}|${type}`), maximumCapacity, assignedStudentCount: 0 };
+  const times = [
+    ['08:15', '09:45'],
+    ['10:00', '11:30'],
+    ['11:45', '13:15'],
+    ['13:45', '15:15'],
+    ['15:45', '17:15']
+  ];
+  const [startTime, endTime] = times[normalized % PERIODS_PER_DAY];
+  return { type, groupNumber, day, startTime, endTime, room: roomCodeForKey(`${code}|${groupNumber}|${type}`), maximumCapacity, assignedStudentCount: 0 };
 }
 
 module.exports = { DAYS, PERIODS_PER_DAY, WEEKLY_PERIODS, timetablePositionMap, slotAt, roomCodeForKey, seedRoomCode };

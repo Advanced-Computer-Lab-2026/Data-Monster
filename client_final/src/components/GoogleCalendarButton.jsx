@@ -10,24 +10,23 @@ export default function GoogleCalendarButton({ calendar, syncEnabled = true }) {
   const labelByStatus = {
     loading: 'Checking...',
     connecting: 'Connecting...',
-    disconnected: 'Connect Google Calendar',
-    connected: syncEnabled ? 'Sync to Google Calendar' : 'Connected',
+    disconnected: 'Connect Google',
+    connected: syncEnabled ? 'Sync to Google' : 'Connected',
     syncing: 'Syncing...',
     synced: syncEnabled ? 'Synced' : 'Connected',
-    error: 'Reconnect',
+    error: 'Reconnect Google',
   };
   const onClick = status === 'error' ? reconnect : status === 'disconnected' ? connect : syncEnabled ? sync : undefined;
 
   return <div className="google-calendar-button-wrap">
-    <button type="button" className={`google-calendar-button state-${status}`} onClick={onClick} disabled={busy || (!syncEnabled && ['connected', 'synced'].includes(status))} aria-label={labelByStatus[status]}>
+    <button type="button" className={`google-calendar-button state-${status}`} onClick={onClick} disabled={busy || (!syncEnabled && ['connected', 'synced'].includes(status))} aria-label={status === 'error' && error ? `${labelByStatus[status]}. ${error}` : labelByStatus[status]} title={status === 'error' ? `Reconnect your Google Calendar. ${error || ''}` : status === 'disconnected' ? 'Connect Google Calendar to sync your timetable.' : status === 'synced' ? 'Your timetable is synced with Google Calendar.' : status === 'connected' ? 'Sync your timetable with Google Calendar.' : 'Checking Google Calendar connection.'}>
       <GoogleCalendarLogo />
       {busy && <span className="calendar-spinner" aria-hidden="true" />}
       {status === 'connected' && <span className="google-calendar-state-dot is-connected" aria-hidden="true" />}
       {status === 'error' && <span className="google-calendar-state-dot is-error" aria-hidden="true" />}
       {status === 'synced' && syncEnabled && <span className="google-calendar-check" aria-hidden="true">✓</span>}
-      <span>{labelByStatus[status] || 'Connect Google Calendar'}</span>
+      <span>{labelByStatus[status] || 'Connect Google'}</span>
     </button>
-    {status === 'error' && error && <span className="google-calendar-button-feedback error" role="alert">{error}</span>}
     {status === 'synced' && syncResult && <span className="google-calendar-button-feedback success" role="status">{syncResult.eventsSynced} event(s) synced.</span>}
   </div>;
 }
