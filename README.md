@@ -255,6 +255,11 @@ SMTP_PORT=587
 SMTP_USER=<your-email-address>
 SMTP_PASS=<your-app-password>
 MAIL_FROM=<your-email-address>
+
+# Optional: Stripe Checkout (test mode only)
+STRIPE_SECRET_KEY=<your-sk_test_secret-key>
+STRIPE_WEBHOOK_SECRET=<the-whsec-secret-printed-by-stripe-listen>
+CLIENT_URL=http://localhost:5001
 ```
 
 Generate an encryption key with:
@@ -467,15 +472,15 @@ Libraries and documentation used:
 
 ## Stripe test-mode setup (Requirement 91)
 
-The **Pay with Stripe** action creates a card-only Stripe Checkout Session on the server using the Coordinator-approved EGP amount. The backend accepts only an `sk_test_` secret key. It marks the request paid and activates the approved extra hours only after a paid Checkout Session is verified with Stripe or a signature-verified webhook arrives. The app does not collect or store card details. Wallet payment and installment deferral remain separate options.
+The **Pay with Stripe** action creates a card-only Stripe Checkout Session on the server using the Coordinator-approved EGP amount. This project requires a sandbox `sk_test_` secret key. Set it in the local `server/.env`; never commit or share it. Get it from the API keys page while viewing your Stripe sandbox. The backend marks the request paid only after Stripe confirms the Checkout Session. It does not collect or store card details. Wallet payment and installment deferral remain separate options.
 
-Copy `server/.env.example` to `server/.env` and fill in your MongoDB URI and Stripe **test-mode** secrets. Set `CLIENT_URL=http://localhost:5001` for the local Vite app. Start the backend from `server/`, then forward Stripe events in a second terminal:
+Set `CLIENT_URL=http://localhost:5001` for the local Vite app. To test webhook delivery locally, start the backend and run the Stripe CLI in a separate terminal:
 
 ```sh
-stripe listen --forward-to localhost:5000/api/stripe/webhook
+stripe listen --events checkout.session.completed,checkout.session.async_payment_succeeded,checkout.session.expired --forward-to localhost:5000/api/stripe/webhook
 ```
 
-Put the listener's `whsec_...` value in `STRIPE_WEBHOOK_SECRET`, restart the backend, and keep the listener running. In Stripe Checkout, use Stripe's documented test cards to simulate successful or declined attempts. Cancelling Checkout returns to Service requests without marking the request paid. See [Stripe testing](https://docs.stripe.com/automated-testing) and [Checkout payment handling](https://docs.stripe.com/payments/existing-customers?platform=web&ui=stripe-hosted).
+Copy the CLI's local `whsec_...` signing secret into `STRIPE_WEBHOOK_SECRET` in `server/.env`, restart the backend, and leave the listener running during the test. Use Stripe's test card numbers only (for example, `4242 4242 4242 4242` for a successful payment); never enter real card details. Cancelling Checkout returns to Service requests without marking the request paid. See Stripe's [API key guidance](https://docs.stripe.com/keys), [CLI webhook forwarding guide](https://docs.stripe.com/cli/listen), and [test card guide](https://docs.stripe.com/testing).
 
 ## License
 
