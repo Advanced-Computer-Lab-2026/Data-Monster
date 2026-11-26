@@ -5,6 +5,7 @@ import GraduationPlansList from './GraduationPlansList.jsx';
 import SlotChangeRequestsPanel from './SlotChangeRequestsPanel.jsx';
 import ExtraHoursRequestPanel from './ExtraHoursRequestPanel.jsx';
 import FilterMenu, { ActiveFilterChips } from '../components/FilterMenu.jsx';
+import useDialogFocus from '../hooks/useDialogFocus.js';
 
 // A plain text box (written with createElement so this file can be shared as text in chat).
 const TextInput = (props) => React.createElement('input', props);
@@ -29,6 +30,7 @@ export default function AdvisorStudents({ user }) {
   const [loading, setLoading] = useState(false);
   const [showGraduationPlan, setShowGraduationPlan] = useState(false);
   const [detailsLoading, setDetailsLoading] = useState(false);
+  const detailsPanelRef = useDialogFocus(Boolean(selectedStudent), () => { setSelectedStudent(null); setShowGraduationPlan(false); setMessage(''); });
 
   const load = async (currentFilters = filters) => {
     setMessage('');
@@ -47,14 +49,7 @@ export default function AdvisorStudents({ user }) {
   useEffect(() => { load(); }, []);
   const updateFilter = (key, value) => setDraftFilters((current) => ({ ...current, [key]: value }));
   const applyFilters = () => {
-    const search = draftFilters.search.trim();
-    const isStudentId = /^\d[\d\s-]*$/.test(search);
-    const isEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(search);
-    if (search && !isStudentId && !isEmail) {
-      setMessage('Search using a student ID or email address.');
-      return;
-    }
-    const next = { ...draftFilters };
+    const next = { ...draftFilters, search: draftFilters.search.trim() };
     setFilters(next);
     setMessage('');
     load(next);
@@ -89,30 +84,6 @@ export default function AdvisorStudents({ user }) {
     }
   };
 
-  if (selectedStudent) {
-    const isMyStudent = String(selectedStudent.assignedAdvisor?.email || selectedStudent.assignedAdvisorEmail || '').toLowerCase() === String(user.email || '').toLowerCase();
-    if (showGraduationPlan) return <GraduationPlan student={selectedStudent} onBack={() => setShowGraduationPlan(false)} />;
-    return <section className="admin-workspace advisor-student-details-page">
-      <header className="advisor-student-details-heading"><div><span className="admin-eyebrow">STUDENT DETAILS</span><h2>{selectedStudent.fullName}</h2><p>{selectedStudent.studentId || 'Student ID unavailable'} · {selectedStudent.email}</p></div><button type="button" className="admin-secondary" onClick={() => { setShowGraduationPlan(false); setSelectedStudent(null); setMessage(''); }}>← Back to advising students</button></header>
-      {message && <div className="admin-message" role="status">{message}</div>}
-      {detailsLoading && <div className="admin-message" role="status">Loading the full student record…</div>}
-      <section className="admin-card advisor-student-profile-card" aria-label="Student profile">
-        <div className="advisor-student-profile-top"><span className="advisor-student-avatar" aria-hidden="true">{selectedStudent.fullName?.split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]).join('').toUpperCase() || 'S'}</span><div><span className="admin-eyebrow">STUDENT PROFILE</span><h3>{selectedStudent.fullName}</h3><p>{selectedStudent.studentId || 'ID unavailable'} · {selectedStudent.email}</p></div><span className="advisor-student-profile-status">{selectedStudent.scheduleStatus || selectedStudent.workflowStatus || 'Status unavailable'}</span></div>
-        <dl className="advisor-student-details-grid">
-          <div><dt>Major</dt><dd>{selectedStudent.major || 'Not available'}</dd></div>
-          <div><dt>Current semester</dt><dd>{selectedStudent.currentSemester || 'Not available'}</dd></div>
-          <div><dt>Study group</dt><dd>{selectedStudent.studyGroup || 'Not available'}</dd></div>
-          <div><dt>Academic standing</dt><dd>{selectedStudent.academicStanding || 'Not available'}</dd></div>
-          <div><dt>Assigned advisor</dt><dd>{selectedStudent.assignedAdvisor?.fullName || selectedStudent.assignedAdvisorEmail || 'Not assigned'}</dd></div>
-          <div><dt>Blocking step</dt><dd>{selectedStudent.blockingStep || 'None'}</dd></div>
-          <div><dt>Last updated</dt><dd>{formatDate(selectedStudent.updatedAt)}</dd></div>
-        </dl>
-        <div className="advisor-student-profile-actions">{isMyStudent ? <button className="admin-primary" type="button" onClick={() => setShowGraduationPlan(true)}>Open graduation plan</button> : <span className="advisor-student-readonly">Actions are available for students assigned to you.</span>}</div>
-      </section>
-      {isMyStudent && <div className="advisor-student-service-sections"><ExtraHoursRequestPanel student={selectedStudent} /><SlotChangeRequestsPanel mode="staff" studentId={selectedStudent.studentId} /></div>}
-    </section>;
-  }
-
   return <section className="admin-workspace advisor-students-page">
     <div className="admin-heading advisor-students-page-heading"><div>
       <span className="admin-eyebrow">ADVISING</span>
@@ -121,8 +92,8 @@ export default function AdvisorStudents({ user }) {
 
     <div className="directory-filter-toolbar advisor-student-filter-toolbar">
       <form className="directory-search-toolbar" onSubmit={(event) => { event.preventDefault(); applyFilters(); }}>
-        <label className="admin-field directory-search-field">Search by student ID or email
-          <TextInput type="search" value={draftFilters.search} onChange={(event) => updateFilter('search', event.target.value)} placeholder="e.g. 64-12345 or student@guc.edu.eg" aria-label="Search by student ID or email" />
+        <label className="admin-field directory-search-field">Search by name, student ID, or email
+          <TextInput type="search" value={draftFilters.search} onChange={(event) => updateFilter('search', event.target.value)} placeholder="e.g. Mariam Adel, 64-12345, or student@guc.edu.eg" aria-label="Search by name, student ID, or email" />
         </label>
         <button type="submit" className="admin-secondary">Search</button>
       </form>
@@ -168,5 +139,25 @@ export default function AdvisorStudents({ user }) {
       {!students.length && <div className="advisor-students-empty" role="status"><strong>{loading ? 'Loading students…' : 'No students found'}</strong>{!loading && <span>Try changing your search or filters.</span>}</div>}
     </div>
     <GraduationPlansList role="advisor" />
+    {selectedStudent && (() => {
+      const isMyStudent = String(selectedStudent.assignedAdvisor?.email || selectedStudent.assignedAdvisorEmail || '').toLowerCase() === String(user.email || '').toLowerCase();
+      return <div className="filter-menu-overlay advisor-student-details-overlay" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) { setSelectedStudent(null); setShowGraduationPlan(false); setMessage(''); } }}>
+        <aside ref={detailsPanelRef} tabIndex={-1} className="filter-menu-panel advisor-student-details-drawer" role="dialog" aria-modal="true" aria-labelledby="advisor-student-details-title">
+          <header className="filter-menu-header"><div><span className="admin-eyebrow">STUDENT DETAILS</span><h2 id="advisor-student-details-title">{showGraduationPlan ? 'Graduation plan' : selectedStudent.fullName}</h2><p>{selectedStudent.studentId || 'Student ID unavailable'} · {selectedStudent.email || ''}</p></div><button type="button" className="filter-menu-close" aria-label="Close student details" onClick={() => { setSelectedStudent(null); setShowGraduationPlan(false); setMessage(''); }}>×</button></header>
+          <div className="filter-menu-content advisor-student-details-content">
+            {showGraduationPlan ? <GraduationPlan student={selectedStudent} onBack={() => setShowGraduationPlan(false)} /> : <>
+              {message && <div className="admin-message" role="status">{message}</div>}
+              {detailsLoading && <div className="admin-message" role="status">Loading the full student record…</div>}
+              <section className="admin-card advisor-student-profile-card" aria-label="Student profile">
+                <div className="advisor-student-profile-top"><span className="advisor-student-avatar" aria-hidden="true">{selectedStudent.fullName?.split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]).join('').toUpperCase() || 'S'}</span><div><span className="admin-eyebrow">STUDENT PROFILE</span><h3>{selectedStudent.fullName}</h3><p>{selectedStudent.studentId || 'ID unavailable'} · {selectedStudent.email}</p></div><span className="advisor-student-profile-status">{selectedStudent.scheduleStatus || selectedStudent.workflowStatus || 'Status unavailable'}</span></div>
+                <dl className="advisor-student-details-grid"><div><dt>Major</dt><dd>{selectedStudent.major || 'Not available'}</dd></div><div><dt>Current semester</dt><dd>{selectedStudent.currentSemester || 'Not available'}</dd></div><div><dt>Study group</dt><dd>{selectedStudent.studyGroup || 'Not available'}</dd></div><div><dt>Academic standing</dt><dd>{selectedStudent.academicStanding || 'Not available'}</dd></div><div><dt>Assigned advisor</dt><dd>{selectedStudent.assignedAdvisor?.fullName || selectedStudent.assignedAdvisorEmail || 'Not assigned'}</dd></div><div><dt>Blocking step</dt><dd>{selectedStudent.blockingStep || 'None'}</dd></div><div><dt>Last updated</dt><dd>{formatDate(selectedStudent.updatedAt)}</dd></div></dl>
+                <div className="advisor-student-profile-actions">{isMyStudent ? <button className="admin-primary" type="button" onClick={() => setShowGraduationPlan(true)}>Open graduation plan</button> : <span className="advisor-student-readonly">Actions are available for students assigned to you.</span>}</div>
+              </section>
+              {isMyStudent && <div className="advisor-student-service-sections"><ExtraHoursRequestPanel student={selectedStudent} /><SlotChangeRequestsPanel mode="staff" studentId={selectedStudent.studentId} /></div>}
+            </>}
+          </div>
+        </aside>
+      </div>;
+    })()}
   </section>;
 }

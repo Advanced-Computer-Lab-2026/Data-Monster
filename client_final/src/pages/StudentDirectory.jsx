@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { adminApi, studentsApi } from '../services/api.js';
 import FilterMenu, { ActiveFilterChips } from '../components/FilterMenu.jsx';
 import AcademicHistory from './AcademicHistory.jsx';
@@ -16,6 +16,110 @@ const emptyFilters = {
   blockingStep: '',
   accountStatus: ''
 };
+
+const workflowStatusOptions = [
+  'Not Started',
+  'Draft',
+  'Ready for Student Review',
+  'Change Request Pending',
+  'Pending Approval',
+  'Awaiting Payment Choice',
+  'Ready to Process',
+  'Processed',
+  'Schedule Assigned',
+  'Swap Request Open',
+  'Swap Completed',
+  'Swap Withdrawn',
+  'Swap Expired',
+  'Deferred to Next Installment',
+  'Reopened'
+];
+
+const blockingStepOptions = [
+  'Submit scheduling preferences',
+  'Complete course selection',
+  'Student review pending',
+  'Advisor or Coordinator response pending',
+  'Coordinator approval pending',
+  'Choose payment method',
+  'Process completed schedule',
+  'Awaiting an eligible swap completion',
+  'None'
+];
+
+function SearchableFilterDropdown({ id, value, onChange, options: availableOptions, allLabel, placeholder }) {
+  const [open, setOpen] = useState(false);
+  const [search, setSearch] = useState('');
+  const [activeIndex, setActiveIndex] = useState(0);
+  const rootRef = useRef(null);
+  const options = [
+    { value: '', label: allLabel },
+    ...availableOptions.map((option) => ({ value: option, label: option }))
+  ];
+  const visibleOptions = options.filter((option) => option.label.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()));
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const closeOnOutsideClick = (event) => {
+      if (!rootRef.current?.contains(event.target)) setOpen(false);
+    };
+    document.addEventListener('pointerdown', closeOnOutsideClick);
+    return () => document.removeEventListener('pointerdown', closeOnOutsideClick);
+  }, [open]);
+
+  const choose = (option) => {
+    onChange(option.value);
+    setSearch('');
+    setOpen(false);
+    setActiveIndex(0);
+  };
+
+  const handleKeyDown = (event) => {
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault();
+      if (!open) setOpen(true);
+      setActiveIndex((current) => event.key === 'ArrowDown'
+        ? Math.min(current + 1, visibleOptions.length - 1)
+        : Math.max(current - 1, 0));
+    } else if (event.key === 'Enter' && open && visibleOptions[activeIndex]) {
+      event.preventDefault();
+      choose(visibleOptions[activeIndex]);
+    } else if (event.key === 'Escape' && open) {
+      event.preventDefault();
+      setOpen(false);
+      setSearch('');
+    }
+  };
+
+  return <div className="workflow-status-combobox" ref={rootRef}>
+    <input
+      id={id}
+      type="text"
+      role="combobox"
+      aria-autocomplete="list"
+      aria-expanded={open}
+      aria-controls={`${id}-options`}
+      aria-activedescendant={open && visibleOptions[activeIndex] ? `${id}-option-${activeIndex}` : undefined}
+      value={open ? search : value}
+      placeholder={placeholder}
+      onFocus={() => { setSearch(''); setActiveIndex(0); setOpen(true); }}
+      onChange={(event) => { setSearch(event.target.value); setActiveIndex(0); setOpen(true); }}
+      onKeyDown={handleKeyDown}
+    />
+    {open && <div id={`${id}-options`} className="workflow-status-options" role="listbox" aria-label={allLabel}>
+      {visibleOptions.length ? visibleOptions.map((option, index) => <button
+        id={`${id}-option-${index}`}
+        key={option.value || 'all'}
+        type="button"
+        role="option"
+        aria-selected={value === option.value}
+        className={`${value === option.value ? 'is-selected ' : ''}${activeIndex === index ? 'is-active' : ''}`.trim()}
+        onMouseDown={(event) => event.preventDefault()}
+        onClick={() => choose(option)}
+      >{option.label}</button>) : <p>No matching workflow statuses.</p>}
+    </div>}
+  </div>;
+}
 
 const formatDate = (value) =>
   value ? new Date(value).toLocaleString() : 'Not available';
@@ -120,7 +224,7 @@ export default function StudentDirectory() {
     const studentName = studentDetails.fullName || studentDetails.studentId || 'this student';
 
     requestConfirmation({
-      action: 'remove',
+      action: nextIsActive ? 'activate' : 'remove',
       itemName: `access for ${studentName}`,
       title: `Confirm ${nextIsActive ? 'Activation' : 'Deactivation'}`,
       description: nextIsActive
@@ -270,27 +374,15 @@ export default function StudentDirectory() {
           </select>
         </label>
 
-        <label className="admin-field">
-          Workflow status
-          <input
-            value={filters.workflowStatus}
-            onChange={(event) =>
-              updateFilter('workflowStatus', event.target.value)
-            }
-            placeholder="e.g. Draft"
-          />
-        </label>
+        <div className="admin-field">
+          <label htmlFor="student-workflow-status-filter">Workflow status</label>
+          <SearchableFilterDropdown id="student-workflow-status-filter" value={filters.workflowStatus} onChange={(value) => updateFilter('workflowStatus', value)} options={workflowStatusOptions} allLabel="All workflow statuses" placeholder="All workflow statuses" />
+        </div>
 
-        <label className="admin-field">
-          Blocking step
-          <input
-            value={filters.blockingStep}
-            onChange={(event) =>
-              updateFilter('blockingStep', event.target.value)
-            }
-            placeholder="Search blocking step"
-          />
-        </label>
+        <div className="admin-field">
+          <label htmlFor="student-blocking-step-filter">Blocking step</label>
+          <SearchableFilterDropdown id="student-blocking-step-filter" value={filters.blockingStep} onChange={(value) => updateFilter('blockingStep', value)} options={blockingStepOptions} allLabel="All blocking steps" placeholder="All blocking steps" />
+        </div>
 
         <label className="admin-field">
           Account status
@@ -377,7 +469,7 @@ export default function StudentDirectory() {
               <div><dt>Blocking step</dt><dd>{studentDetails.blockingStep || 'None'}</dd></div>
               <div><dt>Last updated</dt><dd>{formatDate(studentDetails.lastUpdateTime)}</dd></div>
             </dl>
-            <div className="directory-actions directory-modal-actions"><button type="button" className="admin-primary" onClick={() => setSelectedId('history')}>View Academic History</button><button type="button" className="admin-secondary" disabled={statusBusy || !studentDetails.id} onClick={changeAccountStatus}><span aria-hidden="true">{String(studentDetails.accountStatus || '').toLowerCase() === 'active' ? '○' : '●'}</span>{statusBusy ? 'Updating status…' : String(studentDetails.accountStatus || '').toLowerCase() === 'active' ? 'Deactivate account' : 'Activate account'}</button>{studentDetails.role === 'advisingStudent' && <button type="button" className="admin-secondary" disabled={auditBusy} onClick={loadScheduleAudit}>{auditBusy ? 'Loading…' : 'View Schedule History'}</button>}</div>
+            <div className="directory-actions directory-modal-actions"><button type="button" className="admin-primary" onClick={() => setSelectedId('history')}>View Academic History</button><button type="button" className="admin-secondary" disabled={statusBusy || !studentDetails.id} onClick={changeAccountStatus}>{statusBusy ? 'Updating status…' : String(studentDetails.accountStatus || '').toLowerCase() === 'active' ? 'Deactivate account' : 'Activate account'}</button>{studentDetails.role === 'advisingStudent' && <button type="button" className="admin-secondary" disabled={auditBusy} onClick={loadScheduleAudit}>{auditBusy ? 'Loading…' : 'View Schedule History'}</button>}</div>
             {auditMessage && <div className="admin-message" role="status">{auditMessage}</div>}
             {scheduleAudit && <div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Action</th><th>Version</th><th>Staff</th><th>Role</th><th>Date and time</th><th>Reopening reason</th></tr></thead><tbody>{scheduleAudit.map((entry) => <tr key={entry._id}><td>{entry.action}</td><td>{entry.scheduleVersion}</td><td>{entry.staffName}<br />{entry.staffEmail}</td><td>{entry.staffRole}</td><td>{formatDate(entry.occurredAt)}</td><td>{entry.reopeningReason || '—'}</td></tr>)}{!scheduleAudit.length && <tr><td colSpan="6">No schedule processing or reopening actions are recorded.</td></tr>}</tbody></table></div>}
           </>}

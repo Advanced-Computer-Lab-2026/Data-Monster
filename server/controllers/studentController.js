@@ -65,7 +65,7 @@ exports.listStudents = async (req, res) => {
     }
 
     if (academicStanding) query.academicStanding = academicStanding;
-    if (workflowStatus) query.workflowStatus = workflowStatus;
+    if (workflowStatus?.trim()) query.workflowStatus = new RegExp(escapeRegex(workflowStatus.trim()), 'i');
     if (blockingStep) query.blockingStep = new RegExp(escapeRegex(blockingStep), 'i');
 
     if (accountStatus) {

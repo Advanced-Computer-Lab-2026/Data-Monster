@@ -2,6 +2,7 @@ const User = require('../models/User');
 const { createAccessToken } = require('../utils/authToken');
 const crypto = require('crypto');
 const { sendPasswordResetOtp } = require('../services/mailer');
+const { normalizeRole } = require('../utils/roles');
 
 const makeOtp = () => crypto.randomInt(100000, 1000000).toString();
 const hashOtp = (otp) => crypto.createHash('sha256').update(String(otp)).digest('hex');
@@ -42,7 +43,7 @@ exports.login = async (req, res) => {
         id: user._id,
         fullName: user.fullName,
         email: user.email,
-        role: user.role,
+        role: normalizeRole(user.role),
         ...(isStudent ? {
           studentId: user.studentId,
           studentType: user.studentType,

@@ -23,6 +23,10 @@ export default function AdvisorSlotChanges({ user }) {
   const [comparison, setComparison] = useState(null);
   const [comparisonLoading, setComparisonLoading] = useState(false);
   const [comparisonError, setComparisonError] = useState('');
+  const [replacementSlotId, setReplacementSlotId] = useState('');
+  const [responseNote, setResponseNote] = useState('');
+  const [decisionError, setDecisionError] = useState('');
+  const [decisionBusy, setDecisionBusy] = useState(false);
   const dialogRef = useDialogFocus(Boolean(selectedRequest), () => setSelectedRequest(null));
 
   const load = useCallback(async () => {
@@ -50,12 +54,27 @@ export default function AdvisorSlotChanges({ user }) {
     ['courseId', 'Course', data.courses.find((item) => item.id === filters.courseId)?.code], ['from', 'From', filters.from], ['to', 'Through', filters.to]
   ].filter(([, , value]) => value).map(([key, label, value]) => ({ key, label, value, onRemove: () => { const emptyValue = { ...filters, [key]: '' }; setFilters(emptyValue); setDraftFilters(emptyValue); setPage(1); } }));
   const openRequest = async (request) => {
-    setSelectedRequest(request); setComparison(null); setComparisonError(''); setComparisonLoading(true);
+    setSelectedRequest(request); setComparison(null); setComparisonError(''); setReplacementSlotId(''); setResponseNote(''); setDecisionError(''); setComparisonLoading(true);
     try {
       const { data: detail } = await schedulesApi.get(`/advising/${encodeURIComponent(request.student?.studentId || '')}/slot-change-requests/${request.id}/alternatives`);
       setComparison(detail);
     } catch (error) { setComparisonError(error.response?.data?.message || 'Unable to load slot alternatives.'); }
     finally { setComparisonLoading(false); }
+  };
+
+  const decideRequest = async (decision) => {
+    if (!selectedRequest) return;
+    setDecisionBusy(true); setDecisionError('');
+    try {
+      const body = { decision, note: responseNote.trim() };
+      if (decision === 'approved') body.replacementSlotId = replacementSlotId;
+      const { data: result } = await schedulesApi.patch(`/advising/${encodeURIComponent(selectedRequest.student?.studentId || '')}/slot-change-requests/${selectedRequest.id}/decision`, body);
+      setSelectedRequest((current) => ({ ...current, ...result.request }));
+      await load();
+      setMessage(`${result.message}. The student was notified.`);
+    } catch (error) {
+      setDecisionError(error.response?.data?.message || 'Unable to record the response.');
+    } finally { setDecisionBusy(false); }
   };
 
   return <section className="admin-workspace slot-change-page">
@@ -105,7 +124,13 @@ export default function AdvisorSlotChanges({ user }) {
         </dl>
         {comparisonLoading && <div className="slot-compare-loading">Comparing available slots…</div>}
         {comparisonError && <div className="admin-message" role="alert">{comparisonError}</div>}
-        {!comparisonLoading && comparison && <SlotChangeComparison comparison={comparison} />}
+        {!comparisonLoading && comparison && <SlotChangeComparison comparison={comparison} selectable={selectedRequest.status === 'pending'} selectedSlotId={replacementSlotId} onSelect={setReplacementSlotId} />}
+        {selectedRequest.status === 'pending' && <div className="slot-change-decision-form">
+          <label className="admin-field">Response note (optional)<textarea rows={3} maxLength={1000} value={responseNote} onChange={(event) => setResponseNote(event.target.value)} placeholder="Explain your decision to the student" /></label>
+          {decisionError && <div className="admin-message" role="alert">{decisionError}</div>}
+          <div className="directory-actions"><button type="button" className="admin-primary" disabled={decisionBusy || !replacementSlotId || !comparison} onClick={() => decideRequest('approved')}>{decisionBusy ? 'Saving…' : 'Approve request'}</button><button type="button" className="admin-danger" disabled={decisionBusy} onClick={() => decideRequest('rejected')}>{decisionBusy ? 'Saving…' : 'Reject request'}</button></div>
+          {!replacementSlotId && <small>Select an available replacement slot before approving. Rejection does not require a slot.</small>}
+        </div>}
       </section>
     </div>}
   </section>;

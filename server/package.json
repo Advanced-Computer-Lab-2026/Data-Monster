@@ -11,6 +11,7 @@
     "seed:users": "node seed.js",
     "seed:transcripts": "node seedTranscripts.js",
     "seed:requirements": "node seedAll.js --requirements-only",
+    "seed:required-schedules": "node seedAll.js --required-schedules-only",
     "seed:requirement-workflows": "node seedRequirementWorkflowFixtures.js",
     "test:reqs": "node scripts/requirementsApiCheck.js",
     "test:requirement-workflows": "node scripts/requirementWorkflowCheck.js",

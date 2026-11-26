@@ -41,26 +41,36 @@ const requirementTestCourses = [
 ];
 const requirementTestStudentIds = new Set(['61-2401', '61-2402', '61-2403', '61-2404']);
 
-async function seedUsersAndCurriculum() {
-  await User.bulkWrite(users.map((user) => ({ updateOne: { filter: userSeedFilter(user), update: { $set: user }, upsert: true } })));
-  const preparedCourses = courses.map((item) => {
+async function seedCoursesAndCurriculum({ requiredOnly = false } = {}) {
+  const requiredCourseCodes = new Set(requirements.filter((item) => item.kind === 'course' && item.courseCode).map((item) => item.courseCode));
+  const courseSource = requiredOnly ? courses.filter((item) => requiredCourseCodes.has(item.code)) : courses;
+  const preparedCourses = courseSource.map((item) => {
     const placements = requirements.filter((requirement) => requirement.courseCode === item.code);
     const majors = [...new Set(placements.map((requirement) => requirement.major).filter((major) => major !== 'ALL'))];
     return { ...item, faculty: 'MET', major: majors.length ? majors.join(' / ') : (item.major || 'MET'), ...(placements.length ? { recommendedSemester: Math.min(...placements.map((requirement) => requirement.semester)) } : {}), offeringSeasons: item.offeringSeasons || [] };
   });
   await Course.bulkWrite(preparedCourses.map((item) => ({ updateOne: { filter: { code: item.code }, update: { $set: item }, upsert: true } })));
-  await CurriculumRequirement.bulkWrite(requirements.map((item) => ({ updateOne: { filter: { key: item.key }, update: { $set: item }, upsert: true } })));
+  await CurriculumRequirement.bulkWrite(requirements.map((item) => {
+    const normalized = { ...item, appliesTo: item.appliesTo || 'all' };
+    return { updateOne: { filter: { key: item.key }, update: { $set: normalized }, upsert: true } };
+  }));
+  return preparedCourses.length;
+}
+
+async function seedUsersAndCurriculum() {
+  await User.bulkWrite(users.map((user) => ({ updateOne: { filter: userSeedFilter(user), update: { $set: user }, upsert: true } })));
+  await seedCoursesAndCurriculum();
   await Course.bulkWrite(requirementTestCourses.map((item) => ({ updateOne: { filter: { code: item.code }, update: { $set: item }, upsert: true } })));
 }
 
-async function seedTerms() {
+async function seedTerms(specs = termSpecs, preserveExisting = false) {
   const termsByName = new Map();
-  for (const spec of termSpecs) {
+  for (const spec of specs) {
     let term = await AcademicTerm.findOne({ name: spec.name });
     if (!term) {
       const id = spec.name === 'Winter 2027' ? new mongoose.Types.ObjectId('6ac122b7d74b0a6c480ccda1') : new mongoose.Types.ObjectId();
       term = new AcademicTerm({ _id: id, ...spec });
-    } else Object.assign(term, spec);
+    } else if (!preserveExisting) Object.assign(term, spec);
     await term.save();
     termsByName.set(spec.name, term);
   }
@@ -134,14 +144,16 @@ async function seedRequirementEvaluationData(termsByName) {
   await SchedulingPreference.deleteMany({ student: noPreferences._id, term: target._id });
 }
 
-async function seedOfferingsAndTemplates(termsByName) {
+async function seedOfferingsAndTemplates(termsByName, { requiredOnly = false } = {}) {
   const winter = termsByName.get('Winter 2027');
   const batches = [];
   for (const major of ['CS', 'DMET']) for (let semester = 1; semester <= 10; semester += 1) {
     const courseCodes = requirements.filter((item) => item.semester === semester && ['ALL', major].includes(item.major) && item.kind === 'course' && item.courseCode).map((item) => item.courseCode);
     batches.push({ major, semester, courseCodes: [...new Set(courseCodes)] });
   }
-  const courseDocs = await Course.find({ code: { $in: courses.map((course) => course.code) } }).lean();
+  const requiredCourseCodes = new Set(requirements.filter((item) => item.kind === 'course' && item.courseCode).map((item) => item.courseCode));
+  const courseSource = requiredOnly ? courses.filter((course) => requiredCourseCodes.has(course.code)) : courses;
+  const courseDocs = await Course.find({ code: { $in: courseSource.map((course) => course.code) } }).lean();
   const courseByCode = new Map(courseDocs.map((course) => [course.code, course]));
   const typesByCode = new Map(courseDocs.map((course) => [course.code, Object.entries(course.contactHours || {}).filter(([, hours]) => hours > 0).map(([type]) => type)]));
   const positions = timetablePositionMap(batches, typesByCode);
@@ -203,7 +215,8 @@ async function seedOfferingsAndTemplates(termsByName) {
   if (offeringUpdates.length) await CourseOffering.bulkWrite(offeringUpdates);
 
   const templates = new Map();
-  for (const { major, semester, courseCodes } of batches) {
+  const templateTerms = requiredOnly ? [...termsByName.values()] : [winter];
+  for (const templateTerm of templateTerms) for (const { major, semester, courseCodes } of batches) {
     // Semester 8 is represented by a bachelor-project requirement rather than
     // catalogue courses in this branch, so there is no schedulable template to build.
     if (!courseCodes.length) continue;
@@ -217,8 +230,8 @@ async function seedOfferingsAndTemplates(termsByName) {
       const studyGroup = `${semester}${semester === 1 ? 'st' : semester === 2 ? 'nd' : semester === 3 ? 'rd' : 'th'} Semester - Group ${groupNumber}`;
       const entries = [];
       for (const { code, course, types } of typesForTemplate) {
-        const offering = offeringByCourseTerm.get(`${course._id}:${winter._id}`);
-        if (!offering) throw new Error(`No Winter offering exists for ${code}`);
+        const offering = offeringByCourseTerm.get(`${course._id}:${templateTerm._id}`);
+        if (!offering) throw new Error(`No ${templateTerm.name} offering exists for ${code}`);
         for (const type of types) {
           const slot = offering.slots.find((item) => item.type === type && item.groupNumber === groupNumber);
           if (!slot) throw new Error(`Missing ${type} group ${groupNumber} for ${code}`);
@@ -226,10 +239,10 @@ async function seedOfferingsAndTemplates(termsByName) {
         }
       }
       const template = await StandardScheduleTemplate.findOneAndUpdate(
-        { major, semester, studyGroup, term: winter._id }, { $set: { entries } },
+        { major, semester, studyGroup, term: templateTerm._id }, { $set: { entries } },
         { upsert: true, returnDocument: 'after', runValidators: true, setDefaultsOnInsert: true }
       );
-      templates.set(`${major}:${semester}:${groupNumber}`, template);
+      templates.set(requiredOnly ? `${templateTerm.name}:${major}:${semester}:${groupNumber}` : `${major}:${semester}:${groupNumber}`, template);
     }
   }
   return { courseByCode, templates, winter };
@@ -432,6 +445,14 @@ async function verifyFixtures(terms) {
 async function main() {
   if (!process.env.MONGO_URI) throw new Error('MONGO_URI is missing from server/.env');
   await mongoose.connect(process.env.MONGO_URI);
+  if (process.argv.includes('--required-schedules-only')) {
+    const seededCourses = await seedCoursesAndCurriculum({ requiredOnly: true });
+    const testTermSpecs = termSpecs.filter((spec) => spec.name !== 'Winter 2026');
+    const terms = await seedTerms(testTermSpecs, true);
+    const { templates } = await seedOfferingsAndTemplates(terms, { requiredOnly: true });
+    console.log(`Required curriculum baseline upserted: ${seededCourses} courses and ${templates.size} complete templates across ${terms.size} current/future test terms. Existing users and student schedules were left untouched.`);
+    return;
+  }
   if (process.argv.includes('--requirements-only')) {
     await seedRequirementEvaluationData();
     console.log('Requirements 24/60/62/63 evaluation fixtures upserted using the standard student, course, term, and offering patterns.');

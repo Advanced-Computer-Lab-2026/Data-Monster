@@ -2,6 +2,7 @@ import React, { useEffect, useState, useCallback } from 'react';
 import { coordinatorApi } from '../services/api.js';
 import AcademicHistory from './AcademicHistory.jsx';
 import { useConfirmation } from '../components/ConfirmationProvider.jsx';
+import useDialogFocus from '../hooks/useDialogFocus.js';
 
 const errorText = (error, fallback) => error.response?.data?.message || fallback;
 const emailNote = (status) => status === 'sent' ? 'A notification email was sent to the advisor.'
@@ -15,6 +16,8 @@ function AdvisorRoster({ onChanged }) {
   const [preview, setPreview] = useState(null);
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
+  const [manageOpen, setManageOpen] = useState(false);
+  const managePanelRef = useDialogFocus(manageOpen, () => setManageOpen(false));
 
   const load = useCallback(async () => {
     try { setAdvisors((await coordinatorApi.get('/advisors')).data.advisors); }
@@ -50,32 +53,41 @@ function AdvisorRoster({ onChanged }) {
     });
   };
 
-  return <div className="admin-columns">
-    <div className="admin-card admin-form">
-      <h3>Add or remove an advisor</h3><p>Enter the advisor's GUC email to confirm who they are before making a change.</p>
-      <form onSubmit={lookup}>
-        <label className="admin-field">Advisor GUC email<input type="email" required value={email} onChange={(e) => { setEmail(e.target.value); setPreview(null); }} placeholder="name@guc.edu.eg" /></label>
-        <button className="admin-secondary" style={{ marginTop: 12 }}>Find advisor</button>
-      </form>
-      {message && <div className="admin-message" role="status" style={{ marginTop: 16 }}>{message}</div>}
-      {preview && <div className="admin-course-detail">
-        <span className="admin-eyebrow">ADVISOR FOUND</span><h3>{preview.fullName}</h3>
-        <p>{preview.email} · {preview.inAdvisingSystem ? `In the advising system · ${preview.assignedStudentCount} assigned student(s)` : 'Not in the advising system'}</p>
-        {preview.inAdvisingSystem
-          ? <button className="admin-secondary" disabled={busy} onClick={() => remove(preview)}>Remove from advising system</button>
-          : <button className="admin-primary" disabled={busy} onClick={() => change(() => coordinatorApi.post('/advisors', { email: preview.email }), preview.fullName)}>Add to advising system</button>}
-      </div>}
+  return <div className="advisor-roster-page">
+    <div className="admin-card advisor-roster-card">
+      <div className="advisor-roster-heading"><div><h3>Advisors</h3><p>{advisors.length} advisor accounts</p></div><button type="button" className="admin-primary" onClick={() => setManageOpen(true)}>Add or remove an advisor</button></div>
+      {message && !manageOpen && <div className="admin-message" role="status">{message}</div>}
+      <div className="admin-table-wrap advisor-roster-table-wrap"><table className="admin-table advisor-roster-table">
+        <thead><tr><th scope="col">Advisor</th><th scope="col">Assigned students</th><th scope="col">Status</th><th scope="col">Actions</th></tr></thead>
+        <tbody>{advisors.map((advisor) => <tr key={advisor.id}>
+          <td><span className="advisor-roster-person"><strong>{advisor.fullName}</strong><small>{advisor.email}</small></span></td>
+          <td>{advisor.assignedStudentCount}</td>
+          <td><span className={`admin-tag ${advisor.inAdvisingSystem ? 'published' : ''}`}>{advisor.inAdvisingSystem ? 'In system' : 'Removed'}</span></td>
+          <td>{advisor.inAdvisingSystem ? <button type="button" className="admin-remove advisor-roster-remove" disabled={busy} aria-label={`Remove ${advisor.fullName} from the advising system`} onClick={() => remove(advisor)}>Remove</button> : <span aria-hidden="true">—</span>}</td>
+        </tr>)}{!advisors.length && <tr><td colSpan="4">No advisor accounts found.</td></tr>}</tbody>
+      </table></div>
     </div>
-    <div className="admin-card">
-      <div className="admin-card-title"><div><h3>Advisors</h3><p>{advisors.length} advisor accounts</p></div></div>
-      <div className="admin-course-list">{advisors.map((advisor) => <div key={advisor.id} className="admin-course-row" style={{ cursor: 'default' }}>
-        <span><strong>{advisor.fullName}</strong><small>{advisor.email} · {advisor.assignedStudentCount} student(s)</small></span>
-        <span style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-          <span className={`admin-tag ${advisor.inAdvisingSystem ? 'published' : ''}`}>{advisor.inAdvisingSystem ? 'In system' : 'Removed'}</span>
-          {advisor.inAdvisingSystem && <button className="admin-remove" style={{ position: 'static' }} disabled={busy} onClick={() => remove(advisor)}>Remove</button>}
-        </span>
-      </div>)}</div>
-    </div>
+    {manageOpen && <div className="filter-menu-overlay" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setManageOpen(false); }}>
+      <aside ref={managePanelRef} className="filter-menu-panel" role="dialog" aria-modal="true" aria-labelledby="advisor-roster-manage-title" tabIndex={-1}>
+        <header className="filter-menu-header"><div><span className="admin-eyebrow">COORDINATION</span><h2 id="advisor-roster-manage-title">Add or remove an advisor</h2></div><button type="button" className="filter-menu-close" aria-label="Close advisor management panel" onClick={() => setManageOpen(false)}>×</button></header>
+        <div className="filter-menu-content advisor-roster-panel-content">
+          <p>Enter the advisor's GUC email to confirm who they are before making a change.</p>
+          <form onSubmit={lookup}>
+            <label className="admin-field">Advisor GUC email<input type="email" required value={email} onChange={(event) => { setEmail(event.target.value); setPreview(null); }} placeholder="name@guc.edu.eg" /></label>
+            <button className="admin-secondary" disabled={busy}>Find advisor</button>
+          </form>
+          {message && <div className="admin-message" role="status">{message}</div>}
+          {preview && <div className="admin-course-detail advisor-roster-preview">
+            <span className="admin-eyebrow">ADVISOR FOUND</span><h3>{preview.fullName}</h3>
+            <p>{preview.email} · {preview.inAdvisingSystem ? `In the advising system · ${preview.assignedStudentCount} assigned student(s)` : 'Not in the advising system'}</p>
+            {preview.inAdvisingSystem
+              ? <button type="button" className="admin-secondary" disabled={busy} onClick={() => remove(preview)}>Remove from advising system</button>
+              : <button type="button" className="admin-primary" disabled={busy} onClick={() => change(() => coordinatorApi.post('/advisors', { email: preview.email }), preview.fullName)}>Add to advising system</button>}
+          </div>}
+        </div>
+        <footer className="filter-menu-footer"><button type="button" className="admin-secondary" onClick={() => setManageOpen(false)}>Close</button></footer>
+      </aside>
+    </div>}
   </div>;
 }
 
@@ -87,7 +99,10 @@ function AdvisorAssignment({ refreshKey }) {
   const [history, setHistory] = useState([]);
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
-  const [viewMode, setViewMode] = useState('advisor'); // 'advisor' or 'academic'
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const historyPanelRef = useDialogFocus(historyOpen, () => setHistoryOpen(false));
+  const [academicHistoryOpen, setAcademicHistoryOpen] = useState(false);
+  const academicHistoryPanelRef = useDialogFocus(academicHistoryOpen, () => setAcademicHistoryOpen(false));
 
   const load = useCallback(async () => {
     try {
@@ -101,6 +116,7 @@ function AdvisorAssignment({ refreshKey }) {
 
   const loadHistory = async (student) => {
     setSelected(student);
+    setHistoryOpen(true);
     try { setHistory((await coordinatorApi.get(`/students/${student.studentId}/advisor-history`)).data.history); }
     catch (error) { setHistory([]); setMessage(errorText(error, 'Unable to load advisor history.')); }
   };
@@ -124,19 +140,18 @@ function AdvisorAssignment({ refreshKey }) {
     finally { setBusy(false); }
   };
 
-  return <div className="admin-columns">
-    <div className="admin-card">
+  return <div className="advisor-assignment-page">
+    <div className="admin-card advisor-assignment-card">
       <div className="admin-card-title"><div><h3>Advising students</h3><p>Choose an advisor and assign or reassign. Schedules, requests and plans are kept.</p></div></div>
       {message && <div className="admin-message" role="status">{message}</div>}
-      <div className="admin-course-list" style={{ maxHeight: 520 }}>{students.map((student) => {
+      <div className="admin-course-list advisor-assignment-list" style={{ maxHeight: 520 }}>{students.map((student) => {
         const currentAdvisorEmail = student.assignedAdvisor?.email || '';
         const selectedAdvisorEmail = choice[student.studentId] ?? currentAdvisorEmail;
         const canAssign = Boolean(selectedAdvisorEmail) && selectedAdvisorEmail !== currentAdvisorEmail;
         const currentAdvisorIsAvailable = advisors.some((advisor) => advisor.email === currentAdvisorEmail);
-        return <div key={student.id} className={`admin-course-row ${selected?.studentId === student.studentId ? 'selected' : ''}`} style={{ cursor: 'default', gap: 12, flexWrap: 'wrap' }}>
-          <span style={{ flex: '1 1 180px' }}><strong>{student.studentId} · {student.fullName}</strong><small>{student.major} · Semester {student.currentSemester} · {student.assignedAdvisor ? `Advisor: ${student.assignedAdvisor.fullName}` : 'No advisor assigned'}</small></span>
-          <span style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', justifyContent: 'flex-end' }}>
-            <label className="admin-field" style={{ minWidth: 190 }}>
+        return <div key={student.id} className={`admin-course-row advisor-assignment-row ${selected?.studentId === student.studentId ? 'selected' : ''}`}>
+          <span className="advisor-assignment-student"><strong>{student.studentId} · {student.fullName}</strong><small>{student.major} · Semester {student.currentSemester} · {student.assignedAdvisor ? `Advisor: ${student.assignedAdvisor.fullName}` : 'No advisor assigned'}</small></span>
+          <label className="admin-field advisor-assignment-select">
               <span>Assign advisor</span>
               <select
                 aria-label={`Advisor for ${student.fullName}`}
@@ -154,50 +169,46 @@ function AdvisorAssignment({ refreshKey }) {
                 {advisors.map((advisor) => <option key={advisor.id} value={advisor.email}>{advisor.fullName} · {advisor.email}</option>)}
               </select>
             </label>
-            <button className="admin-secondary" onClick={() => { setViewMode('advisor'); loadHistory(student); }}>
+          <span className="advisor-assignment-actions">
+            <button type="button" className="admin-secondary" onClick={() => loadHistory(student)}>
               Advisor History
             </button>
-            <button className="admin-primary" onClick={() => { setViewMode('academic'); setSelected(student); }}>
+            <button type="button" className="admin-primary" onClick={() => { setSelected(student); setAcademicHistoryOpen(true); }}>
               Academic History
             </button>
-            <button className="admin-primary" disabled={busy || !canAssign} onClick={() => assign(student)}>
+            <button type="button" className="admin-primary" disabled={busy || !canAssign} onClick={() => assign(student)}>
               {student.assignedAdvisor ? 'Reassign' : 'Assign'}
             </button>
           </span>
         </div>;
       })}{!students.length && <p>No advising students found.</p>}</div>
     </div>
-  {viewMode === 'advisor' ? (
-    <div className="admin-card">
-      <h3>Advisor history</h3>
-      {!selected ? <p>Select “History” on a student to see their previous advisors.</p> : <>
-        <p>{selected.studentId} · {selected.fullName}</p>
-        <div className="admin-slot-list">{history.map((entry) => (
-          <article key={entry._id}>
-            <strong style={{ textTransform: 'capitalize' }}>{entry.action}{entry.advisorName ? ` →
-  ${entry.advisorName}` : ''}</strong>
+  {historyOpen && <div className="filter-menu-overlay" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setHistoryOpen(false); }}>
+    <aside ref={historyPanelRef} className="filter-menu-panel" role="dialog" aria-modal="true" aria-labelledby="advisor-history-panel-title" tabIndex={-1}>
+      <header className="filter-menu-header"><div><span className="admin-eyebrow">COORDINATION</span><h2 id="advisor-history-panel-title">Advisor history</h2></div><button type="button" className="filter-menu-close" aria-label="Close advisor history" onClick={() => setHistoryOpen(false)}>×</button></header>
+      <div className="filter-menu-content advisor-history-panel-content">
+        {selected && <><p><strong>{selected.studentId}</strong> · {selected.fullName}</p>
+          <div className="admin-slot-list">{history.map((entry) => <article key={entry._id}>
+            <strong style={{ textTransform: 'capitalize' }}>{entry.action}{entry.advisorName ? ` → ${entry.advisorName}` : ''}</strong>
             {entry.previousAdvisorName && <span>Previous advisor: {entry.previousAdvisorName}</span>}
-            {entry.reason && <span>Reason: {entry.reason}</span>} 
-            <span>{new Date(entry.createdAt).toLocaleString()}{entry.performedByName ? ` · by
-  ${entry.performedByName}` : ''}</span>
-          </article>
-        ))}
-        {!history.length && <p>No advisor changes recorded yet.</p>}
-        </div>
-      </>}
-    </div>
-  ) : (
-    <div className="admin-card">
-      {selected ? (
-        <AcademicHistory 
-          studentId={selected.studentId} 
-          onBack={() => setViewMode('advisor')}
-        />
-      ) : (
-        <p>Select “Academic History” on a student to view their transcript.</p>
-      )}
-    </div>
-  )}
+            {entry.reason && <span>Reason: {entry.reason}</span>}
+            <span>{new Date(entry.createdAt).toLocaleString()}{entry.performedByName ? ` · by ${entry.performedByName}` : ''}</span>
+          </article>)}
+          {!history.length && <p>No advisor changes recorded yet.</p>}</div>
+        </>}
+      </div>
+      <footer className="filter-menu-footer"><button type="button" className="admin-secondary" onClick={() => setHistoryOpen(false)}>Close</button></footer>
+    </aside>
+  </div>}
+
+  {academicHistoryOpen && selected && <div className="filter-menu-overlay" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setAcademicHistoryOpen(false); }}>
+    <aside ref={academicHistoryPanelRef} className="filter-menu-panel advisor-academic-history-panel" role="dialog" aria-modal="true" aria-labelledby="advisor-academic-history-title" tabIndex={-1}>
+      <header className="filter-menu-header"><div><span className="admin-eyebrow">COORDINATION</span><h2 id="advisor-academic-history-title">Academic history</h2><p>{selected.studentId} · {selected.fullName}</p></div><button type="button" className="filter-menu-close" aria-label="Close academic history" onClick={() => setAcademicHistoryOpen(false)}>×</button></header>
+      <div className="filter-menu-content advisor-academic-history-content">
+        <AcademicHistory studentId={selected.id} onBack={() => setAcademicHistoryOpen(false)} />
+      </div>
+    </aside>
+  </div>}
 
   </div>;
 }

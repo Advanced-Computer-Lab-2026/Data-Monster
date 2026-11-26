@@ -17,6 +17,8 @@ import AsyncState from '../components/AsyncState.jsx';
 
 const emptyEntry = () => ({ courseId: '', offeringId: '', slotId: '' });
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const ordinal = (number) => `${number}${number % 100 >= 11 && number % 100 <= 13 ? 'th' : ({ 1: 'st', 2: 'nd', 3: 'rd' }[number % 10] || 'th')}`;
+const standardStudyGroupName = (semester, group) => `${ordinal(Number(semester))} Semester - Group ${group}`;
 
 function TodayClassesSummary({ schedule }) {
   const today = WEEKDAYS[new Date().getDay()];
@@ -92,6 +94,14 @@ export default function Schedules({ user, initialStudentTab = 'schedule' }) {
   const [highlightedClassKey] = useState(() => new URLSearchParams(window.location.search).get('scheduleClass') || '');
   const [activeStaffSection, setActiveStaffSection] = useState('draft');
   const [activeStudentTab, setActiveStudentTab] = useState(initialStudentTab);
+  const [templatePanelOpen, setTemplatePanelOpen] = useState(false);
+  const [assignmentPanelOpen, setAssignmentPanelOpen] = useState(false);
+  const [templateBlockingIssues, setTemplateBlockingIssues] = useState([]);
+  const [templatePanelMessage, setTemplatePanelMessage] = useState('');
+  const [assignmentPanelMessage, setAssignmentPanelMessage] = useState('');
+  const templatePanelRef = useDialogFocus(templatePanelOpen, () => setTemplatePanelOpen(false));
+  const assignmentPanelRef = useDialogFocus(assignmentPanelOpen, () => setAssignmentPanelOpen(false));
+  useEffect(() => { setTemplateBlockingIssues([]); }, [major, semester, studyGroup, termId, entries]);
   const handleDraftEditorChange = useCallback((open) => setActiveStaffSection(open ? 'draft-editor' : 'draft'), []);
 
   const loadOptions = useCallback(async () => {
@@ -195,9 +205,9 @@ export default function Schedules({ user, initialStudentTab = 'schedule' }) {
 
   const advisingStudents = viewableStudents.filter((student) => student.studentType === 'advising');
   const studentSearchQuery = advisingStudentSearch.toLowerCase().replace(/[^a-z0-9]/g, '');
-  const matchingAdvisingStudents = advisingStudents.filter((student) => `${student.fullName} ${student.studentId}`.toLowerCase().replace(/[^a-z0-9]/g, '').includes(studentSearchQuery));
+  const matchingAdvisingStudents = advisingStudents.filter((student) => `${student.fullName} ${student.studentId} ${student.email || ''}`.toLowerCase().replace(/[^a-z0-9]/g, '').includes(studentSearchQuery));
   const viewStudentSearchQuery = viewStudentSearch.toLowerCase().replace(/[^a-z0-9]/g, '');
-  const matchingViewableStudents = viewableStudents.filter((student) => `${student.fullName} ${student.studentId}`.toLowerCase().replace(/[^a-z0-9]/g, '').includes(viewStudentSearchQuery));
+  const matchingViewableStudents = viewableStudents.filter((student) => `${student.fullName} ${student.studentId} ${student.email || ''}`.toLowerCase().replace(/[^a-z0-9]/g, '').includes(viewStudentSearchQuery));
   const selectedAdvisingStudent = advisingStudents.find((student) => String(student.id) === String(advisingStudentId)) || null;
 
   const showUpdatedStudentSchedule = useCallback(async (studentRecordId, selectedTermId) => {
@@ -227,37 +237,47 @@ export default function Schedules({ user, initialStudentTab = 'schedule' }) {
     return () => { active = false; };
   }, [isCoordinator, students, assignStudentId, termId, templates]);
 
-  const loadTemplate = async (showStatus = true) => {
-    if (!termId || !studyGroup.trim()) { setMessage('Select a term and enter a study group to load its template.'); return; }
+  const loadTemplate = async (showStatus = true, overrides = {}) => {
+    const selectedMajor = overrides.major ?? major;
+    const selectedSemester = String(overrides.semester ?? semester);
+    const selectedStudyGroup = String(overrides.studyGroup ?? studyGroup).trim();
+    const selectedTermId = overrides.termId ?? termId;
+    if (!selectedTermId || !selectedStudyGroup) { setTemplatePanelMessage('Select a term and enter a study group to load its template.'); return; }
     try {
-      const { data } = await schedulesApi.get('/templates', { params: { major, semester, studyGroup, termId } });
+      const { data } = await schedulesApi.get('/templates', { params: { major: selectedMajor, semester: selectedSemester, studyGroup: selectedStudyGroup, termId: selectedTermId } });
       const found = data.templates[0];
       setEntries(found?.entries.map((entry) => ({ courseId: entry.course?._id, offeringId: entry.offering?._id, slotId: entry.slot })) || [emptyEntry()]);
       setTemplates(data.templates);
-      if (showStatus) setMessage(found ? 'Template loaded for editing.' : 'No template exists for this group yet.');
-    } catch (error) { setMessage(error.response?.data?.message || 'Unable to load template.'); }
+      setMajor(selectedMajor); setSemester(selectedSemester); setStudyGroup(selectedStudyGroup); setTermId(selectedTermId);
+      setTemplatePanelMessage(showStatus || !found ? (found ? 'Template loaded for editing.' : 'No template exists for this group yet.') : '');
+    } catch (error) { setTemplatePanelMessage(error.response?.data?.message || 'Unable to load template.'); }
   };
 
   const saveTemplate = async (event) => {
-    event.preventDefault(); setMessage('');
-    if (!termId || !studyGroup.trim()) { setMessage('Choose an academic term and enter a study group.'); return; }
+    event.preventDefault(); setMessage(''); setTemplatePanelMessage('');
+    setTemplateBlockingIssues([]);
+    if (!termId || !studyGroup.trim()) { setTemplatePanelMessage('Choose an academic term and enter a study group.'); return; }
     const periodIssues = getPeriodLimitIssues(entries, offerings);
-    if (periodIssues.length) { setMessage(periodIssues.join(' ')); return; }
-    if (!termOfferings.length) { setMessage('No published offerings match this term, major, and semester. Publish the course offerings first.'); return; }
+    if (periodIssues.length) { setTemplatePanelMessage(periodIssues.join(' ')); return; }
+    if (!termOfferings.length) { setTemplatePanelMessage('No published offerings match this term, major, and semester. Publish the course offerings first.'); return; }
     if (!entries.length || entries.some((entry) => !entry.courseId || !entry.offeringId || !entry.slotId)) {
-      setMessage('Complete the course, offering, and teaching group for every row before saving.');
+      setTemplatePanelMessage('Complete the course, offering, and teaching group for every row before saving.');
       return;
     }
     setBusy(true);
     try {
       await schedulesApi.put('/templates', { major, semester: Number(semester), studyGroup: studyGroup.trim(), termId, entries });
-      await loadTemplate(false); setMessage('Standard schedule template saved.');
-    } catch (error) { setMessage(error.response?.data?.message || 'Unable to save template.'); }
+      await loadTemplate(false); setMessage('Standard schedule template saved.'); setTemplatePanelOpen(false);
+    } catch (error) {
+      setTemplatePanelMessage(error.response?.data?.message || 'Unable to save template.');
+      const issues = error.response?.data?.blockingIssues;
+      setTemplateBlockingIssues(Array.isArray(issues) ? issues : []);
+    }
     finally { setBusy(false); }
   };
 
   const assignTemplate = async (event) => {
-    event.preventDefault(); setBusy(true); setMessage('');
+    event.preventDefault(); setBusy(true); setMessage(''); setAssignmentPanelMessage('');
     try {
       const { data } = await schedulesApi.put(`/students/${encodeURIComponent(assignStudentId)}/standard-template`, { termId, studyGroup: assignStudyGroup });
       const selectedStudent = students.find((student) => student.id === assignStudentId);
@@ -267,7 +287,8 @@ export default function Schedules({ user, initialStudentTab = 'schedule' }) {
       setSchedule(scheduleData.schedule);
       setScheduleStudentName(scheduleData.student.fullName || '');
       setMessage(`${data.message} · ${scheduleData.student.fullName} · ${scheduleData.schedule.totalCreditHours} credit hours`);
-    } catch (error) { setMessage(error.response?.data?.message || 'Unable to assign the standard schedule.'); }
+      setAssignmentPanelOpen(false);
+    } catch (error) { setAssignmentPanelMessage(error.response?.data?.message || 'Unable to assign the standard schedule.'); }
     finally { setBusy(false); }
   };
 
@@ -425,7 +446,7 @@ export default function Schedules({ user, initialStudentTab = 'schedule' }) {
     {isScheduleManager && <section id="schedule-draft-panel" role="tabpanel" tabIndex={0} hidden={!['draft', 'draft-editor'].includes(activeStaffSection)} className="schedule-management-section schedule-tab-panel" aria-labelledby="schedule-draft-tab" aria-busy={viewableStudentsLoading}>
       {activeStaffSection !== 'draft-editor' && <header className="schedule-management-section-heading"><div><span className="admin-eyebrow">ADVISING WORKFLOW</span><h3 id="advising-tools-heading">Advising schedules</h3></div></header>}
       {activeStaffSection !== 'draft-editor' && <div className="schedule-management-student-picker">
-        <div className="admin-field schedule-management-student-search"><label htmlFor="draft-review-student">Select advising student</label><div className="schedule-student-combobox"><input id="draft-review-student" type="search" autoComplete="off" role="combobox" aria-autocomplete="list" aria-expanded={advisingStudentSearchOpen} aria-controls="draft-review-student-options" aria-activedescendant={activeAdvisingStudentIndex >= 0 && matchingAdvisingStudents[activeAdvisingStudentIndex] ? `draft-review-student-option-${activeAdvisingStudentIndex}` : undefined} aria-describedby="draft-review-student-count" aria-label="Search advising students by name or student ID" value={advisingStudentSearch} placeholder="Search by name or student ID" onFocus={() => setAdvisingStudentSearchOpen(true)} onBlur={() => window.setTimeout(() => setAdvisingStudentSearchOpen(false), 120)} onKeyDown={(event) => {
+        <div className="admin-field schedule-management-student-search"><label htmlFor="draft-review-student">Select advising student</label><div className="schedule-student-combobox"><input id="draft-review-student" type="search" autoComplete="off" role="combobox" aria-autocomplete="list" aria-expanded={advisingStudentSearchOpen} aria-controls="draft-review-student-options" aria-activedescendant={activeAdvisingStudentIndex >= 0 && matchingAdvisingStudents[activeAdvisingStudentIndex] ? `draft-review-student-option-${activeAdvisingStudentIndex}` : undefined} aria-describedby="draft-review-student-count" aria-label="Search advising students by name, student ID, or email" value={advisingStudentSearch} placeholder="Search by name, student ID, or email" onFocus={() => setAdvisingStudentSearchOpen(true)} onBlur={() => window.setTimeout(() => setAdvisingStudentSearchOpen(false), 120)} onKeyDown={(event) => {
           if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
             event.preventDefault();
             setAdvisingStudentSearchOpen(true);
@@ -461,14 +482,17 @@ export default function Schedules({ user, initialStudentTab = 'schedule' }) {
           </div>}
           <span id="draft-review-student-count" className="visually-hidden" role="status" aria-live="polite">{`${matchingAdvisingStudents.length} matching ${matchingAdvisingStudents.length === 1 ? 'student' : 'students'}${activeAdvisingStudentIndex >= 0 ? `; ${matchingAdvisingStudents[activeAdvisingStudentIndex]?.fullName || ''} highlighted` : ''}`}</span>
         </div>
-        <label className="admin-field">Academic term<select value={draftReviewTermId} onChange={(event) => setDraftReviewTermId(event.target.value)}><option value="">Select term</option>{draftReviewTerms.map((term) => <option key={term.id} value={term.id}>{term.name} · {term.academicYear}</option>)}</select></label>
+        <div className="admin-field schedule-management-term-field"><label htmlFor="draft-review-term">Academic term</label><select id="draft-review-term" value={draftReviewTermId} onChange={(event) => setDraftReviewTermId(event.target.value)}><option value="">Select term</option>{draftReviewTerms.map((term) => <option key={term.id} value={term.id}>{term.name} · {term.academicYear}</option>)}</select></div>
       </div>}
       <div className="schedule-management-card-stack"><div hidden={activeStaffSection === 'draft-editor'} className="schedule-tab-panel"><AdvisingScheduleAssignment studentId={advisingStudentId} termId={draftReviewTermId} key={`assignment-${advisingStudentId}-${draftReviewTermId}`} /></div><AdvisingDraftPanel studentId={advisingStudentId} termId={draftReviewTermId} key={`draft-${advisingStudentId}-${draftReviewTermId}`} onScheduleUpdated={showUpdatedStudentSchedule} onEditorOpenChange={handleDraftEditorChange} canProcessSchedule canRequestMandatoryRemoval={user.role === 'advisor'} /><div hidden={activeStaffSection === 'draft-editor'} className="schedule-tab-panel"><AdvisorPreferencesPanel student={selectedAdvisingStudent} termId={draftReviewTermId} key={`preferences-${advisingStudentId}-${draftReviewTermId}`} /></div></div>
     </section>}
     {isCoordinator && <section id="schedule-templates-panel" role="tabpanel" tabIndex={0} hidden={activeStaffSection !== 'templates'} className="schedule-management-section schedule-tab-panel" aria-labelledby="schedule-templates-tab">
       <header className="schedule-management-section-heading"><div><span className="admin-eyebrow">COORDINATOR TOOLS</span><h3 id="standard-schedules-heading">Standard schedule templates</h3><p>Create and update templates for a major, semester, study group and academic term.</p></div></header>
-      <div className="schedule-management-card-stack"><form className="admin-card admin-form admin-template" onSubmit={saveTemplate}>
-      <h3>Standard schedule templates</h3><p>Create or update the standard student timetable for a major, semester, study group and term. Published offerings only.</p>
+      <div className="schedule-management-card-stack schedule-template-actions">
+        <article className="admin-card schedule-template-action-card"><div><span className="admin-eyebrow">TEMPLATE SETUP</span><h3>Build a standard schedule</h3><p>Choose a major, semester, study group and term, then add published course offerings and teaching groups.</p><div className="schedule-template-summary"><span><small>Major</small><strong>{major}</strong></span><span><small>Semester</small><strong>{semester}</strong></span><span><small>Study group</small><strong>{studyGroup || 'Not selected'}</strong></span><span><small>Academic term</small><strong>{terms.find((term) => String(term._id) === String(termId))?.name || 'Not selected'}</strong></span></div></div><div className="schedule-template-card-actions"><button type="button" className="admin-primary" onClick={() => { setAssignmentPanelOpen(false); setAssignmentPanelMessage(''); setTemplatePanelMessage(''); setTemplateBlockingIssues([]); setTemplatePanelOpen(true); }}>Open template editor</button>{templates.length > 0 && <span className="schedule-template-loaded-status">Existing template loaded</span>}</div></article>
+        <article className="admin-card schedule-template-action-card"><div><span className="admin-eyebrow">STUDENT ASSIGNMENT</span><h3>Assign a standard schedule</h3><p>Apply a matching group template to a normal student. Their schedule can be replaced by assigning again.</p><div className="schedule-template-summary"><span><small>Normal students</small><strong>{students.length}</strong></span><span><small>Available groups</small><strong>{assignmentGroups.length}</strong></span><span><small>Selected term</small><strong>{terms.find((term) => String(term._id) === String(termId))?.name || 'Not selected'}</strong></span></div></div><div className="schedule-template-card-actions"><button type="button" className="admin-primary" onClick={() => { setTemplatePanelOpen(false); setTemplatePanelMessage(''); setTemplateBlockingIssues([]); setAssignmentPanelMessage(''); setAssignmentPanelOpen(true); }}>Open assignment panel</button></div></article>
+      </div>
+      {templatePanelOpen && <div className="filter-menu-overlay schedule-template-overlay" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setTemplatePanelOpen(false); }}><aside ref={templatePanelRef} tabIndex={-1} className="filter-menu-panel schedule-template-drawer" role="dialog" aria-modal="true" aria-labelledby="schedule-template-editor-title"><header className="filter-menu-header"><div><span className="admin-eyebrow">TEMPLATE SETUP</span><h2 id="schedule-template-editor-title">Build a standard schedule</h2><p>Define the student group and its published course sections.</p></div><button type="button" className="filter-menu-close" aria-label="Close template editor" onClick={() => setTemplatePanelOpen(false)}>×</button></header><div className="filter-menu-content schedule-template-panel-content"><form className="admin-form admin-template" onSubmit={saveTemplate}>
       <div className="admin-form-grid">
         <label className="admin-field">Major<select value={major} onChange={(e) => setMajor(e.target.value)}><option>CS</option><option>DMET</option></select></label>
         <label className="admin-field">Semester<select value={semester} onChange={(e) => setSemester(e.target.value)}>{Array.from({ length: 10 }, (_, i) => <option key={i + 1}>{i + 1}</option>)}</select></label>
@@ -476,6 +500,8 @@ export default function Schedules({ user, initialStudentTab = 'schedule' }) {
         <label className="admin-field">Academic term<select value={termId} onChange={(e) => setTermId(e.target.value)} required>{terms.map((term) => <option key={term._id} value={term._id}>{term.name} · {term.academicYear}</option>)}</select></label>
       </div>
       <button type="button" className="admin-secondary" onClick={loadTemplate}>Load existing template</button>
+      {templatePanelMessage && <div className="admin-message" role="alert">{templatePanelMessage}</div>}
+      {templateBlockingIssues.length > 0 && <div className="admin-message schedule-template-blocking-issues" role="alert"><strong>Complete these required courses and teaching groups:</strong><ul>{templateBlockingIssues.map((issue, index) => <li key={`${issue}-${index}`}>{issue}</li>)}</ul></div>}
       <div className="admin-slot-heading"><h4>Course teaching groups</h4><button type="button" className="admin-secondary" onClick={() => setEntries((current) => [...current, emptyEntry()])}>Add course</button></div>
       <p className="schedule-period-limit-hint">Each day has five periods: 8:15–9:45, 10:00–11:30, 11:45–1:15, 1:45–3:15 and 3:45–5:15. Courses at the same time count as one period.</p>
       {templatePeriodIssues.length > 0 && <div className="admin-message schedule-period-limit-error" role="alert">{templatePeriodIssues.join(' ')}</div>}
@@ -491,12 +517,12 @@ export default function Schedules({ user, initialStudentTab = 'schedule' }) {
       })}
       <button className="admin-primary" disabled={busy || !entries.length || templatePeriodIssues.length > 0}>Save template</button>
       {templates.length > 0 && <p>Existing template loaded.</p>}
-      </form>
-      <form className="admin-card admin-form" onSubmit={assignTemplate}>
-        <h3>Assign a standard schedule</h3><p>Choose a normal student, term and matching group to create or replace their standard schedule.</p>
+      </form></div></aside></div>}
+      {assignmentPanelOpen && <div className="filter-menu-overlay schedule-template-overlay" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setAssignmentPanelOpen(false); }}><aside ref={assignmentPanelRef} tabIndex={-1} className="filter-menu-panel schedule-template-drawer schedule-assignment-drawer" role="dialog" aria-modal="true" aria-labelledby="schedule-template-assignment-title"><header className="filter-menu-header"><div><span className="admin-eyebrow">STUDENT ASSIGNMENT</span><h2 id="schedule-template-assignment-title">Assign a standard schedule</h2><p>Choose a normal student, term and matching group.</p></div><button type="button" className="filter-menu-close" aria-label="Close assignment panel" onClick={() => setAssignmentPanelOpen(false)}>×</button></header><div className="filter-menu-content schedule-template-panel-content"><form className="admin-form" onSubmit={assignTemplate}>
+        {assignmentPanelMessage && <div className="admin-message" role="alert">{assignmentPanelMessage}</div>}
         <div className="schedule-viewer-controls"><label className="admin-field">Normal student<select value={assignStudentId} onChange={(event) => setAssignStudentId(event.target.value)} required><option value="">Select student</option>{students.map((student) => <option key={student.id} value={student.id}>{student.fullName} · {student.studentId}</option>)}</select></label><label className="admin-field">Term<select value={termId} onChange={(event) => setTermId(event.target.value)} required>{terms.map((term) => <option key={term._id} value={term._id}>{term.name} · {term.academicYear}</option>)}</select></label><label className="admin-field">Standard schedule group<select value={assignStudyGroup} onChange={(event) => setAssignStudyGroup(event.target.value)} required disabled={!assignmentGroups.length}><option value="">{assignmentGroups.length ? 'Select group' : 'No templates for this student and term'}</option>{assignmentGroups.map((group) => <option key={group} value={group}>{group}</option>)}</select></label><button className="admin-primary" disabled={busy || !assignStudentId || !assignStudyGroup}>Assign or reassign</button></div>
-      </form>
-    </div></section>}
+      </form></div></aside></div>}
+    </section>}
     {(isStudent || isScheduleManager || isAdministrator) && <section id={isStudent ? 'student-schedule-panel' : 'student-schedule-lookup-panel'} role={isStudent || isScheduleManager ? 'tabpanel' : undefined} tabIndex={isStudent || isScheduleManager ? 0 : undefined} hidden={isStudent ? activeStudentTab !== 'schedule' : isScheduleManager && activeStaffSection !== 'student-schedules'} className="schedule-management-section schedule-tab-panel" aria-labelledby={isStudent ? 'student-schedule-tab' : isScheduleManager ? 'schedule-view-tab' : 'student-schedule-lookup-heading'} aria-busy={scheduleLoading || viewableStudentsLoading}>
       {!isStudent && <header className="schedule-management-section-heading"><div><span className="admin-eyebrow">SCHEDULE LOOKUP</span><h3 id="student-schedule-lookup-heading">Find a student schedule</h3>{isAdministrator && <span className="schedule-read-only-badge" aria-label="Read-only schedule view">Read-only</span>}</div>{isScheduleManager && schedule && <button type="button" className="schedule-print-button" onClick={() => window.print()} aria-label="Print schedule"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 8V3h10v5M7 17H5a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v4h-2M7 14h10v7H7z"/><path d="M17 11h.01"/></svg>Print Schedule</button>}</header>}
       <div className="schedule-management-card-stack">
@@ -504,7 +530,7 @@ export default function Schedules({ user, initialStudentTab = 'schedule' }) {
       {!isStudent && <div className="schedule-viewer-controls">
         {['advisor', 'coordinator', 'administrator'].includes(user.role) ? <div className="admin-field schedule-management-student-search">
           <label htmlFor="schedule-lookup-student">Find a student</label>
-          <div className="schedule-student-combobox"><input id="schedule-lookup-student" type="search" autoComplete="off" role="combobox" aria-autocomplete="list" aria-expanded={viewStudentSearchOpen} aria-controls="schedule-lookup-student-options" aria-activedescendant={activeViewStudentIndex >= 0 && matchingViewableStudents[activeViewStudentIndex] ? `schedule-lookup-option-${activeViewStudentIndex}` : undefined} aria-describedby="schedule-lookup-result-count" value={viewStudentSearch} placeholder="Search by name or student ID" onFocus={() => setViewStudentSearchOpen(true)} onBlur={() => window.setTimeout(() => setViewStudentSearchOpen(false), 120)} onKeyDown={(event) => {
+          <div className="schedule-student-combobox"><input id="schedule-lookup-student" type="search" autoComplete="off" role="combobox" aria-autocomplete="list" aria-expanded={viewStudentSearchOpen} aria-controls="schedule-lookup-student-options" aria-activedescendant={activeViewStudentIndex >= 0 && matchingViewableStudents[activeViewStudentIndex] ? `schedule-lookup-option-${activeViewStudentIndex}` : undefined} aria-describedby="schedule-lookup-result-count" value={viewStudentSearch} placeholder="Search by name, student ID, or email" onFocus={() => setViewStudentSearchOpen(true)} onBlur={() => window.setTimeout(() => setViewStudentSearchOpen(false), 120)} onKeyDown={(event) => {
             if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
               event.preventDefault();
               setViewStudentSearchOpen(true);

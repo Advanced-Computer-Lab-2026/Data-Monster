@@ -2,6 +2,7 @@ import React, { createContext, useCallback, useContext, useEffect, useRef, useSt
 
 const ConfirmationContext = createContext(null);
 const ACTIONS = {
+  activate: { title: 'Confirm Activation', verb: 'activate', button: 'Activate Account', progress: 'Activating…' },
   delete: { title: 'Confirm Deletion', verb: 'delete', button: 'Confirm Delete', progress: 'Deleting…' },
   remove: { title: 'Confirm Removal', verb: 'remove', button: 'Confirm Remove', progress: 'Removing…' },
   unassign: { title: 'Confirm Unassignment', verb: 'unassign', button: 'Confirm Unassign', progress: 'Unassigning…' },
@@ -16,6 +17,10 @@ export function useConfirmation() {
 
 function TrashIcon() {
   return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3m3 0-.9 13H6.9L6 7m4 4v5m4-5v5" /></svg>;
+}
+
+function ActivationIcon() {
+  return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7 10 17l-5-5" /><path d="M12 3a9 9 0 1 0 9 9" /></svg>;
 }
 
 export default function ConfirmationProvider({ children }) {
@@ -102,8 +107,8 @@ export default function ConfirmationProvider({ children }) {
   return <ConfirmationContext.Provider value={{ requestConfirmation, notify }}>
     {children}
     {dialog && <div className="global-confirm-overlay" onMouseDown={(event) => { if (event.target === event.currentTarget) closeDialog(); }}>
-      <section ref={dialogRef} className="global-confirm-modal" role="alertdialog" aria-modal="true" aria-labelledby="global-confirm-title" aria-describedby="global-confirm-description">
-        <div className="global-confirm-icon"><TrashIcon /></div>
+      <section ref={dialogRef} className={`global-confirm-modal${dialog.action === 'activate' ? ' is-positive' : ''}`} role="alertdialog" aria-modal="true" aria-labelledby="global-confirm-title" aria-describedby="global-confirm-description">
+        <div className="global-confirm-icon">{dialog.action === 'activate' ? <ActivationIcon /> : <TrashIcon />}</div>
         <h2 id="global-confirm-title">{dialog.title || action.title}</h2>
         <p id="global-confirm-description">{description}</p>
         <div className="global-confirm-actions">
