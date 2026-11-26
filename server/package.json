@@ -26,7 +26,6 @@
     "seed:schedules": "node seedSchedules.js",
     "seed:all": "node seedAll.js"
   },
-
   "keywords": [],
   "author": "",
   "license": "ISC",
@@ -38,7 +37,8 @@
     "express": "^5.2.1",
     "mongoose": "^9.10.3",
     "nodemailer": "^10.0.15",
-    "react-router-dom": "^7.18.4"
+    "react-router-dom": "^7.18.4",
+    "stripe": "^23.2.0"
   },
   "devDependencies": {
     "nodemon": "^3.1.14"

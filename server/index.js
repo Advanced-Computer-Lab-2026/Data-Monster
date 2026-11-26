@@ -11,6 +11,7 @@ const scheduleRoutes = require('./routes/scheduleRoutes');
 const preferenceRoutes = require('./routes/preferenceRoutes');
 const calendarRoutes = require('./routes/calendarRoutes');
 const { startAdvisingDeadlineReminders } = require('./services/advisingDeadlineReminders');
+const { stripeWebhook } = require('./controllers/extraHoursPaymentController');
 
 dotenv.config();
 connectDB().then(() => startAdvisingDeadlineReminders());
@@ -29,8 +30,10 @@ app.use((req, res, next) => {
   next();
 });
 
-app.use(express.json());
 app.use(cors());
+// Stripe signature checks require the untouched request body.
+app.post('/api/stripe/webhook', express.raw({ type: 'application/json' }), stripeWebhook);
+app.use(express.json());
 app.use('/api/auth', authRoutes);
 app.use('/api/students', studentRoutes);
 app.use('/api/admin', adminRoutes);

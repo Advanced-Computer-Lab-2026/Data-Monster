@@ -3,11 +3,123 @@ const mongoose = require('mongoose');
 const StudentActionRequest = require('../models/StudentActionRequest');
 const StudentSchedule = require('../models/StudentSchedule');
 const WalletTransaction = require('../models/WalletTransaction');
+const User = require('../models/User');
+const Stripe = require('stripe');
 const { notifyUser } = require('../services/notifications');
 const { SimplePdf } = require('../utils/simplePdf');
 
 const PAYMENT_STATES = ['Awaiting Payment Choice', 'Paid', 'Deferred to Next Installment', 'Failed', 'Cancelled', 'Refunded'];
 const openPaymentStates = ['Awaiting Payment Choice', 'Failed', 'Cancelled'];
+
+function stripeClient() {
+  const secret = process.env.STRIPE_SECRET_KEY;
+  if (!secret || !secret.startsWith('sk_test_')) {
+    throw Object.assign(new Error('Stripe test mode is not configured. Set STRIPE_SECRET_KEY to an sk_test_ key.'), { status: 503 });
+  }
+  return new Stripe(secret);
+}
+
+function clientBaseUrl() {
+  return String(process.env.CLIENT_URL || 'http://localhost:5001').replace(/\/$/, '');
+}
+
+async function markStripeSessionPaid(session) {
+  if (!session || session.mode !== 'payment' || session.payment_status !== 'paid') return false;
+  const { requestId, studentId } = session.metadata || {};
+  if (!mongoose.isValidObjectId(requestId) || !mongoose.isValidObjectId(studentId)) return false;
+  const request = await StudentActionRequest.findOne({ _id: requestId, student: studentId, type: 'extraHours' });
+  if (!request) return false;
+  const extra = request.extraHours || {};
+  if (String(extra.stripeCheckoutSessionId || '') !== String(session.id)) return false;
+  if (extra.paymentStatus === 'Paid') return true;
+  if (request.status !== 'approved' || !openPaymentStates.includes(extra.paymentStatus)) return false;
+  const amount = amountFor(request);
+  if (!amount || Number(session.amount_total) !== Math.round(amount * 100) || String(session.currency).toLowerCase() !== 'egp') return false;
+
+  const paymentReference = typeof session.payment_intent === 'string' ? session.payment_intent : session.id;
+  const updated = await StudentActionRequest.updateOne(
+    { _id: request._id, status: 'approved', 'extraHours.paymentStatus': extra.paymentStatus, 'extraHours.settlementOption': 'gateway', 'extraHours.stripeCheckoutSessionId': session.id },
+    {
+      $set: {
+        status: 'settled',
+        'extraHours.paymentStatus': 'Paid',
+        'extraHours.transactionReference': paymentReference,
+        'extraHours.stripePaymentIntentId': typeof session.payment_intent === 'string' ? session.payment_intent : '',
+        'extraHours.confirmationDate': new Date()
+      },
+      $push: { 'extraHours.history': { status: 'Paid', at: new Date(), reference: paymentReference, note: 'Stripe Checkout payment confirmed' } }
+    }
+  );
+  if (!updated.modifiedCount) {
+    const fresh = await StudentActionRequest.findById(request._id).select('extraHours.paymentStatus').lean();
+    return fresh?.extraHours?.paymentStatus === 'Paid';
+  }
+
+  const settled = await StudentActionRequest.findById(request._id);
+  await activateApprovedCourses(settled);
+  const student = await User.findById(studentId);
+  if (student) await notifyUser(student, 'Extra-hours payment received', `Your extra-hours payment of EGP ${amount.toFixed(2)} was successful. Reference: ${paymentReference}.`);
+  return true;
+}
+
+async function markStripeSessionCancelled(session) {
+  const { requestId, studentId } = session?.metadata || {};
+  if (!mongoose.isValidObjectId(requestId) || !mongoose.isValidObjectId(studentId)) return false;
+  const updated = await StudentActionRequest.updateOne(
+    { _id: requestId, student: studentId, type: 'extraHours', status: 'approved', 'extraHours.stripeCheckoutSessionId': session.id, 'extraHours.paymentStatus': 'Awaiting Payment Choice' },
+    {
+      $set: { 'extraHours.paymentStatus': 'Cancelled', 'extraHours.confirmationDate': new Date() },
+      $push: { 'extraHours.history': { status: 'Cancelled', at: new Date(), reference: session.id, note: 'Stripe Checkout was cancelled or expired before payment' } }
+    }
+  );
+  return Boolean(updated.modifiedCount);
+}
+
+exports.stripeWebhook = async (req, res) => {
+  let event;
+  try {
+    const secret = process.env.STRIPE_WEBHOOK_SECRET;
+    if (!secret) return res.status(503).send('Stripe webhook is not configured');
+    event = stripeClient().webhooks.constructEvent(req.body, req.headers['stripe-signature'], secret);
+  } catch (error) {
+    return res.status(400).send(`Webhook signature verification failed: ${error.message}`);
+  }
+  try {
+    if (event.type === 'checkout.session.completed' || event.type === 'checkout.session.async_payment_succeeded') {
+      await markStripeSessionPaid(event.data.object);
+    } else if (event.type === 'checkout.session.expired') {
+      await markStripeSessionCancelled(event.data.object);
+    }
+    return res.json({ received: true });
+  } catch (error) {
+    console.error('Stripe webhook processing failed:', error.message);
+    return res.status(500).send('Webhook processing failed');
+  }
+};
+
+exports.confirmStripeCheckoutReturn = async (req, res) => {
+  try {
+    const sessionId = String(req.query.session_id || '');
+    if (!sessionId) return res.status(400).json({ message: 'Stripe Checkout session ID is required' });
+    const request = await findPaymentRequest(req.params.requestId, req.user._id);
+    if (!request || String(request.extraHours?.stripeCheckoutSessionId || '') !== sessionId) return res.status(404).json({ message: 'Checkout session not found for this request' });
+    const stripe = stripeClient();
+    let session = await stripe.checkout.sessions.retrieve(sessionId);
+    if (String(session.metadata?.requestId || '') !== String(request._id) || String(session.metadata?.studentId || '') !== String(req.user._id)) {
+      return res.status(403).json({ message: 'Checkout session does not belong to this request' });
+    }
+    if (session.payment_status === 'paid') {
+      await markStripeSessionPaid(session);
+    } else if (req.query.result === 'cancelled' && session.status === 'open') {
+      session = await stripe.checkout.sessions.expire(session.id);
+      await markStripeSessionCancelled(session);
+    }
+    const current = await StudentActionRequest.findById(request._id).select('extraHours.paymentStatus extraHours.transactionReference').lean();
+    return res.json({ paymentStatus: current?.extraHours?.paymentStatus || 'Awaiting Payment Choice', reference: current?.extraHours?.transactionReference || null });
+  } catch (error) {
+    return res.status(error.status || 500).json({ message: error.status ? error.message : 'Unable to verify the Stripe Checkout result' });
+  }
+};
 
 function reference(prefix) {
   return `${prefix}-${crypto.randomUUID().split('-')[0].toUpperCase()}`;
@@ -49,9 +161,8 @@ exports.getPaymentOptions = async (req, res) => {
 };
 
 exports.payExtraHours = async (req, res) => {
-  const { method, gatewayOutcome = 'success' } = req.body || {};
+  const { method } = req.body || {};
   if (!['wallet', 'gateway'].includes(method)) return res.status(400).json({ message: 'Choose wallet or gateway payment' });
-  if (method === 'gateway' && !['success', 'failed', 'cancelled'].includes(gatewayOutcome)) return res.status(400).json({ message: 'Invalid sandbox gateway outcome' });
   try {
     const request = await findPaymentRequest(req.params.requestId, req.user._id);
     if (!request) return res.status(404).json({ message: 'Extra-hours request not found' });
@@ -61,10 +172,46 @@ exports.payExtraHours = async (req, res) => {
 
     request.extraHours = request.extraHours || {};
     request.extraHours.settlementOption = method;
-    if (method === 'gateway' && gatewayOutcome !== 'success') {
-      addHistory(request, gatewayOutcome === 'failed' ? 'Failed' : 'Cancelled', { note: 'Sandbox gateway payment did not complete' });
+    if (method === 'gateway') {
+      const stripe = stripeClient();
+      if (request.extraHours.stripeCheckoutSessionId) {
+        try {
+          const previous = await stripe.checkout.sessions.retrieve(request.extraHours.stripeCheckoutSessionId);
+          if (previous.payment_status === 'paid') {
+            await markStripeSessionPaid(previous);
+            return res.status(409).json({ message: 'Stripe has already confirmed this payment. Refresh request history.' });
+          }
+          if (previous.status === 'open') await stripe.checkout.sessions.expire(previous.id);
+        } catch (error) {
+          console.error('Unable to close previous Stripe Checkout session:', error.message);
+          return res.status(502).json({ message: 'Unable to safely start a new Stripe Checkout session. Please retry.' });
+        }
+      }
+      const base = clientBaseUrl();
+      const session = await stripe.checkout.sessions.create({
+        mode: 'payment',
+        allowed_payment_method_types: ['card'],
+        customer_email: req.user.email,
+        client_reference_id: String(request._id),
+        line_items: [{
+          quantity: 1,
+          price_data: {
+            currency: 'egp',
+            unit_amount: Math.round(amount * 100),
+            product_data: { name: `Approved extra hours · request ${request._id}` }
+          }
+        }],
+        metadata: { requestId: String(request._id), studentId: String(req.user._id) },
+        payment_intent_data: { metadata: { requestId: String(request._id), studentId: String(req.user._id) } },
+        success_url: `${base}/dashboard?page=service-requests&stripe=success&request_id=${request._id}&session_id={CHECKOUT_SESSION_ID}`,
+        cancel_url: `${base}/dashboard?page=service-requests&stripe=cancelled&request_id=${request._id}&session_id={CHECKOUT_SESSION_ID}`
+      }, { idempotencyKey: `extra-hours-${request._id}-${crypto.randomUUID()}` });
+
+      request.extraHours.paymentStatus = 'Awaiting Payment Choice';
+      request.extraHours.stripeCheckoutSessionId = session.id;
+      request.extraHours.history.push({ status: 'Awaiting Payment Choice', at: new Date(), reference: session.id, note: 'Stripe Checkout session created' });
       await request.save();
-      return res.status(409).json({ message: `Gateway payment ${gatewayOutcome}. You can retry it.`, request });
+      return res.json({ checkoutUrl: session.url, checkoutSessionId: session.id });
     }
 
     const paymentReference = reference(method === 'wallet' ? 'WALLET' : 'GATEWAY');
@@ -75,13 +222,28 @@ exports.payExtraHours = async (req, res) => {
       await WalletTransaction.create({ user: req.user._id, type: 'payment', amount, relatedType: 'payment', relatedId: paymentReference, description: `Extra-hours request ${request._id}`, balanceAfter: balance - amount });
     }
     request.extraHours.transactionReference = paymentReference;
-    addHistory(request, 'Paid', { reference: paymentReference, note: `${method === 'wallet' ? 'Wallet' : 'Sandbox gateway'} payment completed` });
+    addHistory(request, 'Paid', { reference: paymentReference, note: 'Wallet payment completed' });
     request.status = 'settled';
     await request.save();
     await activateApprovedCourses(request);
     await notifyUser(req.user, 'Extra-hours payment received', `Your extra-hours payment of EGP ${amount.toFixed(2)} was successful. Reference: ${paymentReference}.`);
     res.json({ message: 'Payment completed and approved extra hours are now active', paymentReference, request });
-  } catch { res.status(500).json({ message: 'Unable to process extra-hours payment' }); }
+  } catch (error) {
+    console.error('Unable to process extra-hours payment:', {
+      name: error.name,
+      type: error.type,
+      code: error.code,
+      message: error.message
+    });
+    const stripeError = String(error.type || '').startsWith('Stripe');
+    const status = error.status || (stripeError ? 502 : 500);
+    const message = error.status
+      ? error.message
+      : stripeError
+        ? `Stripe could not start Checkout: ${error.message}`
+        : 'Unable to process extra-hours payment';
+    res.status(status).json({ message });
+  }
 };
 
 exports.deferExtraHours = async (req, res) => {

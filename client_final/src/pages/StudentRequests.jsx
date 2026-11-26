@@ -72,6 +72,36 @@ export default function StudentRequests({ user }) {
     return () => window.clearInterval(timer);
   }, [load]);
   useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const result = params.get('stripe');
+    if (!['success', 'cancelled'].includes(result)) return;
+    const requestId = params.get('request_id');
+    const sessionId = params.get('session_id');
+    window.history.replaceState({}, '', `${window.location.pathname}?page=service-requests`);
+    if (result === 'cancelled') {
+      if (!requestId || !sessionId) {
+        setMessage('Stripe Checkout was cancelled. No payment was taken; you can try again from the request.');
+        return;
+      }
+      studentsApi.get(`/extra-hours/${encodeURIComponent(requestId)}/checkout-return`, { params: { session_id: sessionId, result: 'cancelled' } })
+        .then(() => { setMessage('Stripe Checkout was cancelled. No payment was taken; you can try again from the request.'); return load(); })
+        .catch((error) => setMessage(error.response?.data?.message || 'Checkout was cancelled. No payment was taken; you can try again.'));
+      return;
+    }
+    if (!requestId || !sessionId) {
+      setMessage('Returned from Stripe, but payment confirmation details were missing. Check request history shortly.');
+      return;
+    }
+    studentsApi.get(`/extra-hours/${encodeURIComponent(requestId)}/checkout-return`, { params: { session_id: sessionId, result: 'success' } })
+      .then(({ data }) => {
+        setMessage(data.paymentStatus === 'Paid'
+          ? `Stripe confirmed your payment. Reference: ${data.reference || 'available in request history'}.`
+          : 'Stripe has not confirmed payment yet. Your request remains unpaid; check history shortly.');
+        return load();
+      })
+      .catch((error) => setMessage(error.response?.data?.message || 'Unable to confirm the Stripe payment yet. Check request history shortly.'));
+  }, [load]);
+  useEffect(() => {
     if (!payment && !cost && !history && !selectedRequest && !deferDialogOpen) return undefined;
     const closeOnEscape = (event) => {
       if (event.key !== 'Escape') return;
@@ -106,12 +136,22 @@ export default function StudentRequests({ user }) {
     catch (error) { setMessage(error.response?.data?.message || 'Unable to load payment choices.'); }
     finally { setBusy(false); }
   };
-  const pay = async (method, gatewayOutcome = 'success') => {
+  const pay = async (method) => {
     if (!payment) return;
     setBusy(true); setMessage(''); setPaymentMessage('');
-    try { const { data } = await studentsApi.post(`/extra-hours/${payment.id}/pay`, { method, gatewayOutcome }); setMessage(data.message); setPaymentMessage(''); setPayment(null); await load(); }
+    try {
+      const { data } = await studentsApi.post(`/extra-hours/${payment.id}/pay`, { method });
+      if (method === 'gateway' && data.checkoutUrl) {
+        window.location.assign(data.checkoutUrl);
+        return;
+      }
+      if (method === 'gateway') {
+        throw new Error('Stripe Checkout was not started. Restart the backend from the current UI/UX branch and confirm its Stripe test key is configured.');
+      }
+      setMessage(data.message); setPaymentMessage(''); setPayment(null); await load();
+    }
     catch (error) {
-      const errorMessage = error.response?.data?.message || 'Unable to complete payment.';
+      const errorMessage = error.response?.data?.message || error.message || 'Unable to complete payment.';
       setMessage(errorMessage);
       setPaymentMessage(method === 'wallet' && /insufficient/i.test(errorMessage)
         ? 'Insufficient wallet funds. Add funds to your wallet or choose the payment gateway or installment deferral.'
@@ -202,7 +242,7 @@ export default function StudentRequests({ user }) {
     </section>
     {selectedRequest && <div className="student-service-modal-overlay" role="presentation" onClick={() => setSelectedRequest(null)}><section ref={activeDialogKey === 'request' ? serviceDialogRef : undefined} tabIndex={-1} className="admin-card student-service-modal" role="dialog" aria-modal="true" aria-labelledby="service-request-detail-title" onClick={(event) => event.stopPropagation()}><header className="student-service-modal-heading"><div><span className="admin-eyebrow">REQUEST DETAILS</span><h3 id="service-request-detail-title">{title(selectedRequest.type)}</h3></div><button type="button" className="slot-change-modal-close" aria-label="Close request details" onClick={() => setSelectedRequest(null)}>×</button></header><dl className="student-service-detail-grid"><div><dt>Request ID</dt><dd>{selectedRequest._id}</dd></div><div><dt>Status</dt><dd>{selectedRequest.status === 'requiresAction' ? 'Pending Coordinator response' : selectedRequest.status}</dd></div><div><dt>Course / reference</dt><dd>{selectedRequest.type === 'exitExam' ? selectedRequest.exitExam?.courseCode || selectedRequest.relatedId || '—' : selectedRequest.relatedId || '—'}</dd></div><div><dt>Submitted</dt><dd>{new Date(selectedRequest.createdAt).toLocaleString()}</dd></div><div className="student-service-detail-description"><dt>Your description</dt><dd>{selectedRequest.details || 'No description was recorded for this request.'}</dd></div><div><dt>Coordinator response</dt><dd>{selectedRequest.decisionNote || 'No response yet'}</dd></div><div><dt>Responded by</dt><dd>{selectedRequest.decidedByName ? `${selectedRequest.decidedByName}${selectedRequest.decidedByRole ? ` · ${selectedRequest.decidedByRole}` : ''}` : '—'}</dd></div></dl></section></div>}
     {cost && <div className="student-service-modal-overlay" role="presentation" onClick={() => setCost(null)}><section ref={activeDialogKey === 'cost' ? serviceDialogRef : undefined} tabIndex={-1} className="admin-card student-service-modal" role="dialog" aria-modal="true" aria-labelledby="service-cost-title" onClick={(event) => event.stopPropagation()}><header className="student-service-modal-heading"><div><span className="admin-eyebrow">COST BREAKDOWN</span><h3 id="service-cost-title">Approved extra-hours request</h3></div><button type="button" className="slot-change-modal-close" aria-label="Close cost breakdown" onClick={() => setCost(null)}>×</button></header><p>Approved by {cost.approvedBy || 'the Coordinator'}{cost.approvedAt ? ` on ${new Date(cost.approvedAt).toLocaleString()}` : ''} for {cost.approvedHours} additional hours.{cost.coordinatorNote ? ` Note: ${cost.coordinatorNote}` : ''}</p><div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Course</th><th>Credit hours</th><th>Price per hour</th><th>Subtotal</th></tr></thead><tbody>{cost.items.map((item) => <tr key={item.courseCode}><td>{item.courseCode}{item.courseName ? ` · ${item.courseName}` : ''}<br /><small>{item.costType}</small></td><td>{item.creditHours}</td><td>{money(item.pricePerHour)}</td><td>{money(item.subtotal)}</td></tr>)}<tr><td><strong>Total</strong></td><td><strong>{cost.totalHours}</strong></td><td></td><td><strong>{money(cost.totalCost)}</strong></td></tr></tbody></table></div><p>Settlement status: {cost.paymentStatus}. {cost.hoursActive ? 'These hours and courses are active.' : 'These hours and courses become active only after you pay or defer the charge.'}</p><div className="directory-actions">{cost.canSettle && <button className="admin-primary" disabled={busy} onClick={() => showPayment(cost.id)}>Settle now</button>}<button type="button" className="admin-secondary" onClick={() => setCost(null)}>Close</button></div></section></div>}
-    {payment && <div className="student-service-modal-overlay" role="presentation" onClick={() => !busy && setPayment(null)}><section ref={activeDialogKey === 'payment' ? serviceDialogRef : undefined} tabIndex={-1} className="admin-card student-service-modal" role="dialog" aria-modal="true" aria-labelledby="service-payment-title" onClick={(event) => event.stopPropagation()}><header className="student-service-modal-heading"><div><span className="admin-eyebrow">PAYMENT</span><h3 id="service-payment-title">Settle approved extra hours</h3></div><button type="button" className="slot-change-modal-close" aria-label="Close payment choices" disabled={busy} onClick={() => setPayment(null)}>×</button></header><p><strong>Amount due:</strong> EGP {Number(payment.amount).toFixed(2)}</p><p>Choose wallet or the sandbox gateway to pay now, or add the charge to your next university installment.</p>{paymentMessage && <div className={`admin-message${paymentMessage.startsWith('Insufficient wallet funds') ? ' insufficient-funds' : ''}`} role="alert">{paymentMessage}</div>}<div className="directory-actions"><button className="admin-primary" disabled={busy || !payment.canPay} onClick={() => pay('wallet')}>Pay with wallet</button><button className="admin-primary" disabled={busy || !payment.canPay} onClick={() => pay('gateway')}>Pay with gateway</button><button className="admin-secondary" disabled={busy || !payment.canPay} onClick={() => setDeferDialogOpen(true)}>Defer to next installment</button>{payment.canRetryGateway && <button className="admin-secondary" disabled={busy} onClick={() => pay('gateway')}>Retry gateway payment</button>}</div><p>Current payment status: {payment.paymentStatus}</p></section></div>}
+    {payment && <div className="student-service-modal-overlay" role="presentation" onClick={() => !busy && setPayment(null)}><section ref={activeDialogKey === 'payment' ? serviceDialogRef : undefined} tabIndex={-1} className="admin-card student-service-modal" role="dialog" aria-modal="true" aria-labelledby="service-payment-title" onClick={(event) => event.stopPropagation()}><header className="student-service-modal-heading"><div><span className="admin-eyebrow">PAYMENT</span><h3 id="service-payment-title">Settle approved extra hours</h3></div><button type="button" className="slot-change-modal-close" aria-label="Close payment choices" disabled={busy} onClick={() => setPayment(null)}>×</button></header><p><strong>Amount due:</strong> EGP {Number(payment.amount).toFixed(2)}</p><p>Choose wallet or pay securely through Stripe Checkout in test mode, or add the charge to your next university installment. The portal does not collect card details.</p>{paymentMessage && <div className={`admin-message${paymentMessage.startsWith('Insufficient wallet funds') ? ' insufficient-funds' : ''}`} role="alert">{paymentMessage}</div>}<div className="directory-actions"><button className="admin-primary" disabled={busy || !payment.canPay} onClick={() => pay('wallet')}>Pay with wallet</button><button className="admin-primary" disabled={busy || !payment.canPay} onClick={() => pay('gateway')}>Pay with Stripe</button><button className="admin-secondary" disabled={busy || !payment.canPay} onClick={() => setDeferDialogOpen(true)}>Defer to next installment</button>{payment.canRetryGateway && <button className="admin-secondary" disabled={busy} onClick={() => pay('gateway')}>Retry with Stripe</button>}</div><p>Current payment status: {payment.paymentStatus}</p></section></div>}
     {history && <div className="student-service-modal-overlay" role="presentation" onClick={() => setHistory(null)}><section ref={activeDialogKey === 'history' ? serviceDialogRef : undefined} tabIndex={-1} className="admin-card student-service-modal" role="dialog" aria-modal="true" aria-labelledby="service-history-title" onClick={(event) => event.stopPropagation()}><header className="student-service-modal-heading"><div><span className="admin-eyebrow">PAYMENT HISTORY</span><h3 id="service-history-title">Extra-hours request history</h3></div><button type="button" className="slot-change-modal-close" aria-label="Close payment history" onClick={() => setHistory(null)}>×</button></header><p>Request ID: {history.id}</p><p>Decision: {history.decision} · Settlement option: {history.settlementOption || 'Not selected'} · Settlement status: {history.paymentStatus || 'Not yet available'}</p>{history.nextInstallment && <p>Due with: {history.nextInstallment}</p>}{history.transactionReference && <p>Reference: {history.transactionReference}</p>}{['Paid', 'Deferred to Next Installment'].includes(history.paymentStatus) && <button className="admin-primary" disabled={busy} onClick={() => downloadSettlement(history.id)}>Download {history.paymentStatus === 'Paid' ? 'payment receipt' : 'deferred-payment confirmation'}</button>}<div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Status</th><th>Date</th><th>Reference</th><th>Note</th></tr></thead><tbody>{history.history.map((item, index) => <tr key={`${item.status}-${item.at}-${index}`}><td>{item.status}</td><td>{new Date(item.at).toLocaleString()}</td><td>{item.reference || '—'}</td><td>{item.note || '—'}</td></tr>)}</tbody></table></div></section></div>}
     {deferDialogOpen && <div className="student-service-modal-overlay" role="presentation" onClick={() => !busy && setDeferDialogOpen(false)}><section ref={activeDialogKey === 'defer' ? serviceDialogRef : undefined} tabIndex={-1} className="admin-card student-service-modal student-service-defer-modal" role="dialog" aria-modal="true" aria-labelledby="defer-installment-title" onClick={(event) => event.stopPropagation()}><header className="student-service-modal-heading"><div><span className="admin-eyebrow">PAYMENT OPTION</span><h3 id="defer-installment-title">Defer to an installment</h3></div><button type="button" className="slot-change-modal-close" aria-label="Close installment form" disabled={busy} onClick={() => setDeferDialogOpen(false)}>×</button></header><label className="admin-field">Upcoming university installment<input value={nextInstallment} onChange={(event) => setNextInstallment(event.target.value)} maxLength={120} required placeholder="e.g. Next university installment" /></label><div className="directory-actions"><button type="button" className="admin-secondary" disabled={busy} onClick={() => setDeferDialogOpen(false)}>Cancel</button><button type="button" className="admin-primary" disabled={busy || !nextInstallment.trim()} onClick={defer}>{busy ? 'Saving…' : 'Confirm deferral'}</button></div></section></div>}
   </section>;

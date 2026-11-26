@@ -47,6 +47,8 @@ const StudentActionRequestSchema = new mongoose.Schema({
     paymentStatus: { type: String, enum: ['Awaiting Payment Choice', 'Paid', 'Deferred to Next Installment', 'Failed', 'Cancelled', 'Refunded'] },
     settlementOption: { type: String, enum: ['wallet', 'gateway', 'deferred'] },
     transactionReference: { type: String, trim: true },
+    stripeCheckoutSessionId: { type: String, trim: true },
+    stripePaymentIntentId: { type: String, trim: true },
     deferredChargeReference: { type: String, trim: true },
     nextInstallment: { type: String, trim: true },
     confirmationDate: Date,

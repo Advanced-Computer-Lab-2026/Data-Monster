@@ -465,6 +465,18 @@ Libraries and documentation used:
 
 ---
 
+## Stripe test-mode setup (Requirement 91)
+
+The **Pay with Stripe** action creates a card-only Stripe Checkout Session on the server using the Coordinator-approved EGP amount. The backend accepts only an `sk_test_` secret key. It marks the request paid and activates the approved extra hours only after a paid Checkout Session is verified with Stripe or a signature-verified webhook arrives. The app does not collect or store card details. Wallet payment and installment deferral remain separate options.
+
+Copy `server/.env.example` to `server/.env` and fill in your MongoDB URI and Stripe **test-mode** secrets. Set `CLIENT_URL=http://localhost:5001` for the local Vite app. Start the backend from `server/`, then forward Stripe events in a second terminal:
+
+```sh
+stripe listen --forward-to localhost:5000/api/stripe/webhook
+```
+
+Put the listener's `whsec_...` value in `STRIPE_WEBHOOK_SECRET`, restart the backend, and keep the listener running. In Stripe Checkout, use Stripe's documented test cards to simulate successful or declined attempts. Cancelling Checkout returns to Service requests without marking the request paid. See [Stripe testing](https://docs.stripe.com/automated-testing) and [Checkout payment handling](https://docs.stripe.com/payments/existing-customers?platform=web&ui=stripe-hosted).
+
 ## License
 
 This project is developed for the Advanced Computer Lab course and does not declare a separate open-source license. The `ISC` value in `server/package.json` is package metadata only.

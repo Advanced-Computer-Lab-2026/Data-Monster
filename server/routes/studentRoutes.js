@@ -9,7 +9,7 @@ const { submitSlotChangeRequest, listMySlotChangeRequests, withdrawMySlotChangeR
 const { createSwapRequest, listOpenSwapRequests, completeSwapRequest, listMySwapRequests, withdrawSwapRequest } = require('../controllers/swapRequestController');
 const { submitActionRequest, listMyActionRequests, withdrawSlotChangeRequest } = require('../controllers/actionRequestController');
 const { listMySchedulingRequests } = require('../controllers/studentSchedulingRequestController');
-const { getPaymentOptions, payExtraHours, deferExtraHours, retryGatewayPayment, getExtraHoursHistory, listMyApprovedExtraHours, getApprovedExtraHours, downloadSettlementDocument } = require('../controllers/extraHoursPaymentController');
+const { getPaymentOptions, payExtraHours, deferExtraHours, retryGatewayPayment, getExtraHoursHistory, listMyApprovedExtraHours, getApprovedExtraHours, downloadSettlementDocument, confirmStripeCheckoutReturn } = require('../controllers/extraHoursPaymentController');
 const { listStudentScheduleHistory } = require('../controllers/scheduleHistoryController');
 const { getMyAcceptedGraduationPlan } = require('../controllers/graduationPlanController');
 const {
@@ -67,6 +67,7 @@ router.patch('/action-requests/me/:requestId/withdraw', protect, allowRoles('adv
 router.get('/extra-hours/:requestId/payment-options', protect, allowRoles('advisingStudent'), getPaymentOptions);
 router.get('/extra-hours/:requestId/settlement-document', protect, allowRoles('advisingStudent'), downloadSettlementDocument);
 router.post('/extra-hours/:requestId/pay', protect, allowRoles('advisingStudent'), payExtraHours);
+router.get('/extra-hours/:requestId/checkout-return', protect, allowRoles('advisingStudent'), confirmStripeCheckoutReturn);
 router.post('/extra-hours/:requestId/defer', protect, allowRoles('advisingStudent'), deferExtraHours);
 router.post('/extra-hours/:requestId/retry-gateway', protect, allowRoles('advisingStudent'), retryGatewayPayment);
 router.get('/extra-hours/:requestId/history', protect, allowRoles('advisingStudent', 'advisor', 'coordinator', 'administrator'), getExtraHoursHistory);

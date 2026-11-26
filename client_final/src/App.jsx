@@ -216,7 +216,7 @@ const Dashboard = () => {
     : 'User';
   const studentProfileLabel = [user?.faculty, user?.major].filter(Boolean).join(' · ') || user?.studentId || '';
 
-  const [page, setPage] = useState('overview');
+  const [page, setPage] = useState(() => new URLSearchParams(window.location.search).get('page') === 'service-requests' ? 'service-requests' : 'overview');
   useEffect(() => {
     if (page !== 'service-requests') return undefined;
     const previousTitle = document.title;
