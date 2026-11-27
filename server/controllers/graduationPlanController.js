@@ -512,7 +512,13 @@ exports.decideGraduationPlan = async (req, res) => {
     await plan.save();
     const label = decision === 'accepted' ? 'accepted' : 'returned for correction';
     await notifyUser(advisor, `Graduation plan ${label}`, `${req.user.fullName} ${label} the graduation plan for ${student.fullName} (${student.studentId}). Coordinator note: ${note}`);
-    if (decision === 'accepted') await notifyUser(student, 'Graduation plan accepted', `Your graduation plan was accepted. Coordinator note: ${note}`);
+    await notifyUser(
+      student,
+      decision === 'accepted' ? 'Graduation plan accepted' : 'Graduation plan returned for correction',
+      decision === 'accepted'
+        ? `Your graduation plan was accepted. Coordinator note: ${note}`
+        : `The Coordinator returned your graduation plan to your Advisor for correction. Coordinator note: ${note}`
+    );
     res.json({ message: decision === 'accepted' ? 'Graduation plan accepted' : 'Graduation plan returned to the creating Advisor as a private draft', status: plan.status, planId: plan._id });
   } catch (error) {
     if (error.name === 'ValidationError' || error.name === 'CastError') return res.status(400).json({ message: error.message });

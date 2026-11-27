@@ -94,6 +94,11 @@ export default function ExtraHoursFinancialRecords({ user }) {
   const changeFilter = (key, value) => {
     setDraftFilters((current) => ({ ...current, [key]: value }));
   };
+  const submitSearch = (event) => {
+    event.preventDefault();
+    setFilters((current) => ({ ...current, search: draftFilters.search }));
+    setPage(1);
+  };
 
   const clearFilters = () => {
     const empty = { search: '', from: '', to: '', settlementOption: '', status: '' };
@@ -179,10 +184,17 @@ export default function ExtraHoursFinancialRecords({ user }) {
   return <section className="admin-workspace financial-records-page">
     <div className="financial-hero"><div><span className="admin-eyebrow">FINANCE LEDGER</span><h2>Extra-hours records</h2><p>Find a charge, review its settlement, and inspect the request details.</p></div><div className="directory-actions"><button className="admin-secondary" onClick={exportRecords} disabled={exporting}>{exporting ? 'Exporting…' : 'Export filtered CSV'}</button><button className="admin-secondary" onClick={load} disabled={loading}><span aria-hidden="true">↻</span> Refresh</button></div></div>
 
-    <div className="filter-menu-toolbar"><FilterMenu title="Filter extra-hours records" activeFilters={activeFilterItems} onClear={clearFilters} onApply={() => { setFilters({ ...draftFilters }); setPage(1); }}>
-      <section className="filter-menu-section"><h3>Record</h3>{field('search', 'Student ID, request ID, or reference')}<label className="admin-field">Payment status<select value={draftFilters.status} onChange={(event) => changeFilter('status', event.target.value)}><option value="">All statuses</option>{STATUSES.map((status) => <option key={status}>{status}</option>)}</select></label><label className="admin-field">Settlement method<select value={draftFilters.settlementOption} onChange={(event) => changeFilter('settlementOption', event.target.value)}><option value="">All methods</option>{OPTIONS.map((option) => <option key={option} value={option}>{option}</option>)}</select></label></section>
+    <div className="directory-filter-toolbar financial-records-filter-toolbar">
+      <div className="directory-control-card directory-quick-search"><span className="admin-eyebrow">QUICK SEARCH</span><form className="directory-search-toolbar" onSubmit={submitSearch}>
+        <label className="admin-field directory-search-field">Student ID, request ID, or reference<input type="search" value={draftFilters.search} onChange={(event) => changeFilter('search', event.target.value)} placeholder="Search extra-hours records" /></label>
+        <button type="submit" className="admin-secondary" disabled={loading}>Search</button>
+      </form></div>
+      <div className="directory-control-card directory-filter-control"><span className="admin-eyebrow">REFINE RESULTS</span><FilterMenu title="Filter extra-hours records" activeFilters={activeFilterItems} onClear={clearFilters} onApply={() => { setFilters({ ...draftFilters }); setPage(1); }}>
+      <section className="filter-menu-section"><h3>Record</h3><label className="admin-field">Payment status<select value={draftFilters.status} onChange={(event) => changeFilter('status', event.target.value)}><option value="">All statuses</option>{STATUSES.map((status) => <option key={status}>{status}</option>)}</select></label><label className="admin-field">Settlement method<select value={draftFilters.settlementOption} onChange={(event) => changeFilter('settlementOption', event.target.value)}><option value="">All methods</option>{OPTIONS.map((option) => <option key={option} value={option}>{option}</option>)}</select></label></section>
       <section className="filter-menu-section"><h3>Date range</h3><div className="filter-menu-date-grid">{field('from', 'From date')}{field('to', 'Through date')}</div></section>
-    </FilterMenu><span className="slot-change-result-count">{loading ? 'Updating…' : `${result.count || 0} records`}</span></div>
+      </FilterMenu></div>
+      <span className="slot-change-result-count">{loading ? 'Updating…' : `${result.count || 0} records`}</span>
+    </div>
     <ActiveFilterChips filters={activeFilterItems} />
 
     {message && <div className="admin-message" role={loadError ? 'alert' : 'status'}>{message}{loadError && <button type="button" className="admin-secondary" onClick={load} disabled={loading}>Retry</button>}</div>}

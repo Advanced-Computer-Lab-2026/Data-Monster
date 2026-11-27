@@ -113,8 +113,8 @@ export default function StudentDashboard({ user, onNavigate, notifications = [],
       : `In ${item.daysAhead} days`;
   const studyGroup = studyGroupLabel(profile?.studyGroup);
   const metrics = [
-    { label: 'Current GPA', value: profile?.gpa != null ? Number(profile.gpa).toFixed(2) : '—', icon: 'gpa', tone: 'navy', primary: true, page: 'profile' },
-    { label: 'Study semester', value: profile?.currentSemester ? `Semester ${profile.currentSemester}` : '—', icon: 'semester', tone: 'teal', page: 'profile' },
+    { label: 'Current GPA', value: profile?.gpa != null ? Number(profile.gpa).toFixed(2) : '—', icon: 'gpa', tone: 'navy', primary: true },
+    { label: 'Study semester', value: profile?.currentSemester ? `Semester ${profile.currentSemester}` : '—', icon: 'semester', tone: 'teal' },
     // TODO: the standard student schedule response does not include the student's allowed credit-hour maximum.
     { label: 'Registered credits', value: schedule ? `${Number(schedule.totalCreditHours || 0)} credits` : '—', helper: null, icon: 'credits', tone: 'blue', page: 'registered-courses' },
     { label: 'Schedule requests', value: requestsLoading ? '…' : requestError ? '—' : pendingRequestCount, icon: 'requests', tone: 'amber', page: 'scheduling-requests' },
@@ -155,7 +155,13 @@ export default function StudentDashboard({ user, onNavigate, notifications = [],
     </section>
 
     <section className="student-dashboard-overview" aria-label="Academic overview">
-      {metrics.map((metric) => <button type="button" className={`student-dashboard-metric tone-${metric.tone}${metric.primary ? ' is-primary' : ''}`} key={metric.label} onClick={() => onNavigate(metric.page)} aria-label={`${metric.label}: ${metric.value}${metric.helper ? `. ${metric.helper}` : ''}`}><span className="student-dashboard-metric-icon"><MetricIcon kind={metric.icon} /></span><span className="student-dashboard-metric-copy"><span>{metric.label}</span><strong>{metric.value}</strong>{metric.helper && <small>{metric.helper}</small>}</span></button>)}
+      {metrics.map((metric) => {
+        const className = `student-dashboard-metric tone-${metric.tone}${metric.primary ? ' is-primary' : ''}`;
+        const content = <><span className="student-dashboard-metric-icon"><MetricIcon kind={metric.icon} /></span><span className="student-dashboard-metric-copy"><span>{metric.label}</span><strong>{metric.value}</strong>{metric.helper && <small>{metric.helper}</small>}</span></>;
+        return metric.page
+          ? <button type="button" className={className} key={metric.label} onClick={() => onNavigate(metric.page)} aria-label={`${metric.label}: ${metric.value}${metric.helper ? `. ${metric.helper}` : ''}`}>{content}</button>
+          : <div className={className} key={metric.label}>{content}</div>;
+      })}
     </section>
 
     <section className="student-activity-card student-dashboard-notifications" aria-labelledby="student-activity-heading"><div className="student-dashboard-section-heading"><h2 id="student-activity-heading">Recent notifications{unreadNotificationCount > 0 && <span className="student-dashboard-unread-summary"> · {unreadNotificationCount} unread</span>}</h2><button type="button" className="student-view-all" onClick={() => onNavigate('notifications')}>View all <span aria-hidden="true">→</span></button></div>

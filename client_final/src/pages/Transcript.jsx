@@ -2,9 +2,9 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { studentsApi } from '../services/api.js';
 
 // Req 55 (view transcript by academic year) and Req 56 (download as PDF).
-// Advising students view their own transcript; advisors/coordinators pick a student.
+// Students view their own transcript; advisors/coordinators pick an advising student.
 export default function Transcript({ user }) {
-  const isStudent = user.role === 'advisingStudent';
+  const isStudent = ['normalStudent', 'advisingStudent'].includes(user.role);
   const [roster, setRoster] = useState([]);
   const [studentKey, setStudentKey] = useState(isStudent ? (user.id || user._id || user.studentId || '') : '');
   const [years, setYears] = useState([]);

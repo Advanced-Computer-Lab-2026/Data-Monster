@@ -42,6 +42,7 @@ export default function ScheduleSwap({ user }) {
   const [preview, setPreview] = useState(null);
   const [message, setMessage] = useState('Loading your schedule…');
   const [busy, setBusy] = useState(false);
+  const [clockNow, setClockNow] = useState(0);
   const closePreview = useCallback(() => setPreview(null), []);
 
   const load = useCallback(async () => {
@@ -73,6 +74,14 @@ export default function ScheduleSwap({ user }) {
 
   useEffect(() => { load(); }, [load]);
 
+  const swapDeadline = schedule?.term?.wholeScheduleSwapDeadline ? new Date(schedule.term.wholeScheduleSwapDeadline) : null;
+  const swapDeadlineTime = swapDeadline?.getTime() || 0;
+  useEffect(() => {
+    if (!swapDeadlineTime) return undefined;
+    const timer = window.setTimeout(() => setClockNow(Date.now()), Math.max(0, swapDeadlineTime - Date.now() + 1));
+    return () => window.clearTimeout(timer);
+  }, [swapDeadlineTime]);
+
   const submit = async () => {
     setBusy(true); setMessage('');
     try {
@@ -97,11 +106,12 @@ export default function ScheduleSwap({ user }) {
   };
 
   const showPreview = (title, data) => setPreview({ title, schedule: data });
+  const deadlinePassed = Boolean(swapDeadlineTime && clockNow >= swapDeadlineTime);
   return <section className="schedule-workspace scheduling-requests-page">
     <div className="admin-heading"><div><h2>Schedule Swap</h2></div></div>
     {message && <div className="admin-message" role="status">{message}</div>}
     {schedule && <section className="admin-card swap-section-card">
-      <div className="swap-section-heading"><div><span className="swap-current-line">{schedule.term?.name || 'Current term'} · Current group: <strong>{groupHeading(currentGroup) || '—'}</strong></span><p>Choose one or more matching groups to request a full schedule change.</p></div></div>
+      <div className="swap-section-heading"><div><span className="swap-current-line">{schedule.term?.name || 'Current term'} · Current group: <strong>{groupHeading(currentGroup) || '—'}</strong></span><p>{deadlinePassed ? 'The whole-schedule swap request deadline has passed.' : <>Choose one or more matching groups to request a full schedule change.{swapDeadline ? ` Requests close ${swapDeadline.toLocaleString()}.` : ''}</>}</p></div></div>
       {options.length ? <>
         <div className="swap-destination-list">{options.map((option) => {
           const isSelected = selectedGroups.includes(option.destinationGroupNumber);
@@ -109,11 +119,12 @@ export default function ScheduleSwap({ user }) {
           return <article className={`swap-destination-card${isSelected ? ' is-selected' : ''}`} key={option.templateId}>
             <div className="swap-destination-summary"><div className="swap-destination-title"><strong>{groupHeading(option.destinationGroupNumber)}</strong><span className="swap-course-match">Same registered courses</span></div><p className="swap-difference-heading">{changes.length ? `${changes.length} ${changes.length === 1 ? 'schedule change' : 'schedule changes'}` : 'Class times and rooms match your current schedule'}</p>{changes.length > 0 && <ul className="swap-difference-list">{changes.slice(0, 3).map((change) => <li key={change.key}>{change.label}</li>)}</ul>}{changes.length > 3 && <span className="swap-difference-more">+{changes.length - 3} more schedule changes</span>}</div>
             <div className="swap-card-actions">
-              <button type="button" className={isSelected ? 'admin-secondary' : 'admin-primary'} aria-pressed={isSelected} onClick={() => setSelectedGroups((current) => isSelected ? current.filter((group) => group !== option.destinationGroupNumber) : [...current, option.destinationGroupNumber])}>{isSelected ? 'Remove from request' : 'Request this group'}</button>
+              <button type="button" className="admin-secondary" onClick={() => showPreview(`Group ${groupHeading(option.destinationGroupNumber)} weekly schedule`, { entries: option.entries, term: option.term || schedule.term })}>View full weekly schedule</button>
+              <button type="button" className={isSelected ? 'admin-secondary' : 'admin-primary'} aria-pressed={isSelected} disabled={busy || deadlinePassed} onClick={() => setSelectedGroups((current) => isSelected ? current.filter((group) => group !== option.destinationGroupNumber) : [...current, option.destinationGroupNumber])}>{isSelected ? 'Remove from request' : deadlinePassed ? 'Deadline passed' : 'Request this group'}</button>
             </div>
           </article>;
         })}</div>
-        {selectedGroups.length > 0 && <div className="swap-request-summary"><strong>Requested change</strong><span>{groupHeading(currentGroup) || '—'} → {selectedGroups.map(groupHeading).join(' or ')}</span><button className="admin-primary" type="button" onClick={submit} disabled={busy || history.some((item) => item.status === 'Open')}>{history.some((item) => item.status === 'Open') ? 'Request already pending' : 'Submit swap request'}</button></div>}
+        {selectedGroups.length > 0 && <div className="swap-request-summary"><strong>Requested change</strong><span>{groupHeading(currentGroup) || '—'} → {selectedGroups.map(groupHeading).join(' or ')}</span><button className="admin-primary" type="button" onClick={submit} disabled={busy || deadlinePassed || history.some((item) => item.status === 'Open')}>{history.some((item) => item.status === 'Open') ? 'Request already pending' : deadlinePassed ? 'Deadline passed' : 'Submit swap request'}</button></div>}
       </> : <p>No eligible destination group is available for this term.</p>}
     </section>}
     {schedule && <section className="admin-card">
@@ -128,6 +139,7 @@ export default function ScheduleSwap({ user }) {
       {history.length ? <div className="swap-history-grid">{history.map((request) => <article className="swap-history-entry" key={request.id}>
         <div className="swap-history-entry-heading"><div><strong>{request.term?.name || 'Schedule swap'}</strong><time>{request.createdAt ? new Date(request.createdAt).toLocaleString() : 'Date unavailable'}</time></div><span className={`swap-history-status status-${String(request.status || '').toLowerCase()}`}>{request.status === 'Open' ? 'Pending' : request.status}</span></div>
         <div className="swap-history-route"><span><small>Current group</small><strong>{request.currentGroup || '—'}</strong></span><span className="swap-history-arrow" aria-hidden="true">→</span><span><small>Requested groups</small><strong>{request.desiredGroups?.join(', ') || '—'}</strong></span></div>
+        {request.status === 'Completed' && <div className="swap-completed-destination"><small>Completed destination group</small><strong>{request.completedGroup || 'Unavailable for older requests'}</strong></div>}
         <div className="swap-history-actions"><button type="button" className="admin-secondary" onClick={() => showPreview('Saved request timetable', { entries: request.currentSchedule, term: request.term })}>Open saved timetable</button>{request.status === 'Open' && <button className="admin-remove" type="button" disabled={busy} onClick={() => withdraw(request.id)}>Withdraw request</button>}</div>
       </article>)}</div> : <div className="swap-history-empty">You have not submitted a swap request.</div>}
     </section>

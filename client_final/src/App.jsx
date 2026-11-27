@@ -78,10 +78,19 @@ function AccountIcon({ name }) {
 }
 
 const seasons = ['Winter', 'Spring', 'Summer'];
+function AcademicTabLoading({ tab }) {
+  const labels = { courses: 'course catalogue', terms: 'academic terms', offerings: 'course offerings', import: 'course import' };
+  return <div className="academic-tab-loading" role="status" aria-live="polite">
+    <span className="academic-tab-loading-spinner" aria-hidden="true" />
+    <span><strong>Loading {labels[tab] || 'academic setup'}</strong><small>Preparing this section…</small></span>
+  </div>;
+}
+
 function AdminWorkspace() {
   const { requestConfirmation } = useConfirmation();
   const [tab, setTab] = useState('courses');
   const [courses, setCourses] = useState([]);
+  const [coursesLoading, setCoursesLoading] = useState(true);
   const [selectedCourse, setSelectedCourse] = useState(null);
   const [editDraft, setEditDraft] = useState(null);
   const [message, setMessage] = useState('');
@@ -97,7 +106,7 @@ function AdminWorkspace() {
       setCourses(courseResult.data.courses);
     } catch (error) {
       setMessage(error.response?.data?.message || 'Unable to load administrator data.');
-    }
+    } finally { setCoursesLoading(false); }
   }, []);
 
   useEffect(() => { loadData(); }, [loadData]);
@@ -177,7 +186,8 @@ function AdminWorkspace() {
     {message && <div className="admin-message" role="status">{message}</div>}
 
     <div id="admin-panel" role="tabpanel" aria-labelledby={`admin-tab-${tab}`} tabIndex={0}>
-    {tab === 'offerings' ? <CourseOfferings /> : tab === 'import' ? <CourseCsvImport /> : tab === 'terms' ? <AcademicTerms /> : <div className="academic-setup-content">
+    <Suspense fallback={<AcademicTabLoading tab={tab} />}>
+    {tab === 'courses' && coursesLoading ? <AcademicTabLoading tab={tab} /> : tab === 'offerings' ? <CourseOfferings /> : tab === 'import' ? <CourseCsvImport /> : tab === 'terms' ? <AcademicTerms /> : <div className="academic-setup-content">
       {courseFormOpen && <div className="filter-menu-overlay academic-setup-overlay" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setCourseFormOpen(false); }}><aside ref={courseFormRef} tabIndex={-1} className="filter-menu-panel academic-setup-drawer" role="dialog" aria-modal="true" aria-labelledby="add-course-drawer-title"><header className="filter-menu-header"><div><span className="admin-eyebrow">COURSE CATALOGUE</span><h2 id="add-course-drawer-title">Add a course</h2><p>Core, elective and humanities courses share this catalogue.</p></div><button type="button" className="filter-menu-close" aria-label="Close add course panel" onClick={() => setCourseFormOpen(false)}>×</button></header><div className="academic-setup-drawer-content">
       <form className="admin-form" onSubmit={createCourse}>
         <div className="admin-form-grid">
@@ -201,6 +211,7 @@ function AdminWorkspace() {
           {!editDraft ? <div className="admin-course-actions"><button className="admin-primary" onClick={startCourseEdit}>Edit course</button><button className="admin-danger" disabled={busy} onClick={removeCourse}>Delete course</button></div> : <form className="admin-edit-form" onSubmit={saveCourseEdit}><h4>Edit course</h4><div className="admin-form-grid">{field('Course code', editDraft.code, (e) => setEditDraft({ ...editDraft, code: e.target.value }))}{field('Course name', editDraft.name, (e) => setEditDraft({ ...editDraft, name: e.target.value }))}{field('Credit hours', editDraft.creditHours, (e) => setEditDraft({ ...editDraft, creditHours: e.target.value }), { type: 'number', min: 0, step: '0.5' })}<label className="admin-field">Course type<select value={editDraft.category} onChange={(e) => setEditDraft({ ...editDraft, category: e.target.value })}><option value="core">Core</option><option value="elective">Elective</option><option value="huma">Huma</option></select></label>{field('Faculty', editDraft.faculty, (e) => setEditDraft({ ...editDraft, faculty: e.target.value }))}{field('Major', editDraft.major, (e) => setEditDraft({ ...editDraft, major: e.target.value }))}{field('Recommended semester', editDraft.recommendedSemester, (e) => setEditDraft({ ...editDraft, recommendedSemester: e.target.value }), { type: 'number', min: 1, max: 10, required: false })}{field('Prerequisites (comma separated)', editDraft.prerequisiteCodes, (e) => setEditDraft({ ...editDraft, prerequisiteCodes: e.target.value }), { required: false })}</div><fieldset className="admin-season"><legend>Offering seasons</legend>{seasons.map((season) => <label key={season}><input type="checkbox" checked={editDraft.offeringSeasons.includes(season)} onChange={(e) => setEditDraft({ ...editDraft, offeringSeasons: e.target.checked ? [...editDraft.offeringSeasons, season] : editDraft.offeringSeasons.filter((item) => item !== season) })} />{season}</label>)}</fieldset><div className="admin-course-actions"><button className="admin-primary" disabled={busy}>Save course</button><button className="admin-secondary" type="button" onClick={() => setEditDraft(null)}>Cancel</button></div></form>}
         </div></div></aside></div>}
     </div>}
+    </Suspense>
     </div>
   </section>;
 }
@@ -300,7 +311,7 @@ const Dashboard = () => {
     user.role
   );
 
-  const canViewTranscript = ['advisingStudent', 'advisor', 'coordinator'].includes(user.role);
+  const canViewTranscript = ['normalStudent', 'advisingStudent', 'advisor', 'coordinator'].includes(user.role);
 
   const navigateWorkspacePage = (targetPage) => {
     setPage(targetPage);
@@ -389,7 +400,7 @@ const Dashboard = () => {
     workspace = <ProfilePage />;
   } else if (page === 'notifications') {
     workspace = <NotificationsPage />;
-  } else if (page === 'wallet' && user.role === 'advisingStudent') {
+  } else if (page === 'wallet' && ['normalStudent', 'advisingStudent'].includes(user.role)) {
     workspace = <WalletPage />;
   } else if (page === 'overview' && ['normalStudent', 'advisingStudent'].includes(user.role)) {
     workspace = <StudentDashboard user={user} onNavigate={navigateWorkspacePage} notifications={notifications} notificationsLoading={notificationsLoading} notificationError={notificationsError} onNotificationUpdated={(updated) => setNotifications((current) => current.map((item) => item._id === updated._id ? updated : item))} />;
@@ -477,13 +488,11 @@ const Dashboard = () => {
           {canManageStudents && navButton('extra-hours-financial', 'Extra-hours finances')}
           {user.role === 'advisor' &&
             navButton('advisor-students', 'My advising students')}
-          {navButton('profile', 'My profile')}
-          {user.role === 'advisingStudent' && navButton('wallet', 'Wallet')}
         </nav>
 
       </div>
 
-      <main className="main-content"><header className="dashboard-topbar"><div className="dashboard-topbar-actions"><button type="button" className="dashboard-notifications-trigger" aria-label={unreadNotificationCount ? `Notifications, ${unreadNotificationCount} unread` : 'Notifications'} title="Notifications" onClick={() => { setPage('notifications'); setProfileMenuOpen(false); }}><NavigationIcon name="notifications" />{unreadNotificationCount > 0 && <span className="dashboard-notifications-count">{unreadNotificationCount > 9 ? '9+' : unreadNotificationCount}</span>}</button><div className="dashboard-profile-menu" ref={profileMenuRef}><button type="button" className="dashboard-profile-trigger" aria-expanded={profileMenuOpen} aria-controls="dashboard-profile-options" onClick={() => setProfileMenuOpen((open) => !open)}><span className="dashboard-profile-avatar"><AccountIcon name="profile" /></span><span className="dashboard-user-summary"><strong>{user.fullName || user.username || user.email?.split('@')[0] || 'User'}</strong>{(isStudent ? studentProfileLabel : roleLabel) && <span>{isStudent ? studentProfileLabel : roleLabel}</span>}</span><span className="profile-menu-chevron" aria-hidden="true" /></button>{profileMenuOpen && <div className="dashboard-profile-dropdown" id="dashboard-profile-options" aria-label="Profile options"><button type="button" onClick={() => { setProfileMenuOpen(false); setPage('profile'); }}><AccountIcon name="profile" />View Profile</button><button type="button" onClick={() => { setProfileMenuOpen(false); handleLogout(); }}><AccountIcon name="logout" />Sign Out</button></div>}</div></div></header><div className="workspace-frame"><Suspense fallback={<div className="page-loading-state" role="status" aria-live="polite">Loading page…</div>}>{workspace}</Suspense></div></main>
+      <main className="main-content"><header className="dashboard-topbar"><div className="dashboard-topbar-actions"><button type="button" className="dashboard-notifications-trigger" aria-label={unreadNotificationCount ? `Notifications, ${unreadNotificationCount} unread` : 'Notifications'} title="Notifications" onClick={() => { setPage('notifications'); setProfileMenuOpen(false); }}><NavigationIcon name="notifications" />{unreadNotificationCount > 0 && <span className="dashboard-notifications-count">{unreadNotificationCount > 9 ? '9+' : unreadNotificationCount}</span>}</button><div className="dashboard-profile-menu" ref={profileMenuRef}><button type="button" className="dashboard-profile-trigger" aria-expanded={profileMenuOpen} aria-controls="dashboard-profile-options" onClick={() => setProfileMenuOpen((open) => !open)}><span className="dashboard-profile-avatar"><AccountIcon name="profile" /></span><span className="dashboard-user-summary"><strong>{user.fullName || user.username || user.email?.split('@')[0] || 'User'}</strong>{(isStudent ? studentProfileLabel : roleLabel) && <span>{isStudent ? studentProfileLabel : roleLabel}</span>}</span><span className="profile-menu-chevron" aria-hidden="true" /></button>{profileMenuOpen && <div className="dashboard-profile-dropdown" id="dashboard-profile-options" aria-label="Profile options"><button type="button" onClick={() => { setProfileMenuOpen(false); setPage('profile'); }}><AccountIcon name="profile" />View Profile</button>{['normalStudent', 'advisingStudent'].includes(user.role) && <button type="button" onClick={() => { setProfileMenuOpen(false); setPage('wallet'); }}><NavigationIcon name="wallet" />Wallet</button>}<button type="button" onClick={() => { setProfileMenuOpen(false); handleLogout(); }}><AccountIcon name="logout" />Sign Out</button></div>}</div></div></header><div className="workspace-frame"><Suspense fallback={<div className="page-loading-state" role="status" aria-live="polite">Loading page…</div>}>{workspace}</Suspense></div></main>
     </div>
   );
 };

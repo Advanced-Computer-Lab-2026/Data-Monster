@@ -72,6 +72,27 @@ async function markStripeSessionCancelled(session) {
       $push: { 'extraHours.history': { status: 'Cancelled', at: new Date(), reference: session.id, note: 'Stripe Checkout was cancelled or expired before payment' } }
     }
   );
+  if (updated.modifiedCount) {
+    const student = await User.findById(studentId);
+    if (student) await notifyUser(student, 'Extra-hours payment cancelled', 'Your third-party payment was cancelled or expired before it completed. You can retry the payment from Service Requests.');
+  }
+  return Boolean(updated.modifiedCount);
+}
+
+async function markStripeSessionFailed(session) {
+  const { requestId, studentId } = session?.metadata || {};
+  if (!mongoose.isValidObjectId(requestId) || !mongoose.isValidObjectId(studentId)) return false;
+  const updated = await StudentActionRequest.updateOne(
+    { _id: requestId, student: studentId, type: 'extraHours', status: 'approved', 'extraHours.stripeCheckoutSessionId': session.id, 'extraHours.paymentStatus': 'Awaiting Payment Choice' },
+    {
+      $set: { 'extraHours.paymentStatus': 'Failed', 'extraHours.confirmationDate': new Date() },
+      $push: { 'extraHours.history': { status: 'Failed', at: new Date(), reference: session.id, note: 'Stripe reported that the asynchronous payment failed' } }
+    }
+  );
+  if (updated.modifiedCount) {
+    const student = await User.findById(studentId);
+    if (student) await notifyUser(student, 'Extra-hours payment failed', 'Your third-party payment could not be completed. You can retry the payment from Service Requests.');
+  }
   return Boolean(updated.modifiedCount);
 }
 
@@ -87,6 +108,8 @@ exports.stripeWebhook = async (req, res) => {
   try {
     if (event.type === 'checkout.session.completed' || event.type === 'checkout.session.async_payment_succeeded') {
       await markStripeSessionPaid(event.data.object);
+    } else if (event.type === 'checkout.session.async_payment_failed') {
+      await markStripeSessionFailed(event.data.object);
     } else if (event.type === 'checkout.session.expired') {
       await markStripeSessionCancelled(event.data.object);
     }

@@ -36,6 +36,7 @@ export default function ExtraHoursRequests() {
   }, [filters]);
   useEffect(() => { const timer = window.setTimeout(load, filters.search.trim() ? 250 : 0); return () => window.clearTimeout(timer); }, [load, filters.search]);
   const update = (key, value) => setDraftFilters((current) => ({ ...current, [key]: value }));
+  const searchRequests = (event) => { event.preventDefault(); setFilters({ ...draftFilters }); };
   const clearFilters = () => { setDraftFilters(initial); setFilters(initial); };
   const activeFilterItems = Object.entries(filters).filter(([, value]) => value).map(([key, value]) => ({ key, label: ({ search: 'Student ID', advisor: 'Advisor', decision: 'Decision', settlementOption: 'Settlement method', settlementStatus: 'Settlement status' })[key], value: key === 'advisor' ? (advisors.find((item) => item.email === value)?.name || value) : value, onRemove: () => { const next = { ...filters, [key]: '' }; setFilters(next); setDraftFilters(next); } }));
   // Req 84: load the full details of one request when the Coordinator expands it.
@@ -61,15 +62,20 @@ export default function ExtraHoursRequests() {
   };
   return <section className="admin-workspace extra-hours-coordinator-workspace">
     <header className="admin-heading"><div><span className="admin-eyebrow">COORDINATOR WORKSPACE</span><h2>Extra-hours requests</h2><p>Review eligibility and costs, record a decision, and track settlement status.</p></div></header>
-    <section className="admin-card extra-hours-coordinator-card">
-    <div className="filter-menu-toolbar">
-      <label className="inline-request-search admin-field"><span className="sr-only">Search extra-hours requests</span><input type="search" aria-label="Search extra-hours requests" maxLength={100} value={draftFilters.search} onChange={(event) => { const value = event.target.value; update('search', value); setFilters((current) => ({ ...current, search: value })); }} placeholder="Search by student ID" /></label>
-      <FilterMenu title="Filter extra-hours requests" activeFilters={activeFilterItems} onClear={clearFilters} onApply={() => setFilters({ ...draftFilters })}>
+    <div className="directory-filter-toolbar extra-hours-request-toolbar">
+      <div className="directory-control-card directory-quick-search"><span className="admin-eyebrow">QUICK SEARCH</span><form className="directory-search-toolbar" onSubmit={searchRequests}>
+        <label className="admin-field directory-search-field">Student ID<input maxLength={100} value={draftFilters.search} onChange={(event) => update('search', event.target.value)} placeholder="Search by student ID" /></label>
+        <button type="submit" className="admin-secondary">Search</button>
+      </form></div>
+      <div className="directory-control-card directory-filter-control"><span className="admin-eyebrow">REFINE RESULTS</span><FilterMenu title="Filter extra-hours requests" activeFilters={activeFilterItems} onClear={clearFilters} onApply={() => setFilters({ ...draftFilters })}>
       <section className="filter-menu-section"><h3>Request</h3><label className="admin-field">Coordinator decision<select value={draftFilters.decision} onChange={(event) => update('decision', event.target.value)}><option value="">All decisions</option><option value="requiresAction">Requires action</option><option value="approved">Approved</option><option value="rejected">Rejected</option><option value="withdrawn">Withdrawn</option></select></label><label className="admin-field">Requesting Advisor<select value={draftFilters.advisor} onChange={(event) => update('advisor', event.target.value)}><option value="">All advisors</option>{advisors.map((advisor) => <option key={advisor.email} value={advisor.email}>{advisor.name} · {advisor.email}</option>)}</select></label></section>
       <section className="filter-menu-section"><h3>Settlement</h3><label className="admin-field">Settlement option<select value={draftFilters.settlementOption} onChange={(event) => update('settlementOption', event.target.value)}><option value="">All options</option><option value="wallet">Wallet</option><option value="gateway">Payment gateway</option><option value="deferred">Deferred</option></select></label><label className="admin-field">Settlement status<select value={draftFilters.settlementStatus} onChange={(event) => update('settlementStatus', event.target.value)}><option value="">All statuses</option><option>Awaiting Payment Choice</option><option>Paid</option><option>Deferred to Next Installment</option><option>Failed</option><option>Cancelled</option><option>Refunded</option></select></label></section>
-    </FilterMenu><span className="slot-change-result-count">{loading ? 'Updating…' : `${requests.length} requests`}</span></div>
+      </FilterMenu></div>
+      <span className="slot-change-result-count">{loading ? 'Updating…' : `${requests.length} requests`}</span>
+    </div>
     <ActiveFilterChips filters={activeFilterItems} />
     {message && <div className="admin-message" role="alert">{message}</div>}
+    <section className="admin-card extra-hours-coordinator-card">
     <div className="admin-table-wrap extra-hours-coordinator-table-wrap"><table className="admin-table extra-hours-coordinator-table"><thead><tr><th>Submitted</th><th>Student</th><th>Request and eligibility</th><th>Cost and settlement</th><th>Decision and actions</th></tr></thead><tbody>
       {requests.map((request) => {
         const summary = request.summary || {};

@@ -7,6 +7,7 @@ const StudentSchedule = require('../models/StudentSchedule');
 const User = require('../models/User');
 const { notifyUser } = require('../services/notifications');
 const { validateDailyPeriodLimit } = require('../utils/schedulePeriods');
+const { bachelorProjectEligibility } = require('../utils/bachelorProjectEligibility');
 
 const overlap = (a, b) => a.day === b.day && a.startTime < b.endTime && b.startTime < a.endTime;
 const passedTranscriptCodes = (transcript = []) => new Set(transcript
@@ -53,6 +54,10 @@ exports.submitSlotChangeRequest = async (req, res) => {
     }
     schedule.slotChangeRequests.push({ course: courseId, offering: entry.offering, slot: currentSlotId, componentType, preferenceNote: preferenceNote.trim() });
     await schedule.save();
+    if (student.assignedAdvisorEmail) {
+      const advisor = await User.findOne({ email: student.assignedAdvisorEmail, role: 'advisor', isActive: true }).select('_id').lean();
+      await notifyUser(advisor, 'Slot-change request submitted', `${student.fullName} (${student.studentId}) submitted a ${componentType} slot-change request.`);
+    }
     res.status(201).json({ message: 'Slot change request submitted. Your assigned schedule has not been changed.', request: schedule.slotChangeRequests.at(-1) });
   } catch (error) { res.status(500).json({ message: 'Unable to submit the slot change request' }); }
 };
@@ -103,15 +108,8 @@ exports.getCourseSlots = async (req, res) => {
 exports.getBachelorProjectEligibility = async (req, res) => {
   try {
     const student = await getStudent(req, res); if (!student) return;
-    const courses = await Course.find({}).select('code name major recommendedSemester').lean();
-    const completed = passedTranscriptCodes(student.transcript);
-    const failed = new Set((student.transcript || []).filter((item) => Number(item.semesterTaken) <= 6 && ['F', 'FAIL', 'FAILED'].includes(String(item.grade || '').trim().toUpperCase())).map((item) => String(item.courseCode).toUpperCase()));
-    const required = courses.filter((course) => (String(course.major || '').split('/').map((major) => major.trim()).includes(student.major) || !['CS', 'DMET'].includes(course.major)) && course.recommendedSemester >= 1 && course.recommendedSemester <= 6);
-    const missing = required.filter((course) => !completed.has(course.code) && !failed.has(course.code));
-    const english = courses.filter((course) => (String(course.major || '').split('/').map((major) => major.trim()).includes(student.major) || !['CS', 'DMET'].includes(course.major)) && /english|\beng\b|rpw/i.test(`${course.code} ${course.name}`));
-    const missingEnglish = english.filter((course) => !completed.has(course.code));
-    const eligible = missing.length === 0 && missingEnglish.length === 0 && failed.size <= 2;
-    res.json({ eligible, failedCourseCount: failed.size, missingCourses: missing.map((course) => ({ code: course.code, name: course.name })), missingEnglishCourses: missingEnglish.map((course) => ({ code: course.code, name: course.name })), seasons: ['Winter', 'Spring'] });
+    const result = await bachelorProjectEligibility(student);
+    res.json({ ...result, seasons: ['Winter', 'Spring'] });
   } catch { res.status(500).json({ message: 'Unable to check bachelor-project eligibility' }); }
 };
 
@@ -122,12 +120,8 @@ exports.setBachelorProjectSeason = async (req, res) => {
     if (!mongoose.isValidObjectId(termId) || !['Winter', 'Spring'].includes(season)) return res.status(400).json({ message: 'Choose a term and Winter or Spring project season' });
     const term = await AcademicTerm.findById(termId).select('season');
     if (!term || term.season !== season) return res.status(400).json({ message: 'Project season must match the selected term season' });
-    const courses = await Course.find({}).select('code name major recommendedSemester').lean();
-    const completed = passedTranscriptCodes(student.transcript);
-    const failed = new Set((student.transcript || []).filter((item) => Number(item.semesterTaken) <= 6 && ['F', 'FAIL', 'FAILED'].includes(String(item.grade || '').trim().toUpperCase())).map((item) => String(item.courseCode).toUpperCase()));
-    const required = courses.filter((course) => (String(course.major || '').split('/').map((major) => major.trim()).includes(student.major) || !['CS', 'DMET'].includes(course.major)) && course.recommendedSemester >= 1 && course.recommendedSemester <= 6);
-    const english = courses.filter((course) => (String(course.major || '').split('/').map((major) => major.trim()).includes(student.major) || !['CS', 'DMET'].includes(course.major)) && /english|\beng\b|rpw/i.test(`${course.code} ${course.name}`));
-    if (failed.size > 2 || required.some((course) => !completed.has(course.code) && !failed.has(course.code)) || english.some((course) => !completed.has(course.code))) return res.status(409).json({ message: 'Student does not meet the bachelor-project eligibility rules' });
+    const eligibility = await bachelorProjectEligibility(student);
+    if (!eligibility.eligible) return res.status(409).json({ message: 'Student does not meet the bachelor-project eligibility rules', eligibility });
     const schedule = await StudentSchedule.findOne({ student: student._id, term: termId, scheduleType: 'advising', status: { $in: ['draft', 'readyForStudentReview', 'processed'] } }).sort({ updatedAt: -1 });
     if (!schedule) return res.status(404).json({ message: 'Advising schedule draft not found' });
     schedule.bachelorProjectSeason = season;

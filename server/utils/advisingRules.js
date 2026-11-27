@@ -6,11 +6,18 @@ function gradeIsFailed(grade) {
 }
 
 function mandatoryTranscriptCodes(student) {
+  return mandatoryTranscriptRecords(student).map((item) => item.courseCode);
+}
+
+function mandatoryTranscriptRecords(student) {
   const latestByCode = new Map();
-  for (const item of student.transcript || []) latestByCode.set(item.courseCode, item);
+  for (const item of student.transcript || []) {
+    const courseCode = String(item.courseCode || '').trim().toUpperCase();
+    if (courseCode) latestByCode.set(courseCode, item);
+  }
   return [...latestByCode.entries()]
     .filter(([, item]) => item.status === 'unattended' || (item.status === 'completed' && gradeIsFailed(item.grade)))
-    .map(([code]) => code);
+    .map(([courseCode, item]) => ({ courseCode, status: item.status, grade: item.grade || '', semesterTaken: item.semesterTaken ?? null }));
 }
 
 function studentHourAllowance(student) {
@@ -20,4 +27,4 @@ function studentHourAllowance(student) {
     : base;
 }
 
-module.exports = { gradeIsFailed, mandatoryTranscriptCodes, studentHourAllowance };
+module.exports = { gradeIsFailed, mandatoryTranscriptCodes, mandatoryTranscriptRecords, studentHourAllowance };

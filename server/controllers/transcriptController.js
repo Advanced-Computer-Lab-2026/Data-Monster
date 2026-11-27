@@ -18,7 +18,7 @@ async function loadAuthorizedStudent(req, res) {
 
   const user = req.user;
   const allowed =
-    (user.role === 'advisingStudent' && String(user._id) === String(student._id)) ||
+    (['normalStudent', 'advisingStudent'].includes(user.role) && String(user._id) === String(student._id)) ||
     (user.role === 'advisor' && student.role === 'advisingStudent' && student.assignedAdvisorEmail === user.email) ||
     user.role === 'coordinator';
   if (!allowed) { res.status(403).json({ message: 'You are not authorized to view this transcript' }); return null; }

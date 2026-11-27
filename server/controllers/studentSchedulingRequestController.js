@@ -18,7 +18,7 @@ exports.listMySchedulingRequests = async (req, res) => {
         status: item.status, term: item.term?.name || '',
         response: item.status === 'Completed' ? { note: 'The whole-schedule swap was completed.', by: item.completedBy?.fullName || '', at: item.completedAt || null } : null,
         canWithdraw: item.status === 'Open' && item.expiresAt > now,
-        details: { currentGroup: item.currentGroup, desiredGroups: item.desiredGroups, expiresAt: item.expiresAt,
+        details: { currentGroup: item.currentGroup, desiredGroups: item.desiredGroups, completedGroup: item.completedGroup || null, expiresAt: item.expiresAt,
           currentSchedule: (item.currentSchedule || []).map((entry) => {
             const slot = entry.offering?.slots?.find((candidate) => String(candidate._id) === String(entry.slot));
             return { courseCode: entry.course?.code || '', courseName: entry.course?.name || '', slot: slotDetails(slot) };
