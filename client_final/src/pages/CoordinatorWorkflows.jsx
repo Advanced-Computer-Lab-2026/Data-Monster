@@ -120,7 +120,7 @@ export default function CoordinatorWorkflows({ section = 'overview', onNavigate 
   const [heading, description] = sectionHeadings[section] || sectionHeadings.overview;
 
   return <section className="admin-workspace workflow-dashboard">
-    <div className="admin-heading"><div><span className="admin-eyebrow">COORDINATOR WORKSPACE</span><h2>{heading}</h2><p>{description}</p></div><span className="workflow-live-status" role="status">Updates automatically</span></div>
+    <div className="admin-heading"><div><span className="admin-eyebrow">COORDINATOR WORKSPACE</span><h2>{heading}</h2><p>{description}</p></div>{section === 'overview' && <span className="workflow-live-status" role="status">Updates automatically</span>}</div>
     {message && <div className="admin-message" role="status">{message}{!dashboardLoading && <button type="button" className="admin-secondary" onClick={load}>Retry</button>}</div>}
     {['overview', 'swaps', 'advising', 'requests'].includes(section) && <AsyncState loading={dashboardLoading} error={dashboardLoadError ? (message || 'Unable to load workflow information.') : ''} onRetry={load} />}
     {!dashboardLoading && !dashboardLoadError && (section === 'overview' || section === 'swaps') && <>
@@ -151,10 +151,12 @@ export default function CoordinatorWorkflows({ section = 'overview', onNavigate 
       {!advisingStudents.length && <tr><td colSpan="6" className="workflow-table-empty">{dashboardLoading ? 'Loading advising schedules…' : 'No advising students.'}</td></tr>}
     </tbody></table></div></div>}
     {section === 'removals' && <>
-    <div className="admin-card">
+    <div className="admin-card mandatory-removal-requests-card">
       <h3>Mandatory-course removal requests</h3>
-      <div className="filter-menu-toolbar"><FilterMenu title="Filter mandatory-course requests" activeFilters={activeRemovalFilters} onClear={clearRemovalFilters} onApply={() => setRemovalFilters({ ...draftRemovalFilters })}>
-        <section className="filter-menu-section"><h3>Request</h3><label className="admin-field">Search<TextInput value={draftRemovalFilters.search} maxLength={100} onChange={(event) => updateRemovalFilter('search', event.target.value)} placeholder="Student ID, course code, Advisor, or email" /></label><label className="admin-field">Status<select value={draftRemovalFilters.status} onChange={(event) => updateRemovalFilter('status', event.target.value)}><option value="">All statuses</option><option value="requiresAction">Requires action</option><option value="approved">Approved</option><option value="rejected">Rejected</option><option value="settled">Settled</option><option value="completed">Completed</option><option value="withdrawn">Withdrawn</option></select></label></section>
+      <div className="filter-menu-toolbar">
+        <label className="inline-request-search admin-field"><span className="sr-only">Search mandatory-course removal requests</span><TextInput type="search" aria-label="Search mandatory-course removal requests" value={draftRemovalFilters.search} maxLength={100} onChange={(event) => { const value = event.target.value; updateRemovalFilter('search', value); setRemovalFilters((current) => ({ ...current, search: value })); }} placeholder="Search by student ID, course code, advisor, or email" /></label>
+        <FilterMenu title="Filter mandatory-course requests" activeFilters={activeRemovalFilters} onClear={clearRemovalFilters} onApply={() => setRemovalFilters({ ...draftRemovalFilters })}>
+        <section className="filter-menu-section"><h3>Request</h3><label className="admin-field">Status<select value={draftRemovalFilters.status} onChange={(event) => updateRemovalFilter('status', event.target.value)}><option value="">All statuses</option><option value="requiresAction">Requires action</option><option value="approved">Approved</option><option value="rejected">Rejected</option><option value="settled">Settled</option><option value="completed">Completed</option><option value="withdrawn">Withdrawn</option></select></label></section>
         <section className="filter-menu-section"><h3>Advisor and date</h3><label className="admin-field">Advisor<select value={draftRemovalFilters.advisor} onChange={(event) => updateRemovalFilter('advisor', event.target.value)}><option value="">All advisors</option>{removalAdvisors.map((advisor) => <option key={advisor.email} value={advisor.email}>{advisor.name} · {advisor.email}</option>)}</select></label><label className="admin-field">Submission date<TextInput type="date" value={draftRemovalFilters.date} onChange={(event) => updateRemovalFilter('date', event.target.value)} /></label></section>
       </FilterMenu><span className="slot-change-result-count">{removalLoading ? 'Updating…' : `${removalRequests.length} requests`}</span></div>
       <ActiveFilterChips filters={activeRemovalFilters} />

@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { advisorApi, coordinatorApi } from '../services/api.js';
 import FilterMenu, { ActiveFilterChips } from '../components/FilterMenu.jsx';
+import ShowMoreList from '../components/ShowMoreList.jsx';
 
 // Req 110 (Advisor: plans I submitted) and Req 111 (Coordinator: all submitted plans, filterable).
 // Drafts are never listed; they stay private to the Advisor who created them.
@@ -104,19 +105,23 @@ export default function GraduationPlansList({ role = 'coordinator' }) {
     <h3>{role === 'coordinator' ? 'Submitted graduation plans' : 'Graduation plans submitted'}</h3>
     <p>{role === 'coordinator' ? 'Find a submitted plan by student ID, Advisor name, or GUC email. Refine results by status or submission date.' : 'Plans you submitted to the Coordinator, with their current status.'}</p>
     </div>
-    <div className="filter-menu-toolbar"><FilterMenu title="Filter graduation plans" activeFilters={activeFilterItems} onClear={clearFilters} onApply={() => load(filters)}>
-      <section className="filter-menu-section"><h3>Plan</h3>{role === 'coordinator' && <label className="admin-field">Search by student or advisor<input type="search" aria-label="Search submitted plans" value={filters.search} onChange={(event) => update('search', event.target.value)} placeholder="Student ID, Advisor name, or GUC email" autoComplete="off" /></label>}<label className="admin-field">Status<select value={filters.status} onChange={(event) => update('status', event.target.value)}><option value="">All submitted</option><option value="submitted">Awaiting Coordinator decision</option><option value="accepted">Accepted</option></select></label>{role === 'coordinator' && <label className="admin-field">Advisor<select value={filters.advisor} onChange={(event) => update('advisor', event.target.value)}><option value="">All advisors</option>{advisors.map((item) => <option key={item.email} value={item.email}>{item.name} · {item.email}</option>)}</select></label>}</section>
+    <div className="filter-menu-toolbar">
+      {role === 'coordinator' && <form className="inline-request-search" onSubmit={(event) => { event.preventDefault(); load(filters); }}>
+        <label className="admin-field"><span className="sr-only">Search submitted graduation plans</span><input type="search" aria-label="Search submitted graduation plans" value={filters.search} onChange={(event) => update('search', event.target.value)} placeholder="Search by student ID, name, or email" autoComplete="off" /></label>
+      </form>}
+      <FilterMenu title="Filter graduation plans" activeFilters={activeFilterItems} onClear={clearFilters} onApply={() => load(filters)}>
+      <section className="filter-menu-section"><h3>Plan</h3><label className="admin-field">Status<select value={filters.status} onChange={(event) => update('status', event.target.value)}><option value="">All submitted</option><option value="submitted">Awaiting Coordinator decision</option><option value="accepted">Accepted</option></select></label>{role === 'coordinator' && <label className="admin-field">Advisor<select value={filters.advisor} onChange={(event) => update('advisor', event.target.value)}><option value="">All advisors</option>{advisors.map((item) => <option key={item.email} value={item.email}>{item.name} · {item.email}</option>)}</select></label>}</section>
       <section className="filter-menu-section"><h3>Submission date</h3><div className="filter-menu-date-grid"><label className="admin-field">Submitted from<DateInput value={filters.submittedFrom} onChange={(event) => update('submittedFrom', event.target.value)} /></label><label className="admin-field">Submitted to<DateInput value={filters.submittedTo} onChange={(event) => update('submittedTo', event.target.value)} /></label></div></section>
     </FilterMenu><span className="slot-change-result-count">{loading ? 'Loading…' : `${plans.length} ${plans.length === 1 ? 'plan' : 'plans'}`}</span></div>
     <ActiveFilterChips filters={activeFilterItems} />
     {message && <div className="admin-message" role="status">{message}</div>}
     <section className="graduation-plan-results" aria-live="polite">
       <div className="graduation-results-heading"><strong>{loading ? 'Searching plans…' : `${plans.length} ${plans.length === 1 ? 'plan' : 'plans'}`}</strong><span>Submitted plans</span></div>
-      {plans.map((plan) => <article key={plan.id} className="graduation-plan-result">
+      <ShowMoreList items={plans} className="graduation-plan-result-list" label="plans" renderItem={(plan) => <article key={plan.id} className="graduation-plan-result">
         <div className="graduation-plan-result-main"><div><h4>{plan.student?.fullName || 'Student'}</h4><p>Student ID: <strong>{plan.student?.studentId || '—'}</strong>{plan.student?.major ? ` · ${plan.student.major}` : ''}</p></div><span className={`graduation-plan-status ${plan.status}`}>{plan.statusLabel}</span></div>
         <div className={`graduation-plan-result-meta${role === 'coordinator' ? '' : ' advisor-plan-result-meta'}`}>{role === 'coordinator' && <span><small>Advisor</small><strong>{plan.advisor?.name || '—'}</strong><small>{plan.advisor?.email || ''}</small></span>}<span><small>Submitted</small><strong>{day(plan.submittedAt)}</strong></span><span><small>Plan</small><strong>{plan.courseCount} courses · {plan.terms.length} terms</strong></span></div>
         <div className="graduation-plan-result-action"><button type="button" className="graduation-view-button" onClick={() => open(plan.id)}>View graduation plan <span aria-hidden="true">›</span></button></div>
-      </article>)}
+      </article>} />
       {!plans.length && <div className="graduation-plan-empty"><strong>{loading ? 'Loading submitted plans' : 'No matching plans'}</strong><p>{loading ? 'Your results will appear here.' : 'Try another student ID, Advisor name, or GUC email.'}</p></div>}
     </section>
     {selected && <div className="graduation-plan-modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !decision) setSelected(null); }}>

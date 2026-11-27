@@ -44,9 +44,13 @@ module.exports = [
   staff('Dr. Dina Saber', 'dr.dina.saber@guc.edu.eg', 'advisor'),
   staff('Dr. Hany Naguib', 'dr.hany.naguib@guc.edu.eg', 'advisor', { inAdvisingSystem: false }),
   staff('Dr. Mona Lotfy', 'dr.mona.lotfy@guc.edu.eg', 'advisor', { isActive: false }),
+
+  
   staff('Nour El Masry', 'nour.elmasry@guc.edu.eg', 'coordinator'),
   staff('Yara Mahmoud', 'yara.mahmoud@guc.edu.eg', 'coordinator'),
   staff('Inactive Coordinator', 'inactive.coordinator@guc.edu.eg', 'coordinator', { isActive: false }),
+
+
   staff('Omar Farouk', 'admin@guc.edu.eg', 'administrator'),
   staff('Maha Hassan', 'maha.hassan.admin@guc.edu.eg', 'administrator'),
   staff('Inactive Administrator', 'inactive.admin@guc.edu.eg', 'administrator', { isActive: false }),
