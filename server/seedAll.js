@@ -113,6 +113,21 @@ async function seedRequirementEvaluationData(termsByName) {
   if (!repeatOffering) throw new Error('CSEN 102 has no Spring 2027 offering');
   await CourseOffering.updateOne({ _id: repeatOffering._id }, { $addToSet: { eligibleSemesters: 8 } });
 
+  // Requirement 108 fixture: one required failed course with no upcoming
+  // offering, so the exit-exam form can be tested without bypassing validation.
+  await Course.bulkWrite([{
+    updateOne: {
+      filter: { code: 'TEST 108' },
+      update: { $set: { code: 'TEST 108', name: 'Exit Exam Eligibility Fixture', category: 'core', faculty: 'MET', major: 'CS', recommendedSemester: 5, offeringSeasons: [], contactHours: { lecture: 2, tutorial: 0, lab: 0 }, creditHours: 1, prerequisiteCodes: [] } },
+      upsert: true
+    }
+  }]);
+  await CurriculumRequirement.updateOne(
+    { key: 'CS-5-course-TEST-108' },
+    { $set: { key: 'CS-5-course-TEST-108', major: 'CS', semester: 5, kind: 'course', label: 'TEST 108', courseCode: 'TEST 108', appliesTo: 'advisingStudent', sourceNote: 'Requirement 108 exit-exam fixture: no upcoming offering.' } },
+    { upsert: true }
+  );
+
   const applicableRequirements = await CurriculumRequirement.find({ major: { $in: ['CS', 'ALL'] }, semester: { $lte: 6 }, kind: 'course', courseCode: { $exists: true, $ne: '' }, appliesTo: { $in: ['all', 'advisingStudent'] } }).select('courseCode').lean();
   const requiredCodes = [...new Set(applicableRequirements.map((row) => row.courseCode))];
   if (requiredCodes.length < 3) throw new Error('At least three first-six-semester CS curriculum courses are needed for these fixtures');
@@ -131,7 +146,7 @@ async function seedRequirementEvaluationData(termsByName) {
     User.updateOne({ studentId: '61-2401' }, { $set: { transcript: eligibleTranscript } }),
     User.updateOne({ studentId: '61-2402' }, { $set: { transcript: [] } }),
     User.updateOne({ studentId: '61-2403' }, { $set: { transcript: ineligibleTranscript } }),
-    User.updateOne({ studentId: '61-2404' }, { $set: { transcript: [{ courseCode: 'TEST 997', grade: 'F', semesterTaken: 5, academicYear: '2024/2025', season: 'Winter', status: 'completed' }] } })
+    User.updateOne({ studentId: '61-2404' }, { $set: { transcript: [{ courseCode: 'TEST 108', grade: 'F', semesterTaken: 5, academicYear: '2024/2025', season: 'Winter', status: 'completed' }] } })
   ]);
 
   const eligible = await User.findOne({ studentId: '61-2401' });
@@ -455,7 +470,7 @@ async function main() {
   }
   if (process.argv.includes('--requirements-only')) {
     await seedRequirementEvaluationData();
-    console.log('Requirements 24/60/62/63 evaluation fixtures upserted using the standard student, course, term, and offering patterns.');
+    console.log('Requirements 24/60/62/63/108 evaluation fixtures upserted using the standard student, course, term, and offering patterns.');
     return;
   }
   await seedUsersAndCurriculum();

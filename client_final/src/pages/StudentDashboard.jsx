@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import api, { studentsApi } from '../services/api.js';
 import { formatScheduleTime } from '../utils/scheduleCalendar.js';
 import { getNotificationDueDate, getNotificationType, getUnreadNotificationCount, getUpcomingClasses, normalizeSemesterText, notificationNeedsAction, relativeTime, studyGroupLabel } from '../utils/studentDashboard.js';
+import ShowMoreList from '../components/ShowMoreList.jsx';
 
 const pendingStatus = (status) => ['open', 'pending', 'requiresaction'].includes(String(status || '').replace(/\s/g, '').toLowerCase());
 const nameInitials = (name) => {
@@ -167,8 +168,8 @@ export default function StudentDashboard({ user, onNavigate, notifications = [],
         {notificationsLoading ? <p className="student-activity-loading" role="status">Loading notifications…</p> : <>
           {notificationError && <p className="student-activity-partial" role="status">Notifications could not be loaded. Refresh to try again.</p>}
           {recentNotifications.length ? <div className="student-dashboard-notification-groups">
-            {notificationsNeedingAction.length > 0 && <section aria-labelledby="notifications-needs-action-heading"><h3 id="notifications-needs-action-heading" className="student-dashboard-notification-group-heading">Needs action</h3><div className="student-activity-list">{notificationsNeedingAction.map((item) => renderNotification(item, onNotificationUpdated, onNavigate, role))}</div></section>}
-            {earlierNotifications.length > 0 && <section aria-labelledby="notifications-earlier-heading"><h3 id="notifications-earlier-heading" className="student-dashboard-notification-group-heading">Earlier</h3><div className="student-activity-list">{earlierNotifications.map((item) => renderNotification(item, onNotificationUpdated, onNavigate, role))}</div></section>}
+            {notificationsNeedingAction.length > 0 && <section aria-labelledby="notifications-needs-action-heading"><h3 id="notifications-needs-action-heading" className="student-dashboard-notification-group-heading">Needs action</h3><ShowMoreList items={notificationsNeedingAction} className="student-activity-list" label="notifications" renderItem={(item) => renderNotification(item, onNotificationUpdated, onNavigate, role)} /></section>}
+            {earlierNotifications.length > 0 && <section aria-labelledby="notifications-earlier-heading"><h3 id="notifications-earlier-heading" className="student-dashboard-notification-group-heading">Earlier</h3><ShowMoreList items={earlierNotifications} className="student-activity-list" label="notifications" renderItem={(item) => renderNotification(item, onNotificationUpdated, onNavigate, role)} /></section>}
           </div> : !notificationError && <div className="student-activity-empty"><strong>No notifications yet</strong><p>Important updates will show here.</p></div>}
         </>}
     </section>

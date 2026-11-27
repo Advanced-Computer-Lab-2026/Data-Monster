@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { adminApi } from '../services/api.js';
 import useDialogFocus from '../hooks/useDialogFocus.js';
+import ShowMoreList from '../components/ShowMoreList.jsx';
 
 export default function AcademicTerms() {
   const [terms, setTerms] = useState([]);
@@ -102,16 +103,14 @@ export default function AcademicTerms() {
 
         <div className="admin-card academic-terms-list-card">
           <div className="admin-card-title academic-setup-card-heading"><div><h3>Academic Terms</h3><p>{terms.length} terms</p></div><button type="button" className="admin-primary" onClick={() => { setSelected(null); setForm({ name: '', academicYear: '', season: 'Winter', termStart: '', termEnd: '', teachingStart: '', teachingEnd: '', advisingDeadline: '', wholeScheduleSwapDeadline: '' }); setFormOpen(true); }}>Create academic term</button></div>
-          <div className="admin-course-list">
-            {terms.map((term) => <article className="academic-term-record" key={term._id}>
+          <ShowMoreList items={terms} className="admin-course-list" label="terms" renderItem={(term) => <article className="academic-term-record" key={term._id}>
               <button type="button" className="admin-course-row academic-term-select-row" onClick={() => { setSelected(term); setDetailsOpen(true); }}>
                 <span><strong>{term.name}</strong> · {term.academicYear} · {term.season}</span>
                 <span>{term.termStart.split('T')[0]} to {term.termEnd.split('T')[0]}</span>
               </button>
               <button type="button" className="admin-secondary academic-term-edit-button" onClick={() => { setSelected(term); setForm({ name: term.name, academicYear: term.academicYear, season: term.season, termStart: term.termStart.split('T')[0], termEnd: term.termEnd.split('T')[0], teachingStart: term.teachingStart.split('T')[0], teachingEnd: term.teachingEnd.split('T')[0], advisingDeadline: term.advisingDeadline.split('T')[0], wholeScheduleSwapDeadline: term.wholeScheduleSwapDeadline.split('T')[0] }); setDetailsOpen(false); setFormOpen(true); }}>Edit</button>
-            </article>)}
-            {!terms.length && <p>No terms found.</p>}
-          </div>
+            </article>} />
+          {!terms.length && <p>No terms found.</p>}
         </div>
         {detailsOpen && selected && <div className="filter-menu-overlay academic-setup-overlay" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setDetailsOpen(false); }}><aside ref={detailsPanelRef} tabIndex={-1} className="filter-menu-panel academic-setup-drawer academic-term-details-drawer" role="dialog" aria-modal="true" aria-labelledby="academic-term-details-title"><header className="filter-menu-header"><div><span className="admin-eyebrow">ACADEMIC TERM DETAILS</span><h2 id="academic-term-details-title">{selected.name}</h2><p>{selected.academicYear} · {selected.season}</p></div><button type="button" className="filter-menu-close" aria-label="Close academic term details" onClick={() => setDetailsOpen(false)}>×</button></header><div className="academic-setup-drawer-content"><dl className="academic-term-details-grid">{[['Term start', selected.termStart], ['Term end', selected.termEnd], ['Teaching start', selected.teachingStart], ['Teaching end', selected.teachingEnd], ['Advising deadline', selected.advisingDeadline], ['Swap deadline', selected.wholeScheduleSwapDeadline]].map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{new Date(value).toLocaleDateString()}</dd></div>)}</dl><button type="button" className="admin-primary" onClick={() => { setForm({ name: selected.name, academicYear: selected.academicYear, season: selected.season, termStart: selected.termStart.split('T')[0], termEnd: selected.termEnd.split('T')[0], teachingStart: selected.teachingStart.split('T')[0], teachingEnd: selected.teachingEnd.split('T')[0], advisingDeadline: selected.advisingDeadline.split('T')[0], wholeScheduleSwapDeadline: selected.wholeScheduleSwapDeadline.split('T')[0] }); setDetailsOpen(false); setFormOpen(true); }}>Edit academic term</button></div></aside></div>}
     </div>

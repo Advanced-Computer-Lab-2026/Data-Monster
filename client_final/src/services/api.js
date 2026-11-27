@@ -1,5 +1,26 @@
 import axios from 'axios';
 
+const MUTATING_METHODS = new Set(['post', 'put', 'patch', 'delete']);
+
+function attachGlobalSuccessToast(client) {
+  client.interceptors.response.use((response) => {
+    const method = String(response.config?.method || '').toLowerCase();
+    const url = String(response.config?.url || '').toLowerCase();
+    if (typeof window !== 'undefined'
+      && MUTATING_METHODS.has(method)
+      && !response.config?.skipGlobalSuccessToast
+      && !window.__suppressGlobalSuccessToast
+      && !/(^|\/)(login|logout|refresh)$/.test(url)) {
+      const fallback = { post: 'Saved successfully.', put: 'Changes saved successfully.', patch: 'Changes saved successfully.', delete: 'Deleted successfully.' }[method];
+      const message = typeof response.data?.message === 'string' && response.data.message.trim()
+        ? response.data.message
+        : fallback;
+      window.dispatchEvent(new CustomEvent('app:success-toast', { detail: { message } }));
+    }
+    return response;
+  });
+}
+
 const api = axios.create({
   baseURL: '/api/auth',
 });
@@ -43,4 +64,9 @@ export default api;
 
     return config;
   });
+  attachGlobalSuccessToast(client);
 });
+
+attachGlobalSuccessToast(api);
+attachGlobalSuccessToast(adminApi);
+attachGlobalSuccessToast(coordinatorApi);

@@ -1,8 +1,9 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { adminApi, studentsApi } from '../services/api.js';
+import { adminApi, schedulesApi, studentsApi } from '../services/api.js';
 import FilterMenu, { ActiveFilterChips } from '../components/FilterMenu.jsx';
 import AcademicHistory from './AcademicHistory.jsx';
 import useDialogFocus from '../hooks/useDialogFocus.js';
+import ShowMoreList from '../components/ShowMoreList.jsx';
 import { useConfirmation } from '../components/ConfirmationProvider.jsx';
 
 const emptyFilters = {
@@ -130,6 +131,7 @@ export default function StudentDirectory() {
   const [students, setStudents] = useState([]);
   const [selectedId, setSelectedId] = useState('');
   const [studentDetails, setStudentDetails] = useState(null);
+  const [studentScheduleSummary, setStudentScheduleSummary] = useState(null);
   const [loading, setLoading] = useState(false);
   const [detailsLoading, setDetailsLoading] = useState(false);
   const [message, setMessage] = useState('');
@@ -173,15 +175,21 @@ export default function StudentDirectory() {
 
     const timer = window.setTimeout(async () => {
       try {
-        const response = await studentsApi.get(
-          `/${encodeURIComponent(selectedId)}`
-        );
+        const [responseResult, scheduleResult] = await Promise.allSettled([
+          studentsApi.get(`/${encodeURIComponent(selectedId)}`),
+          schedulesApi.get(`/${encodeURIComponent(selectedId)}/schedule`)
+        ]);
 
+        if (responseResult.status === 'rejected') {
+          throw responseResult.reason;
+        }
         if (!cancelled) {
-          setStudentDetails(response.data.student);
+          setStudentDetails(responseResult.value.data.student);
+          setStudentScheduleSummary(scheduleResult.status === 'fulfilled' ? scheduleResult.value.data.schedule || null : null);
         }
       } catch (error) {
         if (!cancelled) {
+          setStudentScheduleSummary(null);
           setMessage(
             error.response?.data?.message ||
               'Unable to load student details.'
@@ -203,6 +211,7 @@ export default function StudentDirectory() {
   const selectStudent = (student) => {
     setSelectedId(student.id);
     setStudentDetails(null);
+    setStudentScheduleSummary(null);
     setScheduleAudit(null);
     setAuditMessage('');
     setDetailsLoading(true);
@@ -264,6 +273,7 @@ export default function StudentDirectory() {
     }
     setSelectedId('');
     setStudentDetails(null);
+    setStudentScheduleSummary(null);
     setDetailsLoading(false);
     setMessage('');
     setAppliedFilters({ ...filters });
@@ -274,6 +284,7 @@ export default function StudentDirectory() {
     setAppliedFilters({});
     setSelectedId('');
     setStudentDetails(null);
+    setStudentScheduleSummary(null);
     setDetailsLoading(false);
   };
   const activeFilterItems = Object.entries(appliedFilters).filter(([, value]) => value).map(([key, value]) => ({
@@ -416,7 +427,7 @@ export default function StudentDirectory() {
           <div className="directory-results-heading"><div><span className="admin-eyebrow">STUDENT RECORDS</span><h3>Search results</h3></div><span className="directory-count">{loading ? 'Updating…' : `${students.length} result${students.length === 1 ? '' : 's'}`}</span></div>
 
           <div className="directory-result-list">
-            {students.map((student) => (
+          <ShowMoreList items={students} className="directory-result-list-items" label="students" renderItem={(student) => (
               <button
                 key={student.id}
                 type="button"
@@ -440,7 +451,7 @@ export default function StudentDirectory() {
                   <small>{student.workflowStatus || 'No workflow status'}</small>
                 </span>
               </button>
-            ))}
+            )} />
 
             {!loading && !message && students.length === 0 && <div className="directory-empty-state"><span className="directory-empty-icon" aria-hidden="true">⌕</span><strong>{Object.values(appliedFilters).some(Boolean) ? 'No matching students' : 'No student records yet'}</strong><p>{Object.values(appliedFilters).some(Boolean) ? 'Try a different ID, email, or filter combination.' : 'Student records will appear here when available.'}</p></div>}
 
@@ -469,6 +480,16 @@ export default function StudentDirectory() {
               <div><dt>Blocking step</dt><dd>{studentDetails.blockingStep || 'None'}</dd></div>
               <div><dt>Last updated</dt><dd>{formatDate(studentDetails.lastUpdateTime)}</dd></div>
             </dl>
+            <section className="req59-summary directory-req59-summary" aria-labelledby="directory-req59-heading">
+              <div className="req59-summary-heading"><div><h4 id="directory-req59-heading">Advising overview</h4></div><span className="req59-readonly-label">Read-only</span></div>
+              <dl className="req59-summary-grid">
+                <div><dt>Advising reason</dt><dd>{studentDetails.studentType === 'advisingStudent' ? 'Not available in the administrator details response' : 'Not applicable'}</dd></div>
+                <div><dt>Credit-hour allowance</dt><dd>Not available in the administrator details response</dd></div>
+                <div><dt>Schedule status</dt><dd>{studentScheduleSummary?.status || studentDetails.workflowStatus || 'Not recorded'}</dd></div>
+                <div><dt>Bachelor-project eligibility</dt><dd><span className="req59-status is-unavailable"><span aria-hidden="true">—</span>Not available for administrators</span></dd></div>
+              </dl>
+              {studentDetails.studentType === 'advisingStudent' && <p className="req59-data-note">The existing administrator endpoints do not expose the advising reason, calculated allowance, or bachelor-project eligibility. The coordinator Draft &amp; Review view shows these values from the existing advising-options endpoint.</p>}
+            </section>
             <div className="directory-actions directory-modal-actions"><button type="button" className="admin-primary" onClick={() => setSelectedId('history')}>View Academic History</button><button type="button" className="admin-secondary" disabled={statusBusy || !studentDetails.id} onClick={changeAccountStatus}>{statusBusy ? 'Updating status…' : String(studentDetails.accountStatus || '').toLowerCase() === 'active' ? 'Deactivate account' : 'Activate account'}</button>{studentDetails.role === 'advisingStudent' && <button type="button" className="admin-secondary" disabled={auditBusy} onClick={loadScheduleAudit}>{auditBusy ? 'Loading…' : 'View Schedule History'}</button>}</div>
             {auditMessage && <div className="admin-message" role="status">{auditMessage}</div>}
             {scheduleAudit && <div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Action</th><th>Version</th><th>Staff</th><th>Role</th><th>Date and time</th><th>Reopening reason</th></tr></thead><tbody>{scheduleAudit.map((entry) => <tr key={entry._id}><td>{entry.action}</td><td>{entry.scheduleVersion}</td><td>{entry.staffName}<br />{entry.staffEmail}</td><td>{entry.staffRole}</td><td>{formatDate(entry.occurredAt)}</td><td>{entry.reopeningReason || '—'}</td></tr>)}{!scheduleAudit.length && <tr><td colSpan="6">No schedule processing or reopening actions are recorded.</td></tr>}</tbody></table></div>}

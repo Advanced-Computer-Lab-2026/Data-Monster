@@ -32,7 +32,7 @@ export default function ExitExamRequests() {
     finally { setBusy(false); }
   };
 
-  return <div className="admin-card exit-exam-requests-card">
+  return <div className="admin-workspace exit-exam-requests-page"><div className="admin-card exit-exam-requests-card">
     <div className="admin-card-title exit-exam-requests-heading"><div><h3>Exit-exam requests</h3><p>Approve or reject each request with a note. Approval is re-checked against the student’s current transcript.</p></div>
       <label className="admin-field">Status<select value={status} onChange={(event) => setStatus(event.target.value)}>
         <option value="requiresAction">Awaiting decision</option><option value="approved">Approved</option><option value="rejected">Rejected</option><option value="">All</option>
@@ -55,14 +55,14 @@ export default function ExitExamRequests() {
         {!requests.length && <tr className="exit-exam-empty-row"><td colSpan="5">{loading ? 'Loading exit-exam requests…' : status ? `No ${status === 'requiresAction' ? 'awaiting' : status} exit-exam requests.` : 'No exit-exam requests found.'}</td></tr>}
       </tbody>
     </table></div>
-    {deciding && <form className="admin-form" onSubmit={submit} style={{ marginTop: 16 }}>
+    {deciding && <form className="admin-form exit-exam-decision-form" onSubmit={submit} style={{ marginTop: 16 }}>
       <h4>{decision === 'approved' ? 'Approve' : 'Reject'} exit exam for {deciding.course.code} ({deciding.student?.fullName})</h4>
       <p className="admin-help">{decision === 'approved' ? 'The course can then be represented by an exit exam in the graduation plan.' : 'The course must then be placed in a valid term before the plan can be submitted.'}</p>
       <label className="admin-field">Response note (required)<textarea rows="3" maxLength={1000} value={note} onChange={(event) => setNote(event.target.value)} /></label>
-      <div className="directory-actions">
+      <div className="directory-actions exit-exam-decision-actions">
         <button className={decision === 'approved' ? 'admin-primary' : 'admin-danger'} disabled={busy || !note.trim()}>{busy ? 'Saving…' : `Confirm ${decision === 'approved' ? 'approval' : 'rejection'}`}</button>
         <button type="button" className="admin-secondary" onClick={() => setDeciding(null)}>Cancel</button>
       </div>
     </form>}
-  </div>;
+  </div></div>;
 }

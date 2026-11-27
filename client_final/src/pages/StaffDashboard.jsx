@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import api from '../services/api.js';
+import ShowMoreList from '../components/ShowMoreList.jsx';
 
 const rolePages = {
   advisor: [
@@ -73,7 +74,7 @@ export default function StaffDashboard({ user, onNavigate }) {
   const roleLabel = role?.replace(/([A-Z])/g, ' $1').replace(/^./, (letter) => letter.toUpperCase()) || 'Staff';
   const unread = notifications.filter((item) => !item.isRead).length;
 
-  return <section className={`staff-dashboard${role === 'administrator' ? ' role-administrator' : ''}`}>
+  return <section className={`staff-dashboard${role === 'administrator' ? ' role-administrator' : ''}${role === 'advisor' ? ' role-advisor' : ''}`}>
     <header className="staff-dashboard-header">
       <div><span className="admin-eyebrow">GUC PORTAL · {roleLabel.toUpperCase()}</span><h1>Welcome back, {profile?.fullName || user?.fullName || 'there'}</h1></div>
     </header>
@@ -86,7 +87,7 @@ export default function StaffDashboard({ user, onNavigate }) {
 
     <section className="staff-notifications-card" aria-labelledby="staff-notifications-heading">
       <div className="staff-section-heading"><div><span className="admin-eyebrow">UPDATES</span><h2 id="staff-notifications-heading">Notifications</h2></div><span className="staff-notification-count">{unread} unread</span></div>
-      {notifications.length ? <div className="staff-notification-list">{notifications.slice(0, 5).map((item) => <button type="button" className={`staff-notification-item${item.isRead ? ' is-read' : ''}`} key={item._id} onClick={() => markReadAndOpen(item)}><span className="staff-notification-indicator" aria-hidden="true"/><span className="staff-notification-copy"><strong>{item.title}</strong><small>{item.message}</small></span><time>{item.createdAt ? new Date(item.createdAt).toLocaleDateString() : ''}</time><span className="staff-shortcut-arrow" aria-hidden="true">→</span></button>)}</div> : <div className="staff-notifications-empty"><strong>You’re all caught up</strong><span>New staff updates will appear here.</span></div>}
+      {notifications.length ? <ShowMoreList items={notifications} className="staff-notification-list" label="notifications" renderItem={(item) => <button type="button" className={`staff-notification-item${item.isRead ? ' is-read' : ''}`} key={item._id} onClick={() => markReadAndOpen(item)}><span className="staff-notification-indicator" aria-hidden="true"/><span className="staff-notification-copy"><strong>{item.title}</strong><small>{item.message}</small></span><time>{item.createdAt ? new Date(item.createdAt).toLocaleDateString() : ''}</time><span className="staff-shortcut-arrow" aria-hidden="true">→</span></button>} /> : <div className="staff-notifications-empty"><strong>You’re all caught up</strong><span>New staff updates will appear here.</span></div>}
       <button type="button" className="staff-view-notifications" onClick={() => onNavigate('notifications')}>View all notifications <span aria-hidden="true">→</span></button>
     </section>
   </section>;

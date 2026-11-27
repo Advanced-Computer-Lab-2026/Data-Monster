@@ -6,6 +6,7 @@ import SlotChangeRequestsPanel from './SlotChangeRequestsPanel.jsx';
 import ExtraHoursRequestPanel from './ExtraHoursRequestPanel.jsx';
 import FilterMenu, { ActiveFilterChips } from '../components/FilterMenu.jsx';
 import useDialogFocus from '../hooks/useDialogFocus.js';
+import ShowMoreList from '../components/ShowMoreList.jsx';
 
 // A plain text box (written with createElement so this file can be shared as text in chat).
 const TextInput = (props) => React.createElement('input', props);
@@ -129,13 +130,11 @@ export default function AdvisorStudents({ user }) {
 
     <div className="admin-card advisor-students-list-card">
       <div className="advisor-students-list-heading"><h3>Advising students</h3><span>{students.length} result{students.length === 1 ? '' : 's'}</span></div>
-      <div className="advisor-student-list">
-        {students.map((student) => <article className="advisor-student-row" key={student.id}>
+      <ShowMoreList items={students} className="advisor-student-list" label="students" renderItem={(student) => <article className="advisor-student-row" key={student.id}>
           <div className="advisor-student-identity"><strong>{student.fullName}</strong><span>{student.studentId || 'ID unavailable'} · {student.major || 'Major unavailable'}</span></div>
           <span className="advisor-student-status">{student.scheduleStatus || student.workflowStatus || 'Status unavailable'}</span>
           <button className="admin-secondary" type="button" onClick={() => openStudent(student)} aria-label={`View details for ${student.fullName}`}>View details</button>
-        </article>)}
-      </div>
+        </article>} />
       {!students.length && <div className="advisor-students-empty" role="status"><strong>{loading ? 'Loading students…' : 'No students found'}</strong>{!loading && <span>Try changing your search or filters.</span>}</div>}
     </div>
     <GraduationPlansList role="advisor" />

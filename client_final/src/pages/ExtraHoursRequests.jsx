@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { coordinatorApi } from '../services/api.js';
 import FilterMenu, { ActiveFilterChips } from '../components/FilterMenu.jsx';
+import useDialogFocus from '../hooks/useDialogFocus.js';
 
 const initial = { search: '', advisor: '', decision: '', settlementOption: '', settlementStatus: '' };
 const display = (value) => value || '—';
@@ -19,6 +20,7 @@ export default function ExtraHoursRequests() {
   const [loading, setLoading] = useState(true);
   const [openId, setOpenId] = useState('');
   const [details, setDetails] = useState(null);
+  const detailsDialogRef = useDialogFocus(Boolean(openId), () => { setOpenId(''); setDetails(null); }, 'extra-hours-request-details');
   // Req 87: approve / reject with a response note.
   const [decision, setDecision] = useState(null);
   const [responseNote, setResponseNote] = useState('');
@@ -95,9 +97,9 @@ export default function ExtraHoursRequests() {
       {!requests.length && !loading && !message && <tr><td colSpan="5">No extra-hours requests match these filters.</td></tr>}
     </tbody></table></div>
     {openId && <div className="workflow-request-modal-overlay" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) { setOpenId(''); setDetails(null); } }}>
-      <section className="admin-card workflow-request-modal extra-hours-details-modal" role="dialog" aria-modal="true" aria-labelledby="extra-hours-details-title" onKeyDown={(event) => { if (event.key === 'Escape') { setOpenId(''); setDetails(null); } }}>
+      <section ref={detailsDialogRef} tabIndex={-1} className="admin-card workflow-request-modal extra-hours-details-modal" role="dialog" aria-modal="true" aria-labelledby="extra-hours-details-title" aria-describedby="extra-hours-details-description">
         <header className="admin-card-title"><div><span className="admin-eyebrow">EXTRA-HOURS REQUEST</span><h3 id="extra-hours-details-title">{details?.summary?.student?.fullName || 'Request details'}</h3><p>{details?.summary?.student?.studentId || ''}{details?.summary?.submittedAt ? ` · Submitted ${when(details.summary.submittedAt)}` : ''}</p></div><button type="button" className="slot-change-modal-close" aria-label="Close request details" onClick={() => { setOpenId(''); setDetails(null); }}>×</button></header>
-        {!details ? <div className="directory-loading-state" role="status"><span className="directory-loading-spinner" aria-hidden="true"/><span><strong>Loading request details</strong><small>Please wait…</small></span></div> : <div className="admin-form-grid extra-hours-expanded-grid">
+        {!details ? <div id="extra-hours-details-description" className="directory-loading-state" role="status"><span className="directory-loading-spinner" aria-hidden="true"/><span><strong>Loading request details</strong><small>Please wait…</small></span></div> : <div id="extra-hours-details-description" className="admin-form-grid extra-hours-expanded-grid">
           <div><h4>Request</h4><p><strong>Reason from Advisor:</strong> {display(details.summary.reason)}</p><p><strong>Student:</strong> {details.summary.student?.fullName} · {details.summary.student?.studentId} · {display(details.summary.student?.email)} · {display(details.summary.student?.major)} · GPA {details.summary.student?.gpa ?? '—'}</p><p><strong>Submitted:</strong> {when(details.summary.submittedAt)}</p></div>
           <div><h4>Eligibility</h4>{details.summary.eligibility.checks.map((check) => <p key={check.rule}>{check.passed ? '✓' : '✗'} <strong>{check.rule}</strong><br/><small>{check.detail}</small></p>)}<p><strong>Hour limit:</strong> {details.summary.eligibility.standardHours} standard + {details.summary.eligibility.requestedHours} requested = {details.summary.eligibility.totalHours} of {details.summary.eligibility.maximumHours} max</p></div>
           <div><h4>Itemized cost</h4>{details.summary.cost.items.map((item) => <p key={item.courseCode}><strong>{item.courseCode}</strong> · {item.creditHours} × {money(item.pricePerHour)} ({item.costType}) = {money(item.subtotal)}</p>)}<p><strong>Total:</strong> {money(details.summary.cost.total)}</p></div>

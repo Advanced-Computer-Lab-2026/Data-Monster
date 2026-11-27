@@ -83,10 +83,17 @@ export default function ConfirmationProvider({ children }) {
 
   useEffect(() => () => clearTimeout(toastTimerRef.current), []);
 
+  useEffect(() => {
+    const handleGlobalSuccess = (event) => notify(event.detail?.message || 'Saved successfully.');
+    window.addEventListener('app:success-toast', handleGlobalSuccess);
+    return () => window.removeEventListener('app:success-toast', handleGlobalSuccess);
+  }, [notify]);
+
   const confirm = async () => {
     if (!dialog || loading) return;
     loadingRef.current = true;
     setLoading(true);
+    if (typeof window !== 'undefined') window.__suppressGlobalSuccessToast = true;
     try {
       await dialog.onConfirm?.();
       loadingRef.current = false;
@@ -96,6 +103,8 @@ export default function ConfirmationProvider({ children }) {
       if (!error?.silent) notify(error?.response?.data?.message || error?.message || dialog.errorMessage || `Unable to ${dialog.action} ${dialog.itemName}.`, 'error');
       loadingRef.current = false;
       setLoading(false);
+    } finally {
+      if (typeof window !== 'undefined') window.__suppressGlobalSuccessToast = false;
     }
   };
 
