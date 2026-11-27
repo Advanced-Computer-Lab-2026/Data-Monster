@@ -2843,6 +2843,7 @@
   .schedule-print-area, .schedule-print-area * { visibility: visible !important; }
   .schedule-print-area { position: absolute !important; inset: 0 auto auto 0 !important; width: 100% !important; padding: 0 !important; }
   .schedule-print-title { display: block !important; margin: 0 0 14px !important; }
+  .schedule-print-title-heading .schedule-print-button { display: none !important; }
   .schedule-print-title h2 { margin: 0 0 4px !important; color: #142D4E !important; font-size: 20pt !important; }
   .schedule-print-title p { margin: 0 !important; color: #435B75 !important; }
   .schedule-workspace .week-calendar-scroll { display: block !important; overflow: visible !important; border-color: #AAB8C7 !important; }
@@ -5755,8 +5756,57 @@ body :is(button, input, select, textarea) { font-size: var(--type-control) !impo
 .schedule-management-workspace .advisor-draft-summary { border-color: #B9DCE8; background: #F0FAFC; }
 .schedule-management-workspace .req59-summary { border-color: #83D4DF; background: linear-gradient(135deg, #E8FAFC 0%, #FFFFFF 78%); }
 .schedule-management-workspace .req59-summary-grid > div { border: 1px solid #D7E9EF; background: #FFFFFF; }
+#student-schedule-lookup-panel .schedule-viewer > .schedule-viewer-controls {
+  display: grid;
+  width: 100%;
+  box-sizing: border-box;
+  grid-template-columns: minmax(0, 1fr) max-content;
+  gap: 10px;
+}
+#student-schedule-lookup-panel > .schedule-management-section-heading { border-bottom: 0; }
+#student-schedule-lookup-panel .schedule-management-student-search {
+  width: 100%;
+  max-width: none;
+}
+#student-schedule-lookup-panel .schedule-student-combobox input {
+  flex: 3 1 0;
+  width: auto;
+}
+#student-schedule-lookup-panel .schedule-student-combobox select {
+  flex: 2 1 0;
+  width: auto;
+  min-width: 0;
+  min-height: 44px;
+  box-sizing: border-box;
+  padding: 0 8px;
+  border: 1px solid #AFC5D7;
+  border-radius: 6px;
+  background: #FFFFFF;
+  color: #294B60;
+  font: inherit;
+  font-size: 13px;
+}
+#student-schedule-lookup-panel .schedule-viewer-controls > .admin-primary {
+  align-self: start;
+  margin-top: 24px;
+}
+.schedule-management-workspace .schedule-print-title-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 5px;
+}
+.schedule-management-workspace .schedule-print-title-heading h2 { margin: 0; }
+.schedule-management-workspace .schedule-print-title-heading .schedule-print-button { min-height: 36px; padding: 0 12px; }
+.schedule-management-workspace #student-schedule-lookup-panel .schedule-print-title { display: block; }
 @media (max-width: 700px) {
   .schedule-management-workspace .schedule-management-section { padding: 14px; }
   .schedule-management-workspace .schedule-management-card-stack > .schedule-tab-panel > .admin-card,
   .schedule-management-workspace .schedule-management-card-stack > .advising-draft-panel { padding: 15px; }
+}
+@media (max-width: 760px) {
+  #student-schedule-lookup-panel .schedule-viewer > .schedule-viewer-controls { grid-template-columns: minmax(0, 1fr); }
+  #student-schedule-lookup-panel .schedule-viewer-controls > .admin-primary { width: 100%; margin-top: 0; }
 }

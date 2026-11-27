@@ -128,6 +128,20 @@ The project implements the Sprint 2 requirements of the system requirements work
 - Wallet with payments and refunds for advising students
 - Optional Google Calendar synchronization of the processed schedule
 
+## Seeded evaluation accounts
+
+Run `cd server; npm run seed:all` to create or refresh these accounts and their sample profiles. All listed accounts use the development password `password123`.
+
+| User | Role | Login email | Seeded data |
+| --- | --- | --- | --- |
+| Aly Elamragy | Advising student | `aly.elamragy@student.guc.edu.eg` | Student ID `61-2412`; transcript, Winter 2027 schedule ready for review, advisor assignment, and notification |
+| Aly Elamragy | Normal student | `alyelamragy@gmail.com` | Student ID `61-2410`; transcript, processed schedule, and schedule history |
+| Mark Ket | Advisor | `mark.ket@student.guc.edu.eg` | Assigned advising students and advisor notification |
+| Mohamed Elsegeeny | Administrator | `mohamed.elsegeeny@student.guc.edu.eg` | Administrator account and seeded schedule history / review notification |
+| Omar Fakhry | Coordinator | `omar.fakhry@student.guc.edu.eg` | Coordinator account and workflow notifications |
+
+These are development fixtures, not production credentials. The staff test accounts intentionally use student-domain emails; the advisor assignment to Mark is seeded directly, and the normal assignment form may reject that email domain.
+
 ---
 
 ## Code Examples
