@@ -26,7 +26,7 @@ const relativeRequestDate = (value) => {
   return new Intl.RelativeTimeFormat('en', { numeric: 'auto' }).format(Math.round(deltaSeconds / seconds), unit);
 };
 
-export default function StudentRequests({ user }) {
+export default function StudentRequests({ user, embedded = false }) {
   const { requestConfirmation } = useConfirmation();
   const types = typesFor(user.role);
   const [type, setType] = useState(types[0][0]);
@@ -217,7 +217,7 @@ export default function StudentRequests({ user }) {
     if (historyFilter === 'rejected') return request.status === 'rejected';
     return true;
   });
-  return <section className="admin-workspace student-services-page"><div className="admin-heading"><div><span className="admin-eyebrow">STUDENT PORTAL</span><h2>Service requests</h2></div></div>
+  return <section className={`admin-workspace student-services-page${embedded ? ' student-services-embedded' : ''}`}>{!embedded && <div className="admin-heading"><div><span className="admin-eyebrow">STUDENT PORTAL</span><h2>Service requests</h2></div></div>}
     {message && <div className="admin-message" role="status">{message}</div>}
     <form className="admin-card admin-form student-service-form-card" onSubmit={submit}>
       <div className="student-service-card-heading"><div><h3>Submit a request</h3></div></div>

@@ -451,10 +451,12 @@ const Dashboard = () => {
         <nav className="dashboard-nav" aria-label="Main navigation">
           {navButton('overview', 'Dashboard')}
 
-          <button type="button" className={`schedule-nav-toggle has-navigation-icon${['schedules', 'schedule-swap', 'scheduling-requests', 'registered-courses', 'slot-changes', 'preferences', 'slot-change-requests'].includes(page) ? ' contains-active' : ''}`} title="Schedule" aria-label="Schedule" data-tooltip="Schedule" aria-expanded={scheduleExpanded} onClick={() => setScheduleExpanded((expanded) => !expanded)}>
-            <NavigationIcon name="schedule" /><span className="navigation-label">Schedule</span><span className={`schedule-nav-chevron${scheduleExpanded ? ' is-open' : ''}`} aria-hidden="true" />
-          </button>
-          {scheduleExpanded && <div className="schedule-nav-items">{getScheduleNavigationItems(user.role).map(([key, label]) => scheduleNavItem(key, label))}</div>}
+          {isStudent ? navButton('schedules', 'My Schedule') : <>
+            <button type="button" className={`schedule-nav-toggle has-navigation-icon${['schedules', 'schedule-swap', 'scheduling-requests', 'registered-courses', 'slot-changes', 'preferences', 'slot-change-requests'].includes(page) ? ' contains-active' : ''}`} title="Schedule" aria-label="Schedule" data-tooltip="Schedule" aria-expanded={scheduleExpanded} onClick={() => setScheduleExpanded((expanded) => !expanded)}>
+              <NavigationIcon name="schedule" /><span className="navigation-label">Schedule</span><span className={`schedule-nav-chevron${scheduleExpanded ? ' is-open' : ''}`} aria-hidden="true" />
+            </button>
+            {scheduleExpanded && <div className="schedule-nav-items">{getScheduleNavigationItems(user.role).map(([key, label]) => scheduleNavItem(key, label))}</div>}
+          </>}
           {user.role === 'advisingStudent' &&
             navButton('graduation-plan', 'Graduation plan')}
 
@@ -481,8 +483,6 @@ const Dashboard = () => {
             ].map(([key, label]) => requestNavItem(key, label))}</div>}
           </>}
           {canManageStudents && navButton('schedule-history', 'Schedule history')}
-          {['normalStudent', 'advisingStudent'].includes(user.role) && navButton('service-requests', 'Service requests')}
-
           {user.role === 'coordinator' &&
             navButton('advisors', 'Advisor management')}
           {canManageStudents && navButton('extra-hours-financial', 'Extra-hours finances')}

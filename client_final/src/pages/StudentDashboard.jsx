@@ -164,6 +164,11 @@ export default function StudentDashboard({ user, onNavigate, notifications = [],
       })}
     </section>
 
+    <section className="student-dashboard-profile student-dashboard-profile-summary" aria-label="Student information">
+        <div className="student-dashboard-info-summary-heading"><h2>Student snapshot</h2></div>
+        <div className="student-dashboard-info-grid">{studentDetails.map((detail) => <article className="student-dashboard-info-item" key={detail.label}><span className="student-dashboard-info-icon"><StudentInfoIcon kind={detail.icon} /></span><span className="student-dashboard-info-copy"><span>{detail.label}</span><strong>{detail.value}</strong></span></article>)}</div>
+    </section>
+
     <section className="student-activity-card student-dashboard-notifications" aria-labelledby="student-activity-heading"><div className="student-dashboard-section-heading"><h2 id="student-activity-heading">Recent notifications{unreadNotificationCount > 0 && <span className="student-dashboard-unread-summary"> · {unreadNotificationCount} unread</span>}</h2><button type="button" className="student-view-all" onClick={() => onNavigate('notifications')}>View all <span aria-hidden="true">→</span></button></div>
         {notificationsLoading ? <p className="student-activity-loading" role="status">Loading notifications…</p> : <>
           {notificationError && <p className="student-activity-partial" role="status">Notifications could not be loaded. Refresh to try again.</p>}
@@ -174,10 +179,6 @@ export default function StudentDashboard({ user, onNavigate, notifications = [],
         </>}
     </section>
 
-    <section className="student-dashboard-profile student-dashboard-profile-summary" aria-label="Student information">
-        <div className="student-dashboard-info-summary-heading"><h2>Student snapshot</h2></div>
-        <div className="student-dashboard-info-grid">{studentDetails.map((detail) => <article className="student-dashboard-info-item" key={detail.label}><span className="student-dashboard-info-icon"><StudentInfoIcon kind={detail.icon} /></span><span className="student-dashboard-info-copy"><span>{detail.label}</span><strong>{detail.value}</strong></span></article>)}</div>
-    </section>
     {requestError && <p className="student-activity-partial student-dashboard-data-note" role="status">{requestError}</p>}
   </section>;
 }

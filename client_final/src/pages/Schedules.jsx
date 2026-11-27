@@ -12,6 +12,11 @@ import WeeklyScheduleCalendar from '../components/WeeklyScheduleCalendar.jsx';
 import GoogleCalendarButton from '../components/GoogleCalendarButton.jsx';
 import useGoogleCalendar from '../hooks/useGoogleCalendar.js';
 import SchedulingMyRequests from './SchedulingMyRequests.jsx';
+import StudentRequests from './StudentRequests.jsx';
+import RegisteredCourses from './RegisteredCourses.jsx';
+import ScheduleSwap from './ScheduleSwap.jsx';
+import SlotChange from './SlotChange.jsx';
+import SchedulingPreferences from './SchedulingPreferences.jsx';
 import useDialogFocus from '../hooks/useDialogFocus.js';
 import AsyncState from '../components/AsyncState.jsx';
 
@@ -393,6 +398,9 @@ export default function Schedules({ user, initialStudentTab = 'schedule' }) {
   const projectSeasonValue = projectSeason || schedule?.bachelorProjectSeason || (['Winter', 'Spring'].includes(schedule?.term?.season) ? schedule.term.season : '');
   const scheduleActionsAvailable = schedule && (isNormalStudent ? schedule.status === 'processed' : ['readyForStudentReview', 'processed'].includes(schedule.status));
   const googleCalendarToolbar = <GoogleCalendarButton calendar={googleCalendar} syncEnabled={schedule?.status === 'processed'} />;
+  const studentTabOrder = isNormalStudent
+    ? ['schedule', 'requests', 'registered-courses', 'schedule-swap']
+    : ['schedule', 'requests', 'registered-courses', 'slot-changes', 'preferences'];
   const handleStudentTabKeyDown = (event) => {
     const tabs = [...event.currentTarget.parentElement.querySelectorAll('[role="tab"]')];
     const currentIndex = tabs.indexOf(event.currentTarget);
@@ -403,7 +411,7 @@ export default function Schedules({ user, initialStudentTab = 'schedule' }) {
     if (nextIndex < 0) return;
     event.preventDefault();
     tabs[nextIndex].focus();
-    setActiveStudentTab(nextIndex === 0 ? 'schedule' : 'requests');
+    setActiveStudentTab(tabs[nextIndex].dataset.tabKey || studentTabOrder[nextIndex]);
   };
   const handleStaffTabKeyDown = (event) => {
     const tabs = [...event.currentTarget.parentElement.querySelectorAll('[role="tab"]')];
@@ -421,13 +429,16 @@ export default function Schedules({ user, initialStudentTab = 'schedule' }) {
     setViewStudentSearchOpen(false); setSchedule(null); setScheduleStudentName(''); setMessage(''); setScheduleError(false);
   };
 
-  return <section className={`schedule-workspace${isStudent ? ' student-schedule-workspace' : ''}${isNormalStudent ? ' normal-student-schedule-workspace' : ''}${isScheduleManager ? ' schedule-management-workspace' : ''}${activeStaffSection === 'draft-editor' ? ' schedule-editor-open' : ''}`}>
+  return <section className={`schedule-workspace${isStudent ? ' student-schedule-workspace' : ''}${isNormalStudent ? ' normal-student-schedule-workspace' : ''}${isScheduleManager ? ' schedule-management-workspace' : ''}${isCoordinator ? ' coordinator-schedule-workspace' : ''}${activeStaffSection === 'draft-editor' ? ' schedule-editor-open' : ''}`}>
     <div className="admin-heading"><div><span className="admin-eyebrow">{isStudent ? 'STUDENT PORTAL' : 'SCHEDULE MANAGEMENT'}</span><h2>{isStudent ? 'My Schedule' : 'Schedule management'}</h2>
     </div></div>
     {isStudent && <div className="student-schedule-toolbar">
       <div className="schedule-workspace-tabs student-schedule-tabs" role="tablist" aria-label="Student schedule pages">
-        <button id="student-schedule-tab" type="button" role="tab" aria-controls="student-schedule-panel" aria-selected={activeStudentTab === 'schedule'} tabIndex={activeStudentTab === 'schedule' ? 0 : -1} onKeyDown={handleStudentTabKeyDown} onClick={() => setActiveStudentTab('schedule')}>My Schedule</button>
-        <button id="student-requests-tab" type="button" role="tab" aria-controls="student-requests-panel" aria-selected={activeStudentTab === 'requests'} tabIndex={activeStudentTab === 'requests' ? 0 : -1} onKeyDown={handleStudentTabKeyDown} onClick={() => setActiveStudentTab('requests')}>My Requests</button>
+        {studentTabOrder.map((tabKey) => {
+          const labels = { schedule: 'My Schedule', requests: 'My Requests', 'registered-courses': 'Registered Courses', 'schedule-swap': 'Schedule Swap', 'slot-changes': 'Slot Change', preferences: 'Scheduling Preferences' };
+          const tabId = `student-${tabKey}-tab`;
+          return <button key={tabKey} id={tabId} data-tab-key={tabKey} type="button" role="tab" aria-controls={`student-${tabKey}-panel`} aria-selected={activeStudentTab === tabKey} tabIndex={activeStudentTab === tabKey ? 0 : -1} onKeyDown={handleStudentTabKeyDown} onClick={() => setActiveStudentTab(tabKey)}>{labels[tabKey]}</button>;
+        })}
       </div>
       <div className="schedule-header-actions" hidden={activeStudentTab !== 'schedule'}>
         {schedule && <button type="button" className="schedule-print-button" onClick={() => window.print()} aria-label="Print"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 8V3h10v5M7 17H5a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v4h-2M7 14h10v7H7z"/><path d="M17 11h.01"/></svg>Print</button>}
@@ -610,6 +621,14 @@ export default function Schedules({ user, initialStudentTab = 'schedule' }) {
     </form>
       </div>
     </section>}
-    {isStudent && <section id="student-requests-panel" role="tabpanel" tabIndex={0} hidden={activeStudentTab !== 'requests'} className="schedule-student-requests-panel" aria-labelledby="student-requests-tab"><SchedulingMyRequests user={user} embedded /></section>}
+    {isStudent && <>
+      <section id="student-requests-panel" role="tabpanel" tabIndex={0} hidden={activeStudentTab !== 'requests'} className="schedule-student-requests-panel" aria-labelledby="student-requests-tab"><SchedulingMyRequests user={user} embedded /><StudentRequests user={user} embedded /></section>
+      <section id="student-registered-courses-panel" role="tabpanel" tabIndex={0} hidden={activeStudentTab !== 'registered-courses'} className="schedule-student-tab-panel" aria-labelledby="student-registered-courses-tab"><RegisteredCourses user={user} /></section>
+      {isNormalStudent && <section id="student-schedule-swap-panel" role="tabpanel" tabIndex={0} hidden={activeStudentTab !== 'schedule-swap'} className="schedule-student-tab-panel" aria-labelledby="student-schedule-swap-tab"><ScheduleSwap user={user} /></section>}
+      {!isNormalStudent && <>
+        <section id="student-slot-changes-panel" role="tabpanel" tabIndex={0} hidden={activeStudentTab !== 'slot-changes'} className="schedule-student-tab-panel" aria-labelledby="student-slot-changes-tab"><SlotChange user={user} /></section>
+        <section id="student-preferences-panel" role="tabpanel" tabIndex={0} hidden={activeStudentTab !== 'preferences'} className="schedule-student-tab-panel" aria-labelledby="student-preferences-tab"><SchedulingPreferences /></section>
+      </>}
+    </>}
   </section>;
 }
