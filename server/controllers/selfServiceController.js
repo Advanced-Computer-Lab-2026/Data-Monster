@@ -17,8 +17,11 @@ exports.getMyProfile = async (req, res) => {
       Object.assign(profile, {
         studentId: user.studentId,
         studentType: user.studentType,
+        faculty: user.faculty,
         major: user.major,
         currentSemester: user.currentSemester,
+        studyGroup: user.studyGroup,
+        gpa: user.gpa,
         academicStanding: user.academicStanding,
         assignedAdvisor: advisor ? { fullName: advisor.fullName, email: advisor.email } : null,
         scheduleStatus: user.workflowStatus || null
@@ -58,8 +61,8 @@ exports.markMyNotificationRead = async (req, res) => {
 };
 
 exports.getMyWallet = async (req, res) => {
-  if (req.user.role !== 'advisingStudent') {
-    return res.status(403).json({ message: 'Wallet access is available to advising students only' });
+  if (!STUDENT_ROLES.includes(req.user.role)) {
+    return res.status(403).json({ message: 'Wallet access is available to students only' });
   }
   try {
     const transactions = await WalletTransaction.find({ user: req.user._id }).sort({ createdAt: -1, _id: -1 }).lean();

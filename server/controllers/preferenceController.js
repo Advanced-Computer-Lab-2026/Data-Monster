@@ -111,6 +111,10 @@ exports.saveMyPreferences = async (req, res) => {
     if (note !== undefined && String(note).length > 500) throw bad('The note must be 500 characters or fewer');
 
     const items = normaliseItems(req.body.items);
+    if (items.length === 0) {
+      const existing = await SchedulingPreference.findOne({ student: req.user._id, term: term._id }).select('items').lean();
+      if (existing?.items?.length) throw bad('Keep at least one preference in your list');
+    }
     const doc = await SchedulingPreference.findOneAndUpdate(
       { student: req.user._id, term: term._id },
       { $set: { items, note: String(note || '').trim() } },

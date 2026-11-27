@@ -1,8 +1,9 @@
-// Adds sample transcript rows (with academic year, season and makeup attempts) to the
-// seeded advising students so Req 55/56 can be tested.  Run: npm run seed:transcripts
+// Adds sample transcript rows (with academic year, season and makeup attempts)
+// to seeded students with no transcript, preserving any existing academic data.
 const mongoose = require('mongoose');
 const dotenv = require('dotenv');
 const User = require('./models/User');
+const seededUsers = require('./data/users');
 
 dotenv.config();
 
@@ -28,8 +29,16 @@ const sample = [
 (async () => {
   try {
     await mongoose.connect(process.env.MONGO_URI);
-    const result = await User.updateMany({ role: 'advisingStudent' }, { $set: { transcript: sample } });
-    console.log(`Added sample transcripts to ${result.modifiedCount} advising students.`);
+    const seededStudentIds = seededUsers
+      .filter((user) => ['normalStudent', 'advisingStudent'].includes(user.role))
+      .map((user) => user.studentId)
+      .filter(Boolean);
+    const result = await User.updateMany({
+      studentId: { $in: seededStudentIds },
+      role: { $in: ['normalStudent', 'advisingStudent'] },
+      $or: [{ transcript: { $exists: false } }, { transcript: { $size: 0 } }]
+    }, { $set: { transcript: sample } });
+    console.log(`Added sample transcripts to ${result.modifiedCount} normal or advising students without existing records.`);
     process.exit(0);
   } catch (error) {
     console.error('Transcript seeding error:', error);

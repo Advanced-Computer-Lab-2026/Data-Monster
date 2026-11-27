@@ -11,15 +11,21 @@
     "seed:users": "node seed.js",
     "seed:transcripts": "node seedTranscripts.js",
     "seed:requirements": "node seedAll.js --requirements-only",
+    "seed:required-schedules": "node seedAll.js --required-schedules-only",
     "seed:requirement-workflows": "node seedRequirementWorkflowFixtures.js",
     "test:reqs": "node scripts/requirementsApiCheck.js",
     "test:requirement-workflows": "node scripts/requirementWorkflowCheck.js",
     "test:graduation": "node --test tests/graduationPlan.test.js",
+    "test:schedule-periods": "node --test tests/schedulePeriods.test.js",
+    "test:room-codes": "node --test tests/roomCode.test.js",
+    "audit:schedule-periods": "node scripts/auditSchedulePeriods.js",
+    "migrate:schedule-periods": "node scripts/migrateSchedulePeriods.js",
+    "audit:rooms": "node scripts/migrateRoomCodes.js",
+    "migrate:rooms": "node scripts/migrateRoomCodes.js --apply",
     "test:mandatory-removals": "node --test tests/mandatoryRemovalRequests.test.js",
     "seed:schedules": "node seedSchedules.js",
     "seed:all": "node seedAll.js"
   },
-
   "keywords": [],
   "author": "",
   "license": "ISC",
@@ -31,7 +37,8 @@
     "express": "^5.2.1",
     "mongoose": "^9.10.3",
     "nodemailer": "^10.0.15",
-    "react-router-dom": "^7.18.4"
+    "react-router-dom": "^7.18.4",
+    "stripe": "^23.2.0"
   },
   "devDependencies": {
     "nodemon": "^3.1.14"

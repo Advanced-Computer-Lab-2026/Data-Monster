@@ -18,18 +18,18 @@ exports.updateUserAccountStatus = async (req, res) => {
     }
 
     if (req.user._id.toString() === userId && !isActive) {
-      return res.status(400).json({ message: 'You cannot deactivate your own administrator account' });
+      return res.status(400).json({ message: 'You cannot deactivate your own account' });
     }
 
-    const user = await User.findByIdAndUpdate(
-      userId,
+    const user = await User.findOneAndUpdate(
+      { _id: userId, role: { $in: ['normalStudent', 'advisingStudent'] } },
       { $set: { isActive } },
       { new: true, runValidators: true }
     )
       .select('fullName email role isActive studentId studentType academicStanding workflowStatus updatedAt')
       .lean();
 
-    if (!user) return res.status(404).json({ message: 'User account not found' });
+    if (!user) return res.status(404).json({ message: 'Student account not found' });
 
     res.status(200).json({
       message: `User account ${isActive ? 'activated' : 'deactivated'} successfully`,

@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { schedulesApi } from '../services/api.js';
+import FilterMenu, { ActiveFilterChips } from '../components/FilterMenu.jsx';
 
 const date = (value) => value ? new Date(value).toLocaleString() : '—';
 const localDate = (value) => {
@@ -14,9 +15,8 @@ export default function ScheduleHistory() {
   const [action, setAction] = useState('');
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
-  const [searchBy, setSearchBy] = useState('studentId');
   const [search, setSearch] = useState('');
-  const [appliedFilters, setAppliedFilters] = useState({ action: '', startDate: '', endDate: '', searchBy: 'studentId', search: '' });
+  const [appliedFilters, setAppliedFilters] = useState({ action: '', startDate: '', endDate: '', search: '' });
   const requestId = useRef(0);
   const load = useCallback(async (filters) => {
     const currentRequest = ++requestId.current;
@@ -28,7 +28,8 @@ export default function ScheduleHistory() {
       const searchText = (filters.search || '').trim().toLocaleLowerCase();
       const filteredHistory = (data.history || []).filter((entry) => {
         const entryDate = localDate(entry.occurredAt);
-        const matchesSearch = !searchText || String(entry[filters.searchBy] || '').toLocaleLowerCase().includes(searchText);
+        const searchableText = [entry.studentId, entry.staffName, entry.staffEmail].filter(Boolean).join(' ').toLocaleLowerCase();
+        const matchesSearch = !searchText || searchableText.includes(searchText);
         return (!filters.action || entry.action === filters.action)
           && (!filters.startDate || entryDate >= filters.startDate)
           && (!filters.endDate || entryDate <= filters.endDate)
@@ -43,12 +44,26 @@ export default function ScheduleHistory() {
       if (currentRequest === requestId.current) setLoading(false);
     }
   }, []);
-  useEffect(() => { load({ action: '', startDate: '', endDate: '', searchBy: 'studentId', search: '' }); }, [load]);
-  const applyFilters = () => {
-    const filters = { action, startDate, endDate, searchBy, search };
+  useEffect(() => { load({ action: '', startDate: '', endDate: '', search: '' }); }, [load]);
+  const applyFilters = (event) => {
+    event?.preventDefault();
+    const filters = { action, startDate, endDate, search };
     setAppliedFilters(filters);
     load(filters);
   };
+  const clearFilters = () => {
+    setAction(''); setStartDate(''); setEndDate(''); setSearch('');
+    const cleared = { action: '', startDate: '', endDate: '', search: '' };
+    setAppliedFilters(cleared); load(cleared);
+  };
+  const activeFilterItems = [
+    ['search', 'Search', appliedFilters.search],
+    ['action', 'Action', appliedFilters.action], ['startDate', 'From', appliedFilters.startDate], ['endDate', 'To', appliedFilters.endDate]
+  ].filter(([, , value]) => value).map(([key, label, value]) => ({ key, label, value, onRemove: () => {
+    const next = { ...appliedFilters, [key]: '' };
+    if (key === 'search') setSearch(''); if (key === 'action') setAction(''); if (key === 'startDate') setStartDate(''); if (key === 'endDate') setEndDate('');
+    setAppliedFilters(next); load(next);
+  } }));
   const exportHistory = async () => {
     const XLSX = await import('xlsx');
     const columns = [
@@ -69,18 +84,27 @@ export default function ScheduleHistory() {
   };
   return <section className="admin-workspace">
     <div className="admin-heading"><div><span className="admin-eyebrow">AUDIT HISTORY</span><h2>Advising schedule history</h2><p>Automatically recorded processing and reopening actions for advising students.</p></div><div className="directory-actions"><button className="admin-secondary" disabled={loading || !history.length} onClick={exportHistory}>Export displayed history</button><button className="admin-secondary" disabled={loading} onClick={() => load(appliedFilters)}>Refresh</button></div></div>
-    {message && <div className="admin-message" role="status" aria-live="polite">{message}</div>}
-    <div className="admin-card schedule-history-filters">
-      <label className="admin-field">Search by<select value={searchBy} onChange={(event) => setSearchBy(event.target.value)}><option value="studentId">Student ID</option><option value="staffName">Staff member name</option><option value="staffEmail">Staff GUC email</option></select></label>
-      <label className="admin-field">Search value<input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder={searchBy === 'studentId' ? 'Enter student ID' : searchBy === 'staffName' ? 'Enter staff name' : 'Enter staff GUC email'} /></label>
-      <label className="admin-field">Action type<select value={action} onChange={(event) => setAction(event.target.value)}><option value="">All actions</option><option value="processed">Processed</option><option value="reopened">Reopened</option></select></label>
-      <label className="admin-field">From date<input type="date" value={startDate} onChange={(event) => setStartDate(event.target.value)} /></label>
-      <label className="admin-field">To date<input type="date" value={endDate} onChange={(event) => setEndDate(event.target.value)} /></label>
-      <button className="admin-primary" type="button" disabled={loading} onClick={applyFilters}>{loading ? 'Applying…' : 'Apply filters'}</button>
+    <div className="directory-filter-toolbar schedule-history-filter-toolbar">
+      <div className="directory-control-card directory-quick-search"><span className="admin-eyebrow">QUICK SEARCH</span><form className="directory-search-toolbar" onSubmit={applyFilters}>
+        <label className="admin-field directory-search-field">Search schedule history<input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search by student ID, staff name, or email" /></label>
+        <button type="submit" className="admin-secondary" disabled={loading}>Search</button>
+      </form></div>
+      <div className="directory-control-card directory-filter-control"><span className="admin-eyebrow">REFINE RESULTS</span><FilterMenu title="Filter schedule history" activeFilters={activeFilterItems} onClear={clearFilters} onApply={applyFilters} disabled={loading}>
+        <section className="filter-menu-section"><h3>Activity and dates</h3><label className="admin-field">Action type<select value={action} onChange={(event) => setAction(event.target.value)}><option value="">All actions</option><option value="processed">Processed</option><option value="reopened">Reopened</option></select></label><div className="filter-menu-date-grid"><label className="admin-field">From date<input type="date" value={startDate} onChange={(event) => setStartDate(event.target.value)} /></label><label className="admin-field">To date<input type="date" value={endDate} onChange={(event) => setEndDate(event.target.value)} /></label></div></section>
+      </FilterMenu></div>
+      <span className="slot-change-result-count">{history.length} matching activities</span>
     </div>
-    <div className="admin-card admin-table-wrap"><table className="admin-table"><thead><tr><th>Student ID</th><th>Action</th><th>Schedule version</th><th>Staff member</th><th>Role</th><th>Date and time</th><th>Reopening reason</th></tr></thead><tbody>
-      {history.map((entry) => <tr key={`${entry._id}`}><td>{entry.studentId}</td><td>{entry.action}</td><td>{entry.scheduleVersion}</td><td>{entry.staffName}<br />{entry.staffEmail}</td><td>{entry.staffRole}</td><td>{date(entry.occurredAt)}</td><td>{entry.reopeningReason || '—'}</td></tr>)}
-      {!history.length && <tr><td colSpan="7">No advising schedule processing history is recorded.</td></tr>}
+    {message && <div className="admin-message" role="status" aria-live="polite">{message}</div>}
+    <ActiveFilterChips filters={activeFilterItems} />
+    <div className="admin-table-wrap schedule-history-table-wrap"><table className="admin-table schedule-history-table"><thead><tr><th>Student</th><th>Activity</th><th>Schedule</th><th>Staff member</th><th>Recorded</th></tr></thead><tbody>
+      {history.map((entry) => <tr key={`${entry._id}`}>
+        <td data-label="Student"><strong className="schedule-history-student-id">{entry.studentId}</strong></td>
+        <td data-label="Activity"><span className={`schedule-history-action is-${entry.action === 'reopened' ? 'reopened' : 'processed'}`}>{entry.action === 'reopened' ? 'Reopened' : 'Processed'}</span></td>
+        <td data-label="Schedule"><span className="schedule-history-version">Version {entry.scheduleVersion}</span></td>
+        <td data-label="Staff member"><span className="schedule-history-staff"><strong>{entry.staffName || '—'}</strong><small>{entry.staffEmail || '—'}</small><small>{entry.staffRole || '—'}</small></span></td>
+        <td data-label="Recorded"><span className="schedule-history-recorded"><strong>{date(entry.occurredAt)}</strong>{entry.reopeningReason && <small><b>Reopening reason</b>{entry.reopeningReason}</small>}</span></td>
+      </tr>)}
+      {!history.length && <tr className="schedule-history-empty-row"><td colSpan="5">{loading ? 'Loading schedule history…' : appliedFilters.action || appliedFilters.search || appliedFilters.startDate || appliedFilters.endDate ? 'No history entries match these filters.' : 'No advising schedule processing history is recorded.'}</td></tr>}
     </tbody></table></div>
   </section>;
 }

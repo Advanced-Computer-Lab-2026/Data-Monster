@@ -19,7 +19,11 @@ const { courses, requirements } = require('./data/curriculum');
 
 dotenv.config();
 
-const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const userSeedFilter = (user) => user.studentId
+  ? { studentId: user.studentId }
+  : { email: user.email };
+
+const { timetablePositionMap, slotAt, seedRoomCode } = require('./utils/timetableLayout');
 const termSpecs = [
   { name: 'Winter 2027', academicYear: '2026/2027', season: 'Winter', termStart: '2026-10-01', termEnd: '2027-02-28', teachingStart: '2026-10-15', teachingEnd: '2027-02-15', advisingDeadline: '2026-11-15', wholeScheduleSwapDeadline: '2027-02-01' },
   { name: 'Spring 2027', academicYear: '2026/2027', season: 'Spring', termStart: '2027-02-01', termEnd: '2027-06-30', teachingStart: '2027-03-01', teachingEnd: '2027-06-15', advisingDeadline: '2027-02-15', wholeScheduleSwapDeadline: '2027-05-30' },
@@ -37,60 +41,36 @@ const requirementTestCourses = [
 ];
 const requirementTestStudentIds = new Set(['61-2401', '61-2402', '61-2403', '61-2404']);
 
-function timetablePositionMap(batches, typesByCode) {
-  const neighbours = new Map();
-  for (const { courseCodes } of batches) {
-    const codes = [...new Set(courseCodes)];
-    for (const code of codes) {
-      if (!neighbours.has(code)) neighbours.set(code, new Set());
-      for (const other of codes) if (other !== code) neighbours.get(code).add(other);
-    }
-  }
-  const positions = new Map();
-  const ordered = [...neighbours.keys()].sort((a, b) => neighbours.get(b).size - neighbours.get(a).size || a.localeCompare(b));
-  for (const code of ordered) {
-    const length = Math.max(1, typesByCode.get(code)?.length || 1);
-    const blocked = new Set();
-    for (const neighbour of neighbours.get(code)) {
-      const start = positions.get(neighbour);
-      if (start !== undefined) for (let i = 0; i < (typesByCode.get(neighbour)?.length || 1); i += 1) blocked.add(start + i);
-    }
-    let start = 0;
-    while (start + length <= 84 && Array.from({ length }, (_, i) => start + i).some((slot) => blocked.has(slot))) start += 1;
-    if (start + length > 84) throw new Error(`Unable to place non-overlapping fixture slots for ${code}`);
-    positions.set(code, start);
-  }
-  return positions;
-}
-
-function slotAt(index, groupNumber, code, type, maximumCapacity = 30) {
-  const normalized = groupNumber === '2' ? (Math.floor(index / 12) + 3) % 7 * 12 + index % 12 : index;
-  const day = DAYS[Math.floor(normalized / 12)];
-  const hour = 8 + normalized % 12;
-  const hhmm = (value) => `${String(value).padStart(2, '0')}:00`;
-  return { type, groupNumber, day, startTime: hhmm(hour), endTime: hhmm(hour + 1), room: `F-${code.replace(/[^A-Z0-9]/gi, '')}-${groupNumber}-${type}`, maximumCapacity, assignedStudentCount: 0 };
-}
-
-async function seedUsersAndCurriculum() {
-  await User.bulkWrite(users.map((user) => ({ updateOne: { filter: { email: user.email }, update: { $set: user }, upsert: true } })));
-  const preparedCourses = courses.map((item) => {
+async function seedCoursesAndCurriculum({ requiredOnly = false } = {}) {
+  const requiredCourseCodes = new Set(requirements.filter((item) => item.kind === 'course' && item.courseCode).map((item) => item.courseCode));
+  const courseSource = requiredOnly ? courses.filter((item) => requiredCourseCodes.has(item.code)) : courses;
+  const preparedCourses = courseSource.map((item) => {
     const placements = requirements.filter((requirement) => requirement.courseCode === item.code);
     const majors = [...new Set(placements.map((requirement) => requirement.major).filter((major) => major !== 'ALL'))];
     return { ...item, faculty: 'MET', major: majors.length ? majors.join(' / ') : (item.major || 'MET'), ...(placements.length ? { recommendedSemester: Math.min(...placements.map((requirement) => requirement.semester)) } : {}), offeringSeasons: item.offeringSeasons || [] };
   });
   await Course.bulkWrite(preparedCourses.map((item) => ({ updateOne: { filter: { code: item.code }, update: { $set: item }, upsert: true } })));
-  await CurriculumRequirement.bulkWrite(requirements.map((item) => ({ updateOne: { filter: { key: item.key }, update: { $set: item }, upsert: true } })));
+  await CurriculumRequirement.bulkWrite(requirements.map((item) => {
+    const normalized = { ...item, appliesTo: item.appliesTo || 'all' };
+    return { updateOne: { filter: { key: item.key }, update: { $set: normalized }, upsert: true } };
+  }));
+  return preparedCourses.length;
+}
+
+async function seedUsersAndCurriculum() {
+  await User.bulkWrite(users.map((user) => ({ updateOne: { filter: userSeedFilter(user), update: { $set: user }, upsert: true } })));
+  await seedCoursesAndCurriculum();
   await Course.bulkWrite(requirementTestCourses.map((item) => ({ updateOne: { filter: { code: item.code }, update: { $set: item }, upsert: true } })));
 }
 
-async function seedTerms() {
+async function seedTerms(specs = termSpecs, preserveExisting = false) {
   const termsByName = new Map();
-  for (const spec of termSpecs) {
+  for (const spec of specs) {
     let term = await AcademicTerm.findOne({ name: spec.name });
     if (!term) {
       const id = spec.name === 'Winter 2027' ? new mongoose.Types.ObjectId('6ac122b7d74b0a6c480ccda1') : new mongoose.Types.ObjectId();
       term = new AcademicTerm({ _id: id, ...spec });
-    } else Object.assign(term, spec);
+    } else if (!preserveExisting) Object.assign(term, spec);
     await term.save();
     termsByName.set(spec.name, term);
   }
@@ -109,7 +89,7 @@ async function upsertEvaluationOffering(courseCode, term, slot, instructors, eli
 
 async function seedRequirementEvaluationData(termsByName) {
   const fixtureStudents = users.filter((user) => requirementTestStudentIds.has(user.studentId));
-  await User.bulkWrite(fixtureStudents.map((user) => ({ updateOne: { filter: { email: user.email }, update: { $set: user }, upsert: true } })));
+  await User.bulkWrite(fixtureStudents.map((user) => ({ updateOne: { filter: userSeedFilter(user), update: { $set: user }, upsert: true } })));
   await Course.bulkWrite(requirementTestCourses.map((item) => ({ updateOne: { filter: { code: item.code }, update: { $set: item }, upsert: true } })));
   // bulkWrite does not apply mongoose schema defaults; write the documented default
   // so the seeded curriculum and the advising eligibility query use the same scope.
@@ -122,16 +102,31 @@ async function seedRequirementEvaluationData(termsByName) {
   const target = termsByName?.get('Spring 2027') || await AcademicTerm.findOne({ name: 'Spring 2027' });
   if (!source || !target) throw new Error('Run the normal term seed before the requirements evaluation fixtures');
 
-  await upsertEvaluationOffering('TEST 999', source, { day: 'Sunday', startTime: '22:00', endTime: '23:00', room: 'TEST-SHARED-ROOM', maximumCapacity: 18 }, ['Fixture Shared Instructor']);
-  await upsertEvaluationOffering('TEST 995', source, { day: 'Monday', startTime: '22:00', endTime: '23:00', room: 'TEST-CLEAN-ROOM', maximumCapacity: 16 }, ['Fixture Independent Instructor']);
-  await upsertEvaluationOffering('TEST 998', target, { day: 'Sunday', startTime: '22:00', endTime: '23:00', room: 'TEST-SHARED-ROOM', maximumCapacity: 20 }, ['Fixture Shared Instructor']);
-  await upsertEvaluationOffering('TEST 997', target, { day: 'Tuesday', startTime: '20:00', endTime: '21:00', room: 'TEST-MANDATORY-ROOM', maximumCapacity: 20 });
-  await upsertEvaluationOffering('TEST 996', target, { day: 'Wednesday', startTime: '20:00', endTime: '21:00', room: 'TEST-OTHER-ROOM', maximumCapacity: 20 });
+  await upsertEvaluationOffering('TEST 999', source, { day: 'Sunday', startTime: '22:00', endTime: '23:00', room: 'A1.101', maximumCapacity: 18 }, ['Fixture Shared Instructor']);
+  await upsertEvaluationOffering('TEST 995', source, { day: 'Monday', startTime: '22:00', endTime: '23:00', room: 'A1.102', maximumCapacity: 16 }, ['Fixture Independent Instructor']);
+  await upsertEvaluationOffering('TEST 998', target, { day: 'Sunday', startTime: '22:00', endTime: '23:00', room: 'A1.101', maximumCapacity: 20 }, ['Fixture Shared Instructor']);
+  await upsertEvaluationOffering('TEST 997', target, { day: 'Tuesday', startTime: '20:00', endTime: '21:00', room: 'A1.103', maximumCapacity: 20 });
+  await upsertEvaluationOffering('TEST 996', target, { day: 'Wednesday', startTime: '20:00', endTime: '21:00', room: 'A1.104', maximumCapacity: 20 });
 
   const repeatCourse = await Course.findOne({ code: 'CSEN 102' });
   const repeatOffering = await CourseOffering.findOne({ course: repeatCourse._id, term: target._id });
   if (!repeatOffering) throw new Error('CSEN 102 has no Spring 2027 offering');
   await CourseOffering.updateOne({ _id: repeatOffering._id }, { $addToSet: { eligibleSemesters: 8 } });
+
+  // Requirement 108 fixture: one required failed course with no upcoming
+  // offering, so the exit-exam form can be tested without bypassing validation.
+  await Course.bulkWrite([{
+    updateOne: {
+      filter: { code: 'TEST 108' },
+      update: { $set: { code: 'TEST 108', name: 'Exit Exam Eligibility Fixture', category: 'core', faculty: 'MET', major: 'CS', recommendedSemester: 5, offeringSeasons: [], contactHours: { lecture: 2, tutorial: 0, lab: 0 }, creditHours: 1, prerequisiteCodes: [] } },
+      upsert: true
+    }
+  }]);
+  await CurriculumRequirement.updateOne(
+    { key: 'CS-5-course-TEST-108' },
+    { $set: { key: 'CS-5-course-TEST-108', major: 'CS', semester: 5, kind: 'course', label: 'TEST 108', courseCode: 'TEST 108', appliesTo: 'advisingStudent', sourceNote: 'Requirement 108 exit-exam fixture: no upcoming offering.' } },
+    { upsert: true }
+  );
 
   const applicableRequirements = await CurriculumRequirement.find({ major: { $in: ['CS', 'ALL'] }, semester: { $lte: 6 }, kind: 'course', courseCode: { $exists: true, $ne: '' }, appliesTo: { $in: ['all', 'advisingStudent'] } }).select('courseCode').lean();
   const requiredCodes = [...new Set(applicableRequirements.map((row) => row.courseCode))];
@@ -151,7 +146,7 @@ async function seedRequirementEvaluationData(termsByName) {
     User.updateOne({ studentId: '61-2401' }, { $set: { transcript: eligibleTranscript } }),
     User.updateOne({ studentId: '61-2402' }, { $set: { transcript: [] } }),
     User.updateOne({ studentId: '61-2403' }, { $set: { transcript: ineligibleTranscript } }),
-    User.updateOne({ studentId: '61-2404' }, { $set: { transcript: [{ courseCode: 'TEST 997', grade: 'F', semesterTaken: 5, academicYear: '2024/2025', season: 'Winter', status: 'completed' }] } })
+    User.updateOne({ studentId: '61-2404' }, { $set: { transcript: [{ courseCode: 'TEST 108', grade: 'F', semesterTaken: 5, academicYear: '2024/2025', season: 'Winter', status: 'completed' }] } })
   ]);
 
   const eligible = await User.findOne({ studentId: '61-2401' });
@@ -164,14 +159,16 @@ async function seedRequirementEvaluationData(termsByName) {
   await SchedulingPreference.deleteMany({ student: noPreferences._id, term: target._id });
 }
 
-async function seedOfferingsAndTemplates(termsByName) {
+async function seedOfferingsAndTemplates(termsByName, { requiredOnly = false } = {}) {
   const winter = termsByName.get('Winter 2027');
   const batches = [];
   for (const major of ['CS', 'DMET']) for (let semester = 1; semester <= 10; semester += 1) {
     const courseCodes = requirements.filter((item) => item.semester === semester && ['ALL', major].includes(item.major) && item.kind === 'course' && item.courseCode).map((item) => item.courseCode);
     batches.push({ major, semester, courseCodes: [...new Set(courseCodes)] });
   }
-  const courseDocs = await Course.find({ code: { $in: courses.map((course) => course.code) } }).lean();
+  const requiredCourseCodes = new Set(requirements.filter((item) => item.kind === 'course' && item.courseCode).map((item) => item.courseCode));
+  const courseSource = requiredOnly ? courses.filter((course) => requiredCourseCodes.has(course.code)) : courses;
+  const courseDocs = await Course.find({ code: { $in: courseSource.map((course) => course.code) } }).lean();
   const courseByCode = new Map(courseDocs.map((course) => [course.code, course]));
   const typesByCode = new Map(courseDocs.map((course) => [course.code, Object.entries(course.contactHours || {}).filter(([, hours]) => hours > 0).map(([type]) => type)]));
   const positions = timetablePositionMap(batches, typesByCode);
@@ -221,6 +218,9 @@ async function seedOfferingsAndTemplates(termsByName) {
         room: expectedSlot.room, maximumCapacity: Math.max(existingSlot.maximumCapacity || 0, 30)
       });
     }
+    // Older fixture runs can leave extra groups with empty or placeholder room strings.
+    // Keep their slot IDs and assign a stable, valid seed room before saving counts.
+    offering.slots.forEach((slot, index) => { slot.room = seedRoomCode(course.code, slot, index); });
     offeringByCourseTerm.set(`${course._id}:${term._id}`, offering);
     offeringUpdates.push({ updateOne: { filter: { _id: offering._id }, update: { $set: {
       published: offering.published, instructors: offering.instructors, eligibleMajors: offering.eligibleMajors,
@@ -230,7 +230,8 @@ async function seedOfferingsAndTemplates(termsByName) {
   if (offeringUpdates.length) await CourseOffering.bulkWrite(offeringUpdates);
 
   const templates = new Map();
-  for (const { major, semester, courseCodes } of batches) {
+  const templateTerms = requiredOnly ? [...termsByName.values()] : [winter];
+  for (const templateTerm of templateTerms) for (const { major, semester, courseCodes } of batches) {
     // Semester 8 is represented by a bachelor-project requirement rather than
     // catalogue courses in this branch, so there is no schedulable template to build.
     if (!courseCodes.length) continue;
@@ -244,8 +245,8 @@ async function seedOfferingsAndTemplates(termsByName) {
       const studyGroup = `${semester}${semester === 1 ? 'st' : semester === 2 ? 'nd' : semester === 3 ? 'rd' : 'th'} Semester - Group ${groupNumber}`;
       const entries = [];
       for (const { code, course, types } of typesForTemplate) {
-        const offering = offeringByCourseTerm.get(`${course._id}:${winter._id}`);
-        if (!offering) throw new Error(`No Winter offering exists for ${code}`);
+        const offering = offeringByCourseTerm.get(`${course._id}:${templateTerm._id}`);
+        if (!offering) throw new Error(`No ${templateTerm.name} offering exists for ${code}`);
         for (const type of types) {
           const slot = offering.slots.find((item) => item.type === type && item.groupNumber === groupNumber);
           if (!slot) throw new Error(`Missing ${type} group ${groupNumber} for ${code}`);
@@ -253,10 +254,10 @@ async function seedOfferingsAndTemplates(termsByName) {
         }
       }
       const template = await StandardScheduleTemplate.findOneAndUpdate(
-        { major, semester, studyGroup, term: winter._id }, { $set: { entries } },
+        { major, semester, studyGroup, term: templateTerm._id }, { $set: { entries } },
         { upsert: true, returnDocument: 'after', runValidators: true, setDefaultsOnInsert: true }
       );
-      templates.set(`${major}:${semester}:${groupNumber}`, template);
+      templates.set(requiredOnly ? `${templateTerm.name}:${major}:${semester}:${groupNumber}` : `${major}:${semester}:${groupNumber}`, template);
     }
   }
   return { courseByCode, templates, winter };
@@ -431,12 +432,16 @@ async function verifyFixtures(terms) {
   if (templates.length < 36) throw new Error(`Expected two complete groups for 18 schedulable major/semester combinations; found ${templates.length} templates`);
   for (const template of templates) {
     const occupied = [];
+    const periodsByDay = new Map();
     for (const entry of template.entries) {
       const slot = entry.offering?.slots?.find((item) => String(item._id) === String(entry.slot));
       if (!slot) throw new Error(`A template for ${template.major} semester ${template.semester} references a missing group`);
       if (occupied.some((other) => other.day === slot.day && other.startTime < slot.endTime && slot.startTime < other.endTime)) throw new Error(`A template for ${template.major} semester ${template.semester} contains an overlapping class`);
       occupied.push(slot);
+      if (!periodsByDay.has(slot.day)) periodsByDay.set(slot.day, new Set());
+      periodsByDay.get(slot.day).add(`${slot.startTime}-${slot.endTime}`);
     }
+    if ([...periodsByDay.values()].some((periods) => periods.size > 5)) throw new Error(`A template for ${template.major} semester ${template.semester} exceeds five periods in a day`);
   }
   const mariam = fixtureUsers.find((user) => user.studentId === '61-2101');
   const [preferenceCount, noticeCount, walletRows, assignmentCount, rosterCount] = await Promise.all([
@@ -455,9 +460,17 @@ async function verifyFixtures(terms) {
 async function main() {
   if (!process.env.MONGO_URI) throw new Error('MONGO_URI is missing from server/.env');
   await mongoose.connect(process.env.MONGO_URI);
+  if (process.argv.includes('--required-schedules-only')) {
+    const seededCourses = await seedCoursesAndCurriculum({ requiredOnly: true });
+    const testTermSpecs = termSpecs.filter((spec) => spec.name !== 'Winter 2026');
+    const terms = await seedTerms(testTermSpecs, true);
+    const { templates } = await seedOfferingsAndTemplates(terms, { requiredOnly: true });
+    console.log(`Required curriculum baseline upserted: ${seededCourses} courses and ${templates.size} complete templates across ${terms.size} current/future test terms. Existing users and student schedules were left untouched.`);
+    return;
+  }
   if (process.argv.includes('--requirements-only')) {
     await seedRequirementEvaluationData();
-    console.log('Requirements 24/60/62/63 evaluation fixtures upserted using the standard student, course, term, and offering patterns.');
+    console.log('Requirements 24/60/62/63/108 evaluation fixtures upserted using the standard student, course, term, and offering patterns.');
     return;
   }
   await seedUsersAndCurriculum();

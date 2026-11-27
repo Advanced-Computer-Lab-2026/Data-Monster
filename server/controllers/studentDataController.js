@@ -52,7 +52,7 @@ exports.listStudentWallet = async (req, res) => {
   try {
     const student = await findStudent(req.params.studentId);
     if (!student) return res.status(404).json({ message: 'Student not found' });
-    if (student.role !== 'advisingStudent') return res.status(400).json({ message: 'Wallet is available to advising students only' });
+    if (!studentRoles.includes(student.role)) return res.status(400).json({ message: 'Wallet is available to students only' });
     const transactions = await WalletTransaction.find({ user: student._id }).sort({ createdAt: -1, _id: -1 }).lean();
     res.status(200).json({ balance: transactions[0]?.balanceAfter || 0, transactions });
   } catch { res.status(500).json({ message: 'Unable to retrieve wallet' }); }
@@ -66,7 +66,7 @@ exports.addStudentWalletTransaction = async (req, res) => {
   try {
     const student = await findStudent(req.params.studentId);
     if (!student) return res.status(404).json({ message: 'Student not found' });
-    if (student.role !== 'advisingStudent') return res.status(400).json({ message: 'Wallet is available to advising students only' });
+    if (!studentRoles.includes(student.role)) return res.status(400).json({ message: 'Wallet is available to students only' });
     const latest = await WalletTransaction.findOne({ user: student._id }).sort({ createdAt: -1, _id: -1 }).lean();
     const balance = (latest?.balanceAfter || 0) + (type === 'refund' ? amount : -amount);
     if (balance < 0) return res.status(400).json({ message: 'Payment exceeds the current wallet balance' });

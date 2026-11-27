@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { preferencesApi } from '../services/api.js';
+import { useConfirmation } from '../components/ConfirmationProvider.jsx';
 
 export const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 export const KIND_LABELS = {
@@ -24,7 +25,8 @@ const isDayKind = (k) => ['preferredDay', 'avoidedDay', 'dayOff'].includes(k);
 const isTimeKind = (k) => ['preferredTime', 'avoidedTime'].includes(k);
 
 // Req 57: advising students submit / update ranked scheduling preferences before the advising deadline.
-export default function SchedulingPreferences() {
+export default function SchedulingPreferences({ embedded = false }) {
+  const { requestConfirmation } = useConfirmation();
   const [terms, setTerms] = useState([]);
   const [termId, setTermId] = useState('');
   const [term, setTerm] = useState(null);
@@ -49,7 +51,7 @@ export default function SchedulingPreferences() {
       setTerm(data.term);
       setItems((data.preferences?.items || []).map((i) => ({ ...blank(i.kind), ...i })));
       setNote(data.preferences?.note || '');
-      setMeta(data.preferences ? { submittedAt: data.preferences.submittedAt, lastUpdatedAt: data.preferences.lastUpdatedAt } : null);
+      setMeta(data.preferences ? { submittedAt: data.preferences.submittedAt, lastUpdatedAt: data.preferences.lastUpdatedAt, hasPreferences: Boolean(data.preferences.items?.length) } : null);
     } catch (error) { setMessage(error.response?.data?.message || 'Unable to load your preferences.'); }
   }, [termId]);
   useEffect(() => { load(); }, [load]);
@@ -62,8 +64,19 @@ export default function SchedulingPreferences() {
     return next;
   });
 
+  const removePreference = (index) => {
+    if (index === 0 || !items[index]) return;
+    const label = `${KIND_LABELS[items[index].kind]}${describeItem(items[index]) ? ` · ${describeItem(items[index])}` : ''}`;
+    requestConfirmation({ action: 'remove', itemName: label, successMessage: 'Preference removed.', onConfirm: async () => setItems((current) => index > 0 ? current.filter((_, itemIndex) => itemIndex !== index) : current) });
+  };
+
   const save = async (event) => {
-    event.preventDefault(); setBusy(true); setMessage('');
+    event.preventDefault();
+    if (items.length === 0 && meta?.hasPreferences) {
+      setMessage('Keep at least one preference in your list.');
+      return;
+    }
+    setBusy(true); setMessage('');
     const payload = items.map((item, i) => ({
       kind: item.kind, priority: i + 1,
       ...(isDayKind(item.kind) || (isTimeKind(item.kind) && item.day) ? { day: item.day } : {}),
@@ -79,17 +92,20 @@ export default function SchedulingPreferences() {
 
   const closed = term && !term.isOpen;
 
-  return <section className="admin-workspace">
-    <div className="admin-heading"><div><span className="admin-eyebrow">ADVISING</span><h2>Scheduling preferences</h2><p>Tell your advisor what you would like. Preferences are not guaranteed: they cannot override mandatory courses, prerequisites, published offerings, capacity, timetable clashes, credit-hour limits or approved extra-hour rules.</p></div></div>
+  return <section className={`admin-workspace preferences-page${embedded ? ' preferences-embedded' : ''}`}>
+    {!embedded && <div className="admin-heading preferences-heading">
+      <div><span className="admin-eyebrow">ADVISING</span><h2>Scheduling Preferences</h2></div>
+      {meta && <p className="preferences-updated"><span>Last updated</span><strong>{new Date(meta.lastUpdatedAt).toLocaleString()}</strong></p>}
+    </div>}
+    {embedded && meta && <p className="preferences-updated preferences-embedded-updated"><span>Last updated</span><strong>{new Date(meta.lastUpdatedAt).toLocaleString()}</strong></p>}
     {message && <div className="admin-message" role="status">{message}</div>}
     <form className="admin-card admin-form" onSubmit={save}>
-      <div className="admin-form-grid">
-        <label className="admin-field">Academic term<select value={termId} onChange={(e) => { setTermId(e.target.value); setMessage(''); }}>{terms.map((t) => <option key={t.id} value={t.id}>{t.name} · {t.academicYear}</option>)}</select></label>
-        {term && <p className="admin-field">Advising deadline<strong>{new Date(term.advisingDeadline).toLocaleDateString()} {term.isOpen ? '(open)' : '(closed)'}</strong></p>}
-        {meta && <p className="admin-field">Last updated<strong>{new Date(meta.lastUpdatedAt).toLocaleString()}</strong></p>}
+      <div className="admin-form-grid preferences-term-grid">
+        <label className="admin-field">Academic Term<select value={termId} onChange={(e) => { setTermId(e.target.value); setMessage(''); }}>{terms.map((t) => <option key={t.id} value={t.id}>{t.name} · {t.academicYear}</option>)}</select></label>
+        {term && <div className="admin-field preferences-deadline"><span>Advising Deadline</span><strong className="preferences-deadline-value">{new Date(term.advisingDeadline).toLocaleDateString()} <span className={term.isOpen ? 'is-open' : 'is-closed'}>{term.isOpen ? 'Open' : 'Closed'}</span></strong></div>}
       </div>
-      <div className="admin-slot-heading"><h4>Your preferences, most important first</h4>
-        <button type="button" className="admin-secondary" disabled={closed || items.length >= 30} onClick={() => setItems((cur) => [...cur, blank()])}>Add preference</button></div>
+      <div className="admin-slot-heading"><h4>Your preferences</h4>
+        <button type="button" className="admin-secondary preferences-add" disabled={closed || items.length >= 30} onClick={() => setItems((cur) => [...cur, blank()])}><span aria-hidden="true">+</span>Add Preference</button></div>
       {!items.length && <p>No preferences added. You can still receive a schedule without any.</p>}
       {items.map((item, index) => <fieldset className="admin-slot" key={index} disabled={closed}><legend>Priority {index + 1}</legend>
         <div className="admin-form-grid">
@@ -101,12 +117,14 @@ export default function SchedulingPreferences() {
           </>}
           {item.kind === 'preferredGroup' && <label className="admin-field">Group<input value={item.group} onChange={(e) => change(index, { group: e.target.value })} placeholder="e.g. Group 3" maxLength={50} required /></label>}
         </div>
-        <button type="button" className="admin-secondary" onClick={() => move(index, -1)} disabled={index === 0}>Move up</button>{' '}
-        <button type="button" className="admin-secondary" onClick={() => move(index, 1)} disabled={index === items.length - 1}>Move down</button>{' '}
-        <button type="button" className="admin-remove" onClick={() => setItems((cur) => cur.filter((_, i) => i !== index))}>Remove</button>
+        <div className="preference-item-controls">
+          <button type="button" className="admin-secondary preference-move" onClick={() => move(index, -1)} disabled={index === 0}><span aria-hidden="true">↑</span> Move up</button>
+          <button type="button" className="admin-secondary preference-move" onClick={() => move(index, 1)} disabled={index === items.length - 1}><span aria-hidden="true">↓</span> Move down</button>
+          {index > 0 && <button type="button" className="admin-remove preference-remove" onClick={() => removePreference(index)}><span aria-hidden="true">−</span>Remove</button>}
+        </div>
       </fieldset>)}
-      <label className="admin-field">Optional note for your advisor<textarea rows={3} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} disabled={closed} /></label>
-      <button className="admin-primary" disabled={busy || closed || !termId}>{meta ? 'Update preferences' : 'Submit preferences'}</button>
+      <label className="admin-field preferences-note-field"><span>Note for Your Advisor <small>(Optional)</small></span><textarea rows={4} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} disabled={closed} placeholder="Add any additional details for your advisor…" /></label>
+      <button className="admin-primary preferences-save-button" disabled={busy || closed || !termId}>{meta ? 'Update preferences' : 'Submit preferences'}</button>
       {closed && <p>The advising deadline has passed, so your preferences are read-only.</p>}
     </form>
   </section>;

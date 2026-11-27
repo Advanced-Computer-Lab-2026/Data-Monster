@@ -1,5 +1,6 @@
 const User = require('../models/User');
 const { verifyAccessToken } = require('../utils/authToken');
+const { normalizeRole } = require('../utils/roles');
 
 const protect = async (req, res, next) => {
   const authorization = req.headers.authorization;
@@ -14,6 +15,7 @@ const protect = async (req, res, next) => {
     const user = await User.findById(payload.sub);
     if (!user || !user.isActive) return res.status(401).json({ message: 'Account is unavailable' });
 
+    user.role = normalizeRole(user.role);
     req.user = user;
     next();
   } catch {
@@ -22,7 +24,8 @@ const protect = async (req, res, next) => {
 };
 
 const allowRoles = (...roles) => (req, res, next) => {
-  if (!roles.includes(req.user.role)) {
+  const allowedRoles = roles.map(normalizeRole);
+  if (!allowedRoles.includes(normalizeRole(req.user.role))) {
     return res.status(403).json({ message: 'You do not have permission to perform this action' });
   }
 

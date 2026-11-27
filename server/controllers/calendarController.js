@@ -12,6 +12,26 @@ exports.connect = async (req, res) => {
   try { res.json({ authorizationUrl: authorizationUrl(makeState(req.user._id)) }); }
   catch (error) { res.status(503).json({ message: error.message }); }
 };
+exports.status = async (req, res) => {
+  try {
+    const user = await User.findById(req.user._id).select('+googleCalendar.refreshToken').lean();
+    const refreshToken = user?.googleCalendar?.refreshToken;
+    if (!refreshToken) return res.json({ connected: false });
+    try {
+      await accessToken(decrypt(refreshToken));
+      return res.json({ connected: true });
+    } catch (error) {
+      const googleError = error.response?.data?.error;
+      if (googleError === 'invalid_grant' || error.response?.status === 401) {
+        await User.updateOne({ _id: req.user._id }, { $unset: { googleCalendar: '' } });
+        return res.json({ connected: false });
+      }
+      return res.status(503).json({ message: 'Unable to verify the Google Calendar connection. Try again.' });
+    }
+  } catch (error) {
+    return res.status(503).json({ message: 'Unable to verify the Google Calendar connection. Try again.' });
+  }
+};
 exports.callback = async (req, res) => {
   try {
     if (req.query.error) return res.status(400).send(oauthResultPage('cancelled', 'Google Calendar authorization was cancelled. You can close this window.'));
@@ -100,6 +120,9 @@ exports.sync = async (req, res) => {
     res.json({ message: 'Schedule synchronized', eventsSynced: synced, term: schedule.term.name, timezone, firstEventUrl });
   } catch (error) {
     console.error('Google Calendar sync failed:', error.response?.data?.error?.message || error.message);
+    if (error.response?.data?.error === 'invalid_grant' || error.response?.status === 401) {
+      await User.updateOne({ _id: req.user._id }, { $unset: { googleCalendar: '' } }).catch(() => {});
+    }
     res.status(502).json({ message: 'Unable to synchronize Google Calendar. Reconnect and try again.' });
   }
 };

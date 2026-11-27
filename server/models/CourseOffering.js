@@ -1,12 +1,22 @@
 const mongoose = require('mongoose');
+const { ROOM_CODE_REGEX, ROOM_CODE_FORMAT, normalizeRoomCode } = require('../utils/roomCode');
 
 const SlotSchema = new mongoose.Schema({
   type: { type: String, enum: ['lecture', 'tutorial', 'lab'], required: true },
   groupNumber: { type: String, required: true, trim: true },
-  day: { type: String, enum: ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'], required: true },
+  day: { type: String, enum: ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Saturday'], required: true },
   startTime: { type: String, required: true, match: /^([01]\d|2[0-3]):[0-5]\d$/ },
   endTime: { type: String, required: true, match: /^([01]\d|2[0-3]):[0-5]\d$/ },
-  room: { type: String, required: true, trim: true },
+  room: {
+    type: String,
+    required: true,
+    trim: true,
+    set: normalizeRoomCode,
+    validate: {
+      validator(value) { return !this.isModified('room') || ROOM_CODE_REGEX.test(value || ''); },
+      message: ROOM_CODE_FORMAT
+    }
+  },
   maximumCapacity: { type: Number, required: true, min: 1 },
   assignedStudentCount: { type: Number, default: 0, min: 0 }
 }, { _id: true, toJSON: { virtuals: true }, toObject: { virtuals: true } });

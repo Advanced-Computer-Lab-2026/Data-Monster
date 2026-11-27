@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import api from '../services/api.js';
+import { studentsApi } from '../services/api.js';
 
 export default function AcademicHistory({ studentId, onBack }) {
   const [data, setData] = useState(null);
@@ -9,9 +9,10 @@ export default function AcademicHistory({ studentId, onBack }) {
   const load = useCallback(async () => {
     setBusy(true);
     try {
-      const response = await api.get(`/students/${studentId}/history`);
+      const response = await studentsApi.get(`/${encodeURIComponent(studentId)}/history`);
       setData(response.data);
     } catch (error) {
+      setData(null);
       setMessage(error.response?.data?.message || 'Unable to load academic history.');
     } finally {
       setBusy(false);

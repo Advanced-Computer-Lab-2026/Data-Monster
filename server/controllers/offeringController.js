@@ -1,6 +1,8 @@
 const Course = require('../models/Course');
 const AcademicTerm = require('../models/AcademicTerm');
 const CourseOffering = require('../models/CourseOffering');
+const { ROOM_CODE_FORMAT, normalizeRoomCode } = require('../utils/roomCode');
+const ALLOWED_PERIODS = new Set(['08:15-09:45', '10:00-11:30', '11:45-13:15', '13:45-15:15', '15:45-17:15']);
 
 const overlaps = (left, right) => left.day === right.day
   && left.startTime < right.endTime
@@ -67,6 +69,10 @@ exports.createOffering = asyncHandler(async (req, res) => {
   const { courseId, termId, instructors = [], eligibleMajors = [], eligibleSemesters = [], published = false, slots } = req.body;
   if (!courseId || !termId) return res.status(400).json({ message: 'Select a catalogue course and academic term' });
   if (!Array.isArray(slots) || slots.length === 0) return res.status(400).json({ message: 'Add at least one lecture, tutorial or lab slot' });
+  const normalizedSlots = slots.map((slot) => ({ ...slot, room: normalizeRoomCode(slot?.room) }));
+  if (normalizedSlots.some((slot) => !ALLOWED_PERIODS.has(`${slot.startTime}-${slot.endTime}`))) return res.status(400).json({ message: 'Choose one of the five approved schedule periods.' });
+  const invalidRoomIndex = normalizedSlots.findIndex((slot) => !slot.room);
+  if (invalidRoomIndex !== -1) return res.status(400).json({ message: `Slot ${invalidRoomIndex + 1}: ${ROOM_CODE_FORMAT}` });
   if (typeof published !== 'boolean') return res.status(400).json({ message: 'Publication status must be draft or published' });
   if (!Array.isArray(eligibleSemesters) || eligibleSemesters.some((semester) => !Number.isInteger(Number(semester)) || Number(semester) < 1 || Number(semester) > 10)) {
     return res.status(400).json({ message: 'Eligible semesters must be whole numbers from 1 to 10' });
@@ -80,9 +86,9 @@ exports.createOffering = asyncHandler(async (req, res) => {
   }
 
   const instructorsClean = Array.isArray(instructors) ? instructors.map((value) => String(value).trim()).filter(Boolean) : [];
-  const internalConflict = findInternalTimetableConflict(slots, instructorsClean);
+  const internalConflict = findInternalTimetableConflict(normalizedSlots, instructorsClean);
   if (internalConflict) return res.status(409).json({ message: internalConflict });
-  const conflict = await findTimetableConflict(term._id, null, slots, instructorsClean);
+  const conflict = await findTimetableConflict(term._id, null, normalizedSlots, instructorsClean);
   if (conflict) return res.status(409).json({ message: conflict });
 
   const offering = await CourseOffering.create({
@@ -92,7 +98,7 @@ exports.createOffering = asyncHandler(async (req, res) => {
     eligibleMajors: Array.isArray(eligibleMajors) ? eligibleMajors.map((value) => String(value).trim().toUpperCase()).filter(Boolean) : [],
     eligibleSemesters: Array.isArray(eligibleSemesters) ? eligibleSemesters.map(Number) : [],
     published,
-    slots: slots.map((slot) => ({ ...slot, assignedStudentCount: 0 }))
+    slots: normalizedSlots.map((slot) => ({ ...slot, assignedStudentCount: 0 }))
   });
   await offering.populate([{ path: 'course', select: 'code name creditHours category faculty major' }, { path: 'term', select: 'name academicYear season' }]);
   res.status(201).json({ offering });
@@ -100,19 +106,19 @@ exports.createOffering = asyncHandler(async (req, res) => {
 
 // Req 24: copy a previous term's offering structure as unpublished drafts.
 exports.duplicateOfferings = asyncHandler(async (req, res) => {
-  const { sourceAcademicYear, sourceSeason, targetTermId } = req.body;
-  if (!String(sourceAcademicYear || '').trim() || !['Winter', 'Spring', 'Summer'].includes(sourceSeason) || !targetTermId) {
-    return res.status(400).json({ message: 'sourceAcademicYear, sourceSeason and targetTermId are required' });
+  const { sourceTermId, targetTermId } = req.body;
+  if (!sourceTermId || !targetTermId) {
+    return res.status(400).json({ message: 'Select a source term and target term' });
   }
   const target = await AcademicTerm.findById(targetTermId);
   if (!target) return res.status(404).json({ message: 'Target academic term was not found' });
-  if (target.academicYear === String(sourceAcademicYear).trim() && target.season === sourceSeason) {
-    return res.status(400).json({ message: 'Choose a target term different from the source term' });
-  }
-  const source = await AcademicTerm.findOne({ academicYear: String(sourceAcademicYear).trim(), season: sourceSeason });
+  const source = await AcademicTerm.findById(sourceTermId);
   if (!source) return res.status(404).json({ message: 'Source academic term was not found' });
+  if (new Date(source.termStart) >= new Date(target.termStart)) {
+    return res.status(400).json({ message: 'Choose a source term that starts before the target academic term' });
+  }
   const [sourceOfferings, existing] = await Promise.all([
-    CourseOffering.find({ term: source._id }).populate('course', 'code').lean(),
+    CourseOffering.find({ term: source._id }).populate('course', 'code offeringSeasons').lean(),
     CourseOffering.find({ term: target._id }).select('course instructors slots').populate('course', 'code').lean()
   ]);
   const existingCodes = new Set(existing.map((item) => item.course?.code).filter(Boolean));
@@ -124,6 +130,10 @@ exports.duplicateOfferings = asyncHandler(async (req, res) => {
     const code = original.course?.code;
     if (!code) { skipped.push({ offeringId: original._id, reason: 'Course record is missing' }); continue; }
     if (existingCodes.has(code)) { skipped.push({ courseCode: code, reason: 'An offering already exists in the target term' }); continue; }
+    if (original.course.offeringSeasons?.length && !original.course.offeringSeasons.includes(target.season)) {
+      skipped.push({ courseCode: code, reason: `Course is not offered in the ${target.season} season` });
+      continue;
+    }
     const slots = (original.slots || []).map((slot) => ({
       type: slot.type, groupNumber: slot.groupNumber, day: slot.day, startTime: slot.startTime,
       endTime: slot.endTime, room: slot.room, maximumCapacity: slot.maximumCapacity, assignedStudentCount: 0
@@ -210,7 +220,13 @@ exports.updateSlot = asyncHandler(async (req, res) => {
   if (Object.keys(req.body).some((key) => !allowed.includes(key)) || !Object.keys(req.body).length) {
     return res.status(400).json({ message: 'Provide valid teaching group details to update' });
   }
-  const candidate = { ...slot.toObject(), ...req.body };
+  const update = { ...req.body };
+  if (update.room !== undefined) {
+    update.room = normalizeRoomCode(update.room);
+    if (!update.room) return res.status(400).json({ message: ROOM_CODE_FORMAT });
+  }
+  const candidate = { ...slot.toObject(), ...update };
+  if (!ALLOWED_PERIODS.has(`${candidate.startTime}-${candidate.endTime}`)) return res.status(400).json({ message: 'Choose one of the five approved schedule periods.' });
   if (Number(candidate.maximumCapacity) < slot.assignedStudentCount) {
     return res.status(400).json({ message: 'Maximum capacity cannot be lower than assigned students' });
   }
@@ -221,7 +237,7 @@ exports.updateSlot = asyncHandler(async (req, res) => {
     offering.instructors
   );
   if (internalConflict) return res.status(409).json({ message: internalConflict });
-  Object.assign(slot, req.body);
+  Object.assign(slot, update);
   await offering.save();
   res.json({ offering });
 });

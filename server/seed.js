@@ -5,12 +5,16 @@ const users = require('./data/users');
 
 dotenv.config();
 
+const userSeedFilter = (user) => user.studentId
+  ? { studentId: user.studentId }
+  : { email: user.email };
+
 const seedDB = async () => {
   try {
     await mongoose.connect(process.env.MONGO_URI);
     await User.bulkWrite(
       users.map((user) => ({
-        updateOne: { filter: { email: user.email }, update: { $set: user }, upsert: true }
+        updateOne: { filter: userSeedFilter(user), update: { $set: user }, upsert: true }
       }))
     );
     console.log(`Seeded ${users.length} role-aware test accounts.`);

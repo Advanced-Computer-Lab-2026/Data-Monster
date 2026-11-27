@@ -17,8 +17,9 @@ const { listExtraHoursFinancialRecords, getExtraHoursFinancialRecord, exportExtr
 const { decideCoordinatorRequest } = require('../controllers/actionRequestController');
 
 const router = express.Router();
-router.use(protect, allowRoles('administrator'));
-router.patch('/users/:userId/status', updateUserAccountStatus);
+router.use(protect);
+router.patch('/users/:userId/status', allowRoles('administrator', 'coordinator'), updateUserAccountStatus);
+router.use(allowRoles('administrator'));
 router.patch('/students/:studentId/profile', updateStudentProfile);
 router.put('/students/:studentId/academic-standing', recordAcademicStanding);
 router.get('/students/:studentId/wallet', listStudentWallet);

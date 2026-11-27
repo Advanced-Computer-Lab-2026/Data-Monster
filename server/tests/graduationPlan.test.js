@@ -60,7 +60,7 @@ test.before(async () => {
   ];
   const courses = await Course.insertMany(catalogue);
   ids.course = Object.fromEntries(courses.map((course) => [course.code, course._id]));
-  await CourseOffering.create({ course: ids.course['OFFERED 1'], term: ids.term['T2 Spring'], published: true, slots: [{ type: 'lecture', groupNumber: '1', day: 'Sunday', startTime: '08:00', endTime: '09:00', room: 'R1', maximumCapacity: 20 }] });
+  await CourseOffering.create({ course: ids.course['OFFERED 1'], term: ids.term['T2 Spring'], published: true, slots: [{ type: 'lecture', groupNumber: '1', day: 'Sunday', startTime: '08:00', endTime: '09:00', room: 'A1.101', maximumCapacity: 20 }] });
 
   const requirement = (code, semester = 5, major = 'CS') => ({ key: `${major}-${code}`, major, semester, kind: 'course', label: code, courseCode: code, creditHours: 3, appliesTo: 'all' });
   const sets = {
