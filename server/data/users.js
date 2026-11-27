@@ -54,7 +54,35 @@ module.exports = [
   staff('Maha Hassan', 'maha.hassan.admin@guc.edu.eg', 'administrator'),
   staff('Inactive Administrator', 'inactive.admin@guc.edu.eg', 'administrator', { isActive: false }),
 
+  staff('Mark Ket', 'mark.ket@student.guc.edu.eg', 'advisor'),
+  staff('Mohamed Elsegeeny', 'mohamed.elsegeeny@student.guc.edu.eg', 'administrator'),
+  staff('Omar Fakhry', 'omar.fakhry@student.guc.edu.eg', 'coordinator'),
+
   student('Mariam Adel Hassan', 'mariam.adel@student.guc.edu.eg', '61-2101', 'advising', 'CS', 5, '5th Semester - Group 1', 2.74, 'Good Academic Standing', 'Not Started', 'advisor@guc.edu.eg'),
+  student('Aly Elamragy', 'aly.elamragy@student.guc.edu.eg', '61-2412', 'advising', 'CS', 5, '5th Semester - Group 1', 3.10, 'Good Academic Standing', 'Ready for Student Review', 'mark.ket@student.guc.edu.eg', true, { transcript: [
+    { courseCode: 'CSEN 102', grade: '3.3', semesterTaken: 1, academicYear: '2023/2024', season: 'Winter', attempt: 'regular', status: 'completed' },
+    { courseCode: 'MATH 103', grade: '3.0', semesterTaken: 1, academicYear: '2023/2024', season: 'Winter', attempt: 'regular', status: 'completed' },
+    { courseCode: 'PHYS 101', grade: '2.7', semesterTaken: 1, academicYear: '2023/2024', season: 'Winter', attempt: 'regular', status: 'completed' },
+    { courseCode: 'CSEN 202', grade: '3.3', semesterTaken: 2, academicYear: '2023/2024', season: 'Spring', attempt: 'regular', status: 'completed' },
+    { courseCode: 'MATH 203', grade: '3.0', semesterTaken: 2, academicYear: '2023/2024', season: 'Spring', attempt: 'regular', status: 'completed' },
+    { courseCode: 'PHYS 202', grade: '2.7', semesterTaken: 2, academicYear: '2023/2024', season: 'Spring', attempt: 'regular', status: 'completed' },
+    { courseCode: 'ENGD 301', grade: '3.0', semesterTaken: 3, academicYear: '2024/2025', season: 'Winter', attempt: 'regular', status: 'completed' },
+    { courseCode: 'ELCT 201', grade: '3.3', semesterTaken: 3, academicYear: '2024/2025', season: 'Winter', attempt: 'regular', status: 'completed' },
+    { courseCode: 'CSEN 301', grade: '3.0', semesterTaken: 4, academicYear: '2024/2025', season: 'Spring', attempt: 'regular', status: 'completed' },
+    { courseCode: 'MATH 301', grade: '2.7', semesterTaken: 4, academicYear: '2024/2025', season: 'Spring', attempt: 'regular', status: 'completed' }
+  ] }),
+  student('Mina Hassan Farid', 'mina.hassan.demo@student.guc.edu.eg', '61-2411', 'advising', 'CS', 5, '5th Semester - Group 1', 2.93, 'Good Academic Standing', 'Ready for Student Review', 'mark.ket@student.guc.edu.eg', true, { transcript: [
+    { courseCode: 'CSEN 102', grade: '3.3', semesterTaken: 1, academicYear: '2024/2025', season: 'Winter', attempt: 'regular', status: 'completed' },
+    { courseCode: 'MATH 103', grade: '3.0', semesterTaken: 1, academicYear: '2024/2025', season: 'Winter', attempt: 'regular', status: 'completed' },
+    { courseCode: 'PHYS 101', grade: '2.7', semesterTaken: 1, academicYear: '2024/2025', season: 'Winter', attempt: 'regular', status: 'completed' },
+    { courseCode: 'CSEN 202', grade: '3.3', semesterTaken: 2, academicYear: '2024/2025', season: 'Spring', attempt: 'regular', status: 'completed' },
+    { courseCode: 'MATH 203', grade: '3.0', semesterTaken: 2, academicYear: '2024/2025', season: 'Spring', attempt: 'regular', status: 'completed' },
+    { courseCode: 'PHYS 202', grade: '2.7', semesterTaken: 2, academicYear: '2024/2025', season: 'Spring', attempt: 'regular', status: 'completed' },
+    { courseCode: 'ENGD 301', grade: '3.0', semesterTaken: 3, academicYear: '2025/2026', season: 'Winter', attempt: 'regular', status: 'completed' },
+    { courseCode: 'ELCT 201', grade: '3.3', semesterTaken: 3, academicYear: '2025/2026', season: 'Winter', attempt: 'regular', status: 'completed' },
+    { courseCode: 'CSEN 301', grade: '3.0', semesterTaken: 3, academicYear: '2025/2026', season: 'Winter', attempt: 'regular', status: 'completed' },
+    { courseCode: 'MATH 301', grade: '2.7', semesterTaken: 4, academicYear: '2025/2026', season: 'Spring', attempt: 'regular', status: 'completed' }
+  ] }),
   student('Youssef Tarek Nabil', 'youssef.tarek@student.guc.edu.eg', '61-2102', 'advising', 'CS', 5, '5th Semester - Group 2', 1.88, 'Probation', 'Draft', 'advisor@guc.edu.eg'),
   student('Jana Samir Fawzy', 'jana.samir@student.guc.edu.eg', '61-2103', 'advising', 'DMET', 5, '5th Semester - Group 1', 3.12, 'Good Academic Standing', 'Ready for Student Review', 'dr.rana.youssef@guc.edu.eg'),
   student('Karim Hany Adel', 'karim.hany@student.guc.edu.eg', '61-2104', 'advising', 'CS', 7, '7th Semester - Group 1', 2.56, 'Good Academic Standing', 'Pending Approval', 'dr.ahmed.fathy@guc.edu.eg'),
@@ -66,6 +94,22 @@ module.exports = [
   student('Mostafa Rami Yassin', 'mostafa.rami@student.guc.edu.eg', '61-2110', 'advising', 'CS', 9, '9th Semester - Group 2', 2.48, 'Good Academic Standing', 'Draft', 'dr.dina.saber@guc.edu.eg'),
 
   student('Omar Hany Mahmoud', 'student@student.guc.edu.eg', '61-2001', 'normal', 'CS', 5, '5th Semester - Group 1', 3.1, 'Good Academic Standing', 'Schedule Assigned'),
+  student('Aly Elamragy', 'alyelamragy@gmail.com', '61-2410', 'normal', 'CS', 5, '5th Semester - Group 1', 3.1, 'Good Academic Standing', 'Schedule Assigned', undefined, true, { transcript: [
+    { courseCode: 'CSEN 102', grade: '3.3', semesterTaken: 1, academicYear: '2023/2024', season: 'Winter', status: 'completed' },
+    { courseCode: 'MATH 103', grade: '3.0', semesterTaken: 1, academicYear: '2023/2024', season: 'Winter', status: 'completed' },
+    { courseCode: 'PHYS 101', grade: '2.7', semesterTaken: 1, academicYear: '2023/2024', season: 'Winter', status: 'completed' },
+    { courseCode: 'CSEN 202', grade: '3.3', semesterTaken: 2, academicYear: '2023/2024', season: 'Spring', status: 'completed' },
+    { courseCode: 'MATH 203', grade: '3.0', semesterTaken: 2, academicYear: '2023/2024', season: 'Spring', status: 'completed' },
+    { courseCode: 'PHYS 202', grade: '2.7', semesterTaken: 2, academicYear: '2023/2024', season: 'Spring', status: 'completed' },
+    { courseCode: 'ENGD 301', grade: '3.0', semesterTaken: 3, academicYear: '2024/2025', season: 'Winter', status: 'completed' },
+    { courseCode: 'ELCT 201', grade: '3.3', semesterTaken: 3, academicYear: '2024/2025', season: 'Winter', status: 'completed' },
+    { courseCode: 'CSEN 301', grade: '3.0', semesterTaken: 4, academicYear: '2024/2025', season: 'Spring', status: 'completed' },
+    { courseCode: 'MATH 301', grade: '2.7', semesterTaken: 4, academicYear: '2024/2025', season: 'Spring', status: 'completed' },
+    { courseCode: 'CSEN 401', grade: '3.3', semesterTaken: 4, academicYear: '2024/2025', season: 'Spring', status: 'completed' },
+    { courseCode: 'CSEN 501', grade: '3.0', semesterTaken: 5, academicYear: '2025/2026', season: 'Winter', status: 'completed' },
+    { courseCode: 'CSEN 502', grade: '3.7', semesterTaken: 5, academicYear: '2025/2026', season: 'Winter', status: 'completed' },
+    { courseCode: 'MATH 501', grade: '2.7', semesterTaken: 5, academicYear: '2025/2026', season: 'Winter', status: 'completed' }
+  ] }),
   student('Heba Fathy Saleh', 'heba.fathy@student.guc.edu.eg', '61-2002', 'normal', 'DMET', 5, '5th Semester - Group 2', 2.82, 'Good Academic Standing', 'Schedule Assigned'),
   student('Mazen Adel Mostafa', 'mazen.adel@student.guc.edu.eg', '61-2003', 'normal', 'CS', 5, '5th Semester - Group 2', 2.67, 'Good Academic Standing', 'Swap Request Open'),
   student('Nour Ahmed Samir', 'inactive@student.guc.edu.eg', '61-2004', 'normal', 'DMET', 5, '5th Semester - Group 2', 2.51, 'Good Academic Standing', 'Schedule Assigned', undefined, false),

@@ -1,0 +1,3 @@
+code,name,creditHours,category,faculty,major,recommendedSemester,offeringSeasons,prerequisiteCodes
+DEMO 901,Omar Data Systems,3,core,MET,CS,6,Winter;Spring,CSEN 301
+DEMO 902,Mohamed Applied Analytics,2,elective,MET,DMET,7,Spring;Summer,

@@ -12,28 +12,39 @@ const preferenceRoutes = require('./routes/preferenceRoutes');
 const calendarRoutes = require('./routes/calendarRoutes');
 const { startAdvisingDeadlineReminders } = require('./services/advisingDeadlineReminders');
 const { stripeWebhook } = require('./controllers/extraHoursPaymentController');
+const { csrfProtection, generalRateLimit, securityHeaders } = require('./middleware/requestProtection');
 
 dotenv.config();
 connectDB().then(() => startAdvisingDeadlineReminders());
 
 const app = express();
 
+const allowedOrigins = new Set([
+  'http://localhost:5001',
+  'http://127.0.0.1:5001',
+  process.env.CLIENT_URL,
+  ...(process.env.CORS_ORIGINS || '').split(',')
+].map((origin) => String(origin || '').trim().replace(/\/$/, '')).filter(Boolean));
+
+app.disable('x-powered-by');
+app.use(securityHeaders);
+app.use(generalRateLimit);
+app.use(csrfProtection);
+
 app.get('/test', (req, res) => res.send('Server is alive!'));
 
-app.use((req, res, next) => {
-  res.header('Access-Control-Allow-Origin', '*');
-  res.header('Access-Control-Allow-Methods', 'GET,POST,PUT,PATCH,DELETE,OPTIONS');
-  res.header('Access-Control-Allow-Headers', 'Origin, X-Requested-With, Content-Type, Accept, Authorization');
-  if (req.method === 'OPTIONS') {
-    return res.sendStatus(200);
-  }
-  next();
-});
-
-app.use(cors());
+app.use(cors({
+  origin(origin, callback) {
+    // Allow non-browser clients that do not send an Origin header.
+    callback(null, !origin || allowedOrigins.has(origin.replace(/\/$/, '')));
+  },
+  methods: ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+  allowedHeaders: ['Origin', 'X-Requested-With', 'Content-Type', 'Accept', 'Authorization'],
+  optionsSuccessStatus: 204
+}));
 // Stripe signature checks require the untouched request body.
 app.post('/api/stripe/webhook', express.raw({ type: 'application/json' }), stripeWebhook);
-app.use(express.json());
+app.use(express.json({ limit: '2mb' }));
 app.use('/api/auth', authRoutes);
 app.use('/api/students', studentRoutes);
 app.use('/api/admin', adminRoutes);

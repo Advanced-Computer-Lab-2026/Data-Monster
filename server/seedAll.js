@@ -14,6 +14,10 @@ const Notification = require('./models/Notification');
 const WalletTransaction = require('./models/WalletTransaction');
 const AdvisorAssignment = require('./models/AdvisorAssignment');
 const AdvisorRosterEvent = require('./models/AdvisorRosterEvent');
+const ScheduleHistory = require('./models/ScheduleHistory');
+const WholeScheduleSwapRequest = require('./models/WholeScheduleSwapRequest');
+const StudentActionRequest = require('./models/StudentActionRequest');
+const GraduationPlan = require('./models/GraduationPlan');
 const users = require('./data/users');
 const { courses, requirements } = require('./data/curriculum');
 
@@ -266,9 +270,12 @@ async function seedOfferingsAndTemplates(termsByName, { requiredOnly = false } =
 async function seedSchedules(templates, winter) {
   const specifications = [
     { studentId: '61-2001', major: 'CS', semester: 5, group: '1', type: 'standard', status: 'processed' },
+    { studentId: '61-2410', major: 'CS', semester: 5, group: '1', type: 'standard', status: 'processed' },
     { studentId: '61-2002', major: 'DMET', semester: 5, group: '2', type: 'standard', status: 'processed' },
-    { studentId: '61-2003', major: 'CS', semester: 5, group: '1', type: 'standard', status: 'processed' },
+    { studentId: '61-2003', major: 'CS', semester: 5, group: '2', type: 'standard', status: 'processed' },
     { studentId: '61-2101', major: 'CS', semester: 5, group: '1', type: 'advising', status: 'readyForStudentReview' },
+    { studentId: '61-2412', major: 'CS', semester: 5, group: '1', type: 'advising', status: 'readyForStudentReview' },
+    { studentId: '61-2411', major: 'CS', semester: 5, group: '1', type: 'advising', status: 'readyForStudentReview' },
     { studentId: '61-2102', major: 'CS', semester: 5, group: '2', type: 'advising', status: 'draft' },
     { studentId: '61-2107', major: 'DMET', semester: 7, group: '2', type: 'advising', status: 'processed' }
   ];
@@ -342,6 +349,99 @@ async function seedBachelorProjectEligibilityFixture(winter) {
   );
 }
 
+async function seedRequirementCoverageFixtures(termsByName, winter) {
+  const spring = termsByName.get('Spring 2027');
+  const summer = termsByName.get('Summer 2027');
+  const alyNormal = await User.findOne({ email: 'alyelamragy@gmail.com' });
+  const swapRequester = await User.findOne({ studentId: '61-2003' });
+  const alyAdvisor = await User.findOne({ email: 'mark.ket@student.guc.edu.eg' });
+  const coordinator = await User.findOne({ email: 'omar.fakhry@student.guc.edu.eg' });
+  const administrator = await User.findOne({ email: 'mohamed.elsegeeny@student.guc.edu.eg' });
+  const advisingAly = await User.findOne({ email: 'aly.elamragy@student.guc.edu.eg' });
+  const mina = await User.findOne({ studentId: '61-2411' });
+  const exitExamStudent = await User.findOne({ studentId: '61-2404' });
+  const mandatoryStudent = await User.findOne({ studentId: '61-2403' });
+  if (!spring || !summer || !alyNormal || !swapRequester || !alyAdvisor || !coordinator || !administrator || !advisingAly || !mina || !exitExamStudent || !mandatoryStudent) {
+    throw new Error('One or more requirement coverage fixture accounts or terms are missing');
+  }
+
+  const normalSchedule = await StudentSchedule.findOne({ student: alyNormal._id, term: winter._id, scheduleType: 'standard', status: 'processed' });
+  const swapSchedule = await StudentSchedule.findOne({ student: swapRequester._id, term: winter._id, scheduleType: 'standard', status: 'processed' });
+  if (!normalSchedule || !swapSchedule) throw new Error('Processed standard schedules are required for the swap fixture');
+  const swapCourseDocs = await Course.find({ _id: { $in: swapSchedule.entries.map((entry) => entry.course) } }).select('code').lean();
+  const subjectCodes = swapCourseDocs.map((course) => course.code).sort();
+  await WholeScheduleSwapRequest.findOneAndUpdate(
+    { requester: swapRequester._id, term: winter._id },
+    { $set: {
+      requester: swapRequester._id, term: winter._id, currentGroup: swapRequester.studyGroup,
+      desiredGroups: [alyNormal.studyGroup], currentSchedule: swapSchedule.entries.map((entry) => ({ course: entry.course, offering: entry.offering, slot: entry.slot })),
+      subjectCodes, status: 'Open', expiresAt: winter.wholeScheduleSwapDeadline
+    } },
+    { upsert: true, returnDocument: 'after', runValidators: true, setDefaultsOnInsert: true }
+  );
+
+  const planCourses = await Course.find({ code: { $in: ['CSEN 601', 'CSEN 602', 'CSEN 603', 'CSEN 604'] } }).select('_id code').lean();
+  if (planCourses.length !== 4) throw new Error('Graduation-plan course fixture is incomplete');
+  const planAssignments = planCourses.map((course, index) => ({ course: course._id, term: index < 2 ? spring._id : summer._id }));
+  const createPlanFixture = async (student, status, extras = {}) => GraduationPlan.findOneAndUpdate(
+    { student: student._id },
+    { $set: {
+      student: student._id, createdBy: alyAdvisor._id, updatedBy: alyAdvisor._id, status, assignments: planAssignments,
+      waivedCourseCodes: [], allowedCreditHours: 24, ...extras
+    } },
+    { upsert: true, returnDocument: 'after', runValidators: true, setDefaultsOnInsert: true }
+  );
+  await createPlanFixture(advisingAly, 'draft');
+  await createPlanFixture(mina, 'submitted', { submittedBy: alyAdvisor._id, submittedAt: new Date('2026-10-03T08:00:00Z') });
+  const submittedStudent = await User.findOne({ studentId: '61-2101' });
+  await GraduationPlan.findOneAndUpdate(
+    { student: submittedStudent._id },
+    { $set: {
+      student: submittedStudent._id, createdBy: alyAdvisor._id, updatedBy: coordinator._id, submittedBy: alyAdvisor._id,
+      status: 'accepted', submittedAt: new Date('2026-10-01T08:00:00Z'), decidedBy: coordinator._id,
+      decidedAt: new Date('2026-10-04T08:00:00Z'), decisionNote: 'Fixture: graduation plan approved.',
+      assignments: planAssignments, waivedCourseCodes: [], allowedCreditHours: 24
+    } },
+    { upsert: true, returnDocument: 'after', runValidators: true, setDefaultsOnInsert: true }
+  );
+
+  const exitCourse = await Course.findOne({ code: 'TEST 108' }).select('_id code').lean();
+  if (!exitCourse) throw new Error('Exit-exam course fixture is missing');
+  await StudentActionRequest.findOneAndUpdate(
+    { student: exitExamStudent._id, type: 'exitExam', 'exitExam.course': exitCourse._id },
+    { $set: {
+      student: exitExamStudent._id, studentId: exitExamStudent.studentId, type: 'exitExam',
+      details: 'Fixture: final failed course is not offered before graduation.', relatedId: exitCourse.code,
+      status: 'requiresAction', exitExam: { course: exitCourse._id, courseCode: exitCourse.code, reasonType: 'courseNotOffered' },
+      requestedBy: { user: alyAdvisor._id, name: alyAdvisor.fullName, email: alyAdvisor.email, role: 'advisor' }
+    } },
+    { upsert: true, returnDocument: 'after', runValidators: true, setDefaultsOnInsert: true }
+  );
+  const failedCode = mandatoryStudent.transcript?.find((item) => ['1.0', 'F', '0'].includes(item.grade))?.courseCode;
+  const mandatoryCourse = failedCode && await Course.findOne({ code: failedCode }).select('_id code').lean();
+  if (!mandatoryCourse) throw new Error('Mandatory-course-removal fixture needs a failed transcript course');
+  await StudentActionRequest.findOneAndUpdate(
+    { student: mandatoryStudent._id, type: 'mandatoryCourseRemoval', 'mandatoryCourseRemoval.course': mandatoryCourse._id },
+    { $set: {
+      student: mandatoryStudent._id, studentId: mandatoryStudent.studentId, type: 'mandatoryCourseRemoval',
+      details: 'Fixture: request removal after a documented failed attempt.', status: 'requiresAction',
+      mandatoryCourseRemoval: { course: mandatoryCourse._id, courseCode: mandatoryCourse.code, reasonType: 'firstMakeup' },
+      requestedBy: { user: alyAdvisor._id, name: alyAdvisor.fullName, email: alyAdvisor.email, role: 'advisor' }
+    } },
+    { upsert: true, returnDocument: 'after', runValidators: true, setDefaultsOnInsert: true }
+  );
+  await Notification.findOneAndUpdate(
+    { user: administrator._id, dedupeKey: 'fixture-coordinator-review-requests' },
+    { $setOnInsert: {
+      user: administrator._id, dedupeKey: 'fixture-coordinator-review-requests',
+      title: 'Evaluation requests available', message: 'Seeded exit-exam, mandatory-removal, and graduation-plan records are ready for review.',
+      isRead: false, createdAt: new Date('2026-10-04T08:00:00Z')
+    } },
+    { upsert: true }
+  );
+  return { swapRequests: 1, graduationPlans: 3, exitExamRequests: 1, mandatoryRemovalRequests: 1 };
+}
+
 async function seedProfilesAndAudit(termsByName, winter) {
   const completed = [
     { courseCode: 'CSEN 102', grade: '3.7', semesterTaken: 1, academicYear: '2023/2024', season: 'Winter', attempt: 'regular', status: 'completed' },
@@ -404,6 +504,97 @@ async function seedProfilesAndAudit(termsByName, winter) {
       reason, performedByEmail: 'nour.elmasry@guc.edu.eg', performedByName: 'Nour El Masry', createdAt: new Date(date)
     } }, { upsert: true });
   }
+  const mark = await User.findOne({ email: 'mark.ket@student.guc.edu.eg' });
+  const markAdvisee = await User.findOne({ studentId: '61-2411' });
+  if (!mark || !markAdvisee) throw new Error('Mark Ket demo advisor fixture is missing');
+  await AdvisorAssignment.findOneAndUpdate(
+    { student: markAdvisee._id, advisorEmail: mark.email, action: 'assigned' },
+    { $setOnInsert: {
+      student: markAdvisee._id, studentId: markAdvisee.studentId, advisorEmail: mark.email, advisorName: mark.fullName,
+      action: 'assigned', reason: 'Seeded demo assignment for advisor account setup',
+      performedByEmail: 'nour.elmasry@guc.edu.eg', performedByName: 'Nour El Masry', createdAt: new Date('2026-10-01T08:00:00Z')
+    } },
+    { upsert: true }
+  );
+  await Notification.findOneAndUpdate(
+    { user: mark._id, dedupeKey: 'fixture-advisor-assignment-61-2411' },
+    { $setOnInsert: {
+      user: mark._id, dedupeKey: 'fixture-advisor-assignment-61-2411', title: 'Advising student assigned',
+      message: `${markAdvisee.fullName} (${markAdvisee.studentId}) has been assigned to you.`,
+      isRead: false, createdAt: new Date('2026-10-01T08:00:00Z')
+    } },
+    { upsert: true }
+  );
+
+  const aly = await User.findOne({ email: 'aly.elamragy@student.guc.edu.eg' });
+  const alyStandard = await User.findOne({ email: 'alyelamragy@gmail.com' });
+  const alyAdvisor = await User.findOne({ email: aly?.assignedAdvisorEmail });
+  const omarStaff = await User.findOne({ email: 'omar.fakhry@student.guc.edu.eg' });
+  const mohamedAdmin = await User.findOne({ email: 'mohamed.elsegeeny@student.guc.edu.eg' });
+  if (!aly || !alyStandard || !alyAdvisor || !omarStaff || !mohamedAdmin) throw new Error('Aly and named staff demo accounts are missing');
+  await AdvisorAssignment.findOneAndUpdate(
+    { student: aly._id, advisorEmail: alyAdvisor.email, action: 'assigned' },
+    { $setOnInsert: {
+      student: aly._id, studentId: aly.studentId, advisorEmail: alyAdvisor.email, advisorName: alyAdvisor.fullName,
+      action: 'assigned', reason: 'Seeded advising student fixture for end-to-end evaluation',
+      performedByEmail: omarStaff.email, performedByName: omarStaff.fullName, createdAt: new Date('2026-10-02T08:00:00Z')
+    } },
+    { upsert: true }
+  );
+  await Notification.findOneAndUpdate(
+    { user: alyAdvisor._id, dedupeKey: 'fixture-advisor-assignment-61-2412' },
+    { $setOnInsert: {
+      user: alyAdvisor._id, dedupeKey: 'fixture-advisor-assignment-61-2412', title: 'Advising student assigned',
+      message: `${aly.fullName} (${aly.studentId}) has been assigned to you.`, isRead: false, createdAt: new Date('2026-10-02T08:00:00Z')
+    } },
+    { upsert: true }
+  );
+  await Notification.findOneAndUpdate(
+    { user: aly._id, dedupeKey: 'fixture-student-schedule-review-61-2412' },
+    { $setOnInsert: {
+      user: aly._id, dedupeKey: 'fixture-student-schedule-review-61-2412', title: 'Schedule ready for review',
+      message: 'Your Winter 2027 advising schedule is ready to review.', isRead: false, createdAt: new Date('2026-10-02T08:00:00Z')
+    } },
+    { upsert: true }
+  );
+  const alyStandardSchedule = await StudentSchedule.findOne({ student: alyStandard._id, term: winter._id, scheduleType: 'standard', status: 'processed' });
+  if (!alyStandardSchedule) throw new Error('Aly normal-student schedule fixture is missing');
+  await ScheduleHistory.findOneAndUpdate(
+    { student: alyStandard._id, action: 'processed', scheduleVersion: alyStandardSchedule.version, staffEmail: mohamedAdmin.email },
+    { $setOnInsert: {
+      student: alyStandard._id, studentId: alyStandard.studentId, action: 'processed', scheduleVersion: alyStandardSchedule.version,
+      staffName: mohamedAdmin.fullName, staffEmail: mohamedAdmin.email, staffRole: 'administrator', occurredAt: new Date('2026-10-02T08:00:00Z')
+    } },
+    { upsert: true }
+  );
+
+  // Coordinators share workflow notifications. Copy the active seeded coordinator's
+  // feed to the added demo coordinator, preserving the same test workflow context.
+  const sourceCoordinator = await User.findOne({ email: 'nour.elmasry@guc.edu.eg' });
+  const demoCoordinator = await User.findOne({ email: 'omar.fakhry@student.guc.edu.eg' });
+  if (!sourceCoordinator || !demoCoordinator) throw new Error('Coordinator demo notification fixtures are missing');
+  const coordinatorNotices = await Notification.find({ user: sourceCoordinator._id }).lean();
+  for (const notice of coordinatorNotices) {
+    const dedupeKey = `fixture-coordinator-${notice._id}`;
+    await Notification.findOneAndUpdate(
+      { user: demoCoordinator._id, dedupeKey },
+      { $setOnInsert: { user: demoCoordinator._id, title: notice.title, message: notice.message, isRead: notice.isRead, dedupeKey, createdAt: notice.createdAt } },
+      { upsert: true }
+    );
+  }
+  if (!coordinatorNotices.length) {
+    await Notification.findOneAndUpdate(
+      { user: demoCoordinator._id, dedupeKey: 'fixture-coordinator-workflow-overview' },
+      { $setOnInsert: {
+        user: demoCoordinator._id, dedupeKey: 'fixture-coordinator-workflow-overview',
+        title: 'Coordinator demo data ready',
+        message: 'Seeded student requests and advising workflows are available for review.',
+        isRead: false, createdAt: new Date('2026-10-01T08:00:00Z')
+      } },
+      { upsert: true }
+    );
+  }
+
   const removedAdvisor = await User.findOne({ email: 'dr.hany.naguib@guc.edu.eg' });
   if (removedAdvisor) {
     await AdvisorRosterEvent.findOneAndUpdate({ _id: new mongoose.Types.ObjectId('6ac122b7d74b0a6c480ccdb1') }, { $setOnInsert: {
@@ -428,6 +619,21 @@ async function verifyFixtures(terms) {
   const electiveCount = await Course.countDocuments({ code: { $in: electiveCodes }, category: 'elective' });
   if (electiveCount < 10) throw new Error(`Expected 10 elective catalogue records; found ${electiveCount}`);
   const winter = terms.get('Winter 2027');
+  const mark = fixtureUsers.find((user) => user.email === 'mark.ket@student.guc.edu.eg');
+  const markAdvisee = fixtureUsers.find((user) => user.studentId === '61-2411');
+  const demoSchedule = markAdvisee && await StudentSchedule.findOne({ student: markAdvisee._id, term: winter._id, scheduleType: 'advising', status: 'readyForStudentReview' }).lean();
+  const markAssignment = markAdvisee && await AdvisorAssignment.findOne({ student: markAdvisee._id, advisorEmail: mark.email, action: 'assigned' }).lean();
+  const markNoticeCount = mark && await Notification.countDocuments({ user: mark._id, dedupeKey: 'fixture-advisor-assignment-61-2411' });
+  const omar = fixtureUsers.find((user) => user.email === 'omar.fakhry@student.guc.edu.eg');
+  const omarNoticeCount = omar && await Notification.countDocuments({ user: omar._id });
+  if (!demoSchedule || !markAssignment || markNoticeCount < 1 || omarNoticeCount < 1) {
+    throw new Error('One or more role-based staff demo records are missing');
+  }
+  const aly = fixtureUsers.find((user) => user.email === 'aly.elamragy@student.guc.edu.eg');
+  const alyNormal = fixtureUsers.find((user) => user.email === 'alyelamragy@gmail.com');
+  const alySchedule = aly && await StudentSchedule.findOne({ student: aly._id, term: winter._id, scheduleType: 'advising', status: 'readyForStudentReview' }).lean();
+  const alyAssignment = aly && await AdvisorAssignment.findOne({ student: aly._id, advisorEmail: 'mark.ket@student.guc.edu.eg', action: 'assigned' }).lean();
+  if (!aly || !alyNormal || !alySchedule || !alyAssignment) throw new Error('Aly advising and normal-student fixtures are missing');
   const templates = await StandardScheduleTemplate.find({ term: winter._id }).populate('entries.offering', 'slots').lean();
   if (templates.length < 36) throw new Error(`Expected two complete groups for 18 schedulable major/semester combinations; found ${templates.length} templates`);
   for (const template of templates) {
@@ -480,9 +686,10 @@ async function main() {
   await seedProfilesAndAudit(terms, winter);
   await seedBachelorProjectEligibilityFixture(terms.get('Winter 2027'));
   await seedRequirementEvaluationData(terms);
+  const requirementCoverage = await seedRequirementCoverageFixtures(terms, winter);
   const verified = await verifyFixtures(terms);
   const counts = await Promise.all([User.countDocuments(), Course.countDocuments(), CurriculumRequirement.countDocuments(), AcademicTerm.countDocuments(), CourseOffering.countDocuments(), StandardScheduleTemplate.countDocuments(), StudentSchedule.countDocuments()]);
-  console.log(`Full test fixtures upserted and verified: ${JSON.stringify(verified)}. Database totals: users=${counts[0]}, courses=${counts[1]}, requirements=${counts[2]}, terms=${counts[3]}, offerings=${counts[4]}, templates=${counts[5]}, schedules=${counts[6]}.`);
+  console.log(`Full test fixtures upserted and verified: ${JSON.stringify(verified)}. Requirement coverage fixtures: ${JSON.stringify(requirementCoverage)}. Database totals: users=${counts[0]}, courses=${counts[1]}, requirements=${counts[2]}, terms=${counts[3]}, offerings=${counts[4]}, templates=${counts[5]}, schedules=${counts[6]}.`);
 }
 
 main().catch((error) => {

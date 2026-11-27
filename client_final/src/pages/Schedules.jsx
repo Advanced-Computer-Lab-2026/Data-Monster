@@ -66,6 +66,7 @@ export default function Schedules({ user, initialStudentTab = 'schedule' }) {
   const [viewableStudentsLoading, setViewableStudentsLoading] = useState(['advisor', 'coordinator', 'administrator'].includes(user.role));
   const [viewableStudentsError, setViewableStudentsError] = useState(false);
   const [viewStudentSearch, setViewStudentSearch] = useState('');
+  const [viewStudentSearchField, setViewStudentSearchField] = useState('name');
   const [viewStudentSearchOpen, setViewStudentSearchOpen] = useState(false);
   const [activeViewStudentIndex, setActiveViewStudentIndex] = useState(-1);
   const [lookupStudentId, setLookupStudentId] = useState('');
@@ -212,7 +213,12 @@ export default function Schedules({ user, initialStudentTab = 'schedule' }) {
   const studentSearchQuery = advisingStudentSearch.toLowerCase().replace(/[^a-z0-9]/g, '');
   const matchingAdvisingStudents = advisingStudents.filter((student) => `${student.fullName} ${student.studentId} ${student.email || ''}`.toLowerCase().replace(/[^a-z0-9]/g, '').includes(studentSearchQuery));
   const viewStudentSearchQuery = viewStudentSearch.toLowerCase().replace(/[^a-z0-9]/g, '');
-  const matchingViewableStudents = viewableStudents.filter((student) => `${student.fullName} ${student.studentId} ${student.email || ''}`.toLowerCase().replace(/[^a-z0-9]/g, '').includes(viewStudentSearchQuery));
+  const matchingViewableStudents = viewableStudents.filter((student) => {
+    const value = viewStudentSearchField === 'studentId'
+      ? student.studentId
+      : viewStudentSearchField === 'email' ? student.email : student.fullName;
+    return String(value || '').toLowerCase().replace(/[^a-z0-9]/g, '').includes(viewStudentSearchQuery);
+  });
   const selectedAdvisingStudent = advisingStudents.find((student) => String(student.id) === String(advisingStudentId)) || null;
 
   const showUpdatedStudentSchedule = useCallback(async (studentRecordId, selectedTermId) => {
@@ -428,6 +434,11 @@ export default function Schedules({ user, initialStudentTab = 'schedule' }) {
     setViewStudentSearch(''); setLookupStudentId(''); setActiveViewStudentIndex(-1);
     setViewStudentSearchOpen(false); setSchedule(null); setScheduleStudentName(''); setMessage(''); setScheduleError(false);
   };
+  const getViewStudentSearchValue = (student) => ({
+    name: student.fullName,
+    studentId: student.studentId,
+    email: student.email || ''
+  })[viewStudentSearchField];
 
   return <section className={`schedule-workspace${isStudent ? ' student-schedule-workspace' : ''}${isNormalStudent ? ' normal-student-schedule-workspace' : ''}${isScheduleManager ? ' schedule-management-workspace' : ''}${isCoordinator ? ' coordinator-schedule-workspace' : ''}${activeStaffSection === 'draft-editor' ? ' schedule-editor-open' : ''}`}>
     <div className="admin-heading"><div><span className="admin-eyebrow">{isStudent ? 'STUDENT PORTAL' : 'SCHEDULE MANAGEMENT'}</span><h2>{isStudent ? 'My Schedule' : 'Schedule management'}</h2>
@@ -441,7 +452,7 @@ export default function Schedules({ user, initialStudentTab = 'schedule' }) {
         })}
       </div>
       <div className="schedule-header-actions" hidden={activeStudentTab !== 'schedule'}>
-        {schedule && <button type="button" className="schedule-print-button" onClick={() => window.print()} aria-label="Print"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 8V3h10v5M7 17H5a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v4h-2M7 14h10v7H7z"/><path d="M17 11h.01"/></svg>Print</button>}
+        {schedule && <button type="button" className="schedule-print-button" onClick={() => window.print()} aria-label="Print"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><path d="M6 14h12v8H6z"/></svg>Print</button>}
         {scheduleActionsAvailable && <button type="button" className="schedule-print-button" onClick={downloadSchedule}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0 4-4m-4 4-4-4M5 17v4h14v-4"/></svg>Download</button>}
         {scheduleActionsAvailable && googleCalendarToolbar}
       </div>
@@ -535,13 +546,13 @@ export default function Schedules({ user, initialStudentTab = 'schedule' }) {
       </form></div></aside></div>}
     </section>}
     {(isStudent || isScheduleManager || isAdministrator) && <section id={isStudent ? 'student-schedule-panel' : 'student-schedule-lookup-panel'} role={isStudent || isScheduleManager ? 'tabpanel' : undefined} tabIndex={isStudent || isScheduleManager ? 0 : undefined} hidden={isStudent ? activeStudentTab !== 'schedule' : isScheduleManager && activeStaffSection !== 'student-schedules'} className="schedule-management-section schedule-tab-panel" aria-labelledby={isStudent ? 'student-schedule-tab' : isScheduleManager ? 'schedule-view-tab' : 'student-schedule-lookup-heading'} aria-busy={scheduleLoading || viewableStudentsLoading}>
-      {!isStudent && <header className="schedule-management-section-heading"><div><span className="admin-eyebrow">SCHEDULE LOOKUP</span><h3 id="student-schedule-lookup-heading">Find a student schedule</h3>{isAdministrator && <span className="schedule-read-only-badge" aria-label="Read-only schedule view">Read-only</span>}</div>{isScheduleManager && schedule && <button type="button" className="schedule-print-button" onClick={() => window.print()} aria-label="Print schedule"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 8V3h10v5M7 17H5a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v4h-2M7 14h10v7H7z"/><path d="M17 11h.01"/></svg>Print Schedule</button>}</header>}
+      {!isStudent && <header className="schedule-management-section-heading"><div><span className="admin-eyebrow">SCHEDULE LOOKUP</span><h3 id="student-schedule-lookup-heading">Find a student schedule</h3>{isAdministrator && <span className="schedule-read-only-badge" aria-label="Read-only schedule view">Read-only</span>}</div></header>}
       <div className="schedule-management-card-stack">
     <form className={`admin-card schedule-viewer${isStudent ? ' student-schedule-viewer' : ''}`} ref={scheduleViewerRef} onSubmit={viewSchedule} aria-busy={scheduleLoading}>
       {!isStudent && <div className="schedule-viewer-controls">
         {['advisor', 'coordinator', 'administrator'].includes(user.role) ? <div className="admin-field schedule-management-student-search">
           <label htmlFor="schedule-lookup-student">Find a student</label>
-          <div className="schedule-student-combobox"><input id="schedule-lookup-student" type="search" autoComplete="off" role="combobox" aria-autocomplete="list" aria-expanded={viewStudentSearchOpen} aria-controls="schedule-lookup-student-options" aria-activedescendant={activeViewStudentIndex >= 0 && matchingViewableStudents[activeViewStudentIndex] ? `schedule-lookup-option-${activeViewStudentIndex}` : undefined} aria-describedby="schedule-lookup-result-count" value={viewStudentSearch} placeholder="Search by name, student ID, or email" onFocus={() => setViewStudentSearchOpen(true)} onBlur={() => window.setTimeout(() => setViewStudentSearchOpen(false), 120)} onKeyDown={(event) => {
+          <div className="schedule-student-combobox"><input id="schedule-lookup-student" type="search" autoComplete="off" role="combobox" aria-autocomplete="list" aria-expanded={viewStudentSearchOpen} aria-controls="schedule-lookup-student-options" aria-activedescendant={activeViewStudentIndex >= 0 && matchingViewableStudents[activeViewStudentIndex] ? `schedule-lookup-option-${activeViewStudentIndex}` : undefined} aria-describedby="schedule-lookup-result-count" value={viewStudentSearch} onFocus={() => setViewStudentSearchOpen(true)} onBlur={() => window.setTimeout(() => setViewStudentSearchOpen(false), 120)} onKeyDown={(event) => {
             if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
               event.preventDefault();
               setViewStudentSearchOpen(true);
@@ -561,7 +572,7 @@ export default function Schedules({ user, initialStudentTab = 'schedule' }) {
                 event.preventDefault();
                 setLookupStudentId(match.studentId);
                 setStudentId(match.studentId);
-                setViewStudentSearch(`${match.fullName} · ${match.studentId}`);
+                setViewStudentSearch(getViewStudentSearchValue(match));
                 setViewStudentSearchOpen(false);
               }
             }
@@ -569,15 +580,15 @@ export default function Schedules({ user, initialStudentTab = 'schedule' }) {
             setViewStudentSearch(event.target.value);
             setLookupStudentId(''); setActiveViewStudentIndex(-1); setSchedule(null); setScheduleStudentName(''); setMessage('');
             setViewStudentSearchOpen(true);
-          }} />{viewStudentSearch && <button type="button" className="schedule-student-clear" aria-label="Clear selected student" onMouseDown={(event) => event.preventDefault()} onClick={clearScheduleStudent}>Clear</button>}</div>
+          }} placeholder={`Search by ${viewStudentSearchField === 'studentId' ? 'student ID' : viewStudentSearchField}`} aria-label={`Search students by ${viewStudentSearchField === 'studentId' ? 'student ID' : viewStudentSearchField}`} /><select aria-label="Search by" value={viewStudentSearchField} onChange={(event) => { setViewStudentSearchField(event.target.value); setViewStudentSearch(''); setLookupStudentId(''); setActiveViewStudentIndex(-1); setViewStudentSearchOpen(false); setSchedule(null); setScheduleStudentName(''); setMessage(''); }}><option value="name">Name</option><option value="studentId">Student ID</option><option value="email">Email</option></select>{viewStudentSearch && <button type="button" className="schedule-student-clear" aria-label="Clear selected student" onMouseDown={(event) => event.preventDefault()} onClick={clearScheduleStudent}>Clear</button>}</div>
           {viewStudentSearchOpen && <div id="schedule-lookup-student-options" className="schedule-management-student-options" role="listbox" aria-label="Matching students">
             {matchingViewableStudents.length ? matchingViewableStudents.map((student, index) => <button type="button" role="option" id={`schedule-lookup-option-${index}`} aria-selected={index === activeViewStudentIndex} key={student.id} onMouseDown={(event) => event.preventDefault()} onClick={() => {
               setLookupStudentId(student.studentId);
               setStudentId(student.studentId);
-              setViewStudentSearch(`${student.fullName} · ${student.studentId}`);
+              setViewStudentSearch(getViewStudentSearchValue(student));
               setSchedule(null); setScheduleStudentName(''); setMessage('');
               setViewStudentSearchOpen(false);
-            }}><strong>{student.fullName}</strong><span>{student.studentId}{user.role === 'coordinator' ? ` · ${student.studentType === 'normal' ? 'Normal student' : 'Advising student'}` : ''}</span></button>) : <p>No matching students.</p>}
+            }}><strong>{student.fullName}</strong><span>{viewStudentSearchField === 'email' ? student.email : student.studentId}{user.role === 'coordinator' ? ` · ${student.studentType === 'normal' ? 'Normal student' : 'Advising student'}` : ''}</span></button>) : <p>No matching students.</p>}
           </div>}
           <span id="schedule-lookup-result-count" className="visually-hidden" role="status" aria-live="polite">{viewableStudentsLoading ? 'Loading students.' : viewableStudentsError ? 'Could not load the student list.' : `${matchingViewableStudents.length} matching ${matchingViewableStudents.length === 1 ? 'student' : 'students'}${activeViewStudentIndex >= 0 ? `; ${matchingViewableStudents[activeViewStudentIndex]?.fullName || ''} selected` : ''}`}</span>
         </div> : <label className="admin-field">Student ID<input value={studentId} onChange={(e) => setStudentId(e.target.value)} required inputMode="numeric" pattern="[0-9]{2}-[0-9]{4,5}" title="Enter the student number, for example 61-20001." placeholder="e.g. 61-20001" /></label>}
@@ -591,7 +602,7 @@ export default function Schedules({ user, initialStudentTab = 'schedule' }) {
       {scheduleError && <AsyncState error={message || 'Unable to load this schedule.'} onRetry={viewSchedule} />}
       {isStudent && schedule && <TodayClassesSummary schedule={schedule} />}
       {schedule?.periodLimitIssues?.length > 0 && <div className="admin-message schedule-period-limit-error" role="status">This saved schedule has more than 5 periods on some days. It is shown in full while the schedule is being corrected: {schedule.periodLimitIssues.map((issue) => `${issue.day} (${issue.count})`).join(', ')}.</div>}
-      {schedule && <div className="schedule-print-area"><div className="schedule-print-title"><h2>{isAdministrator ? 'Student schedule' : isStudent ? 'My Schedule' : 'Student schedule'}</h2><p>{scheduleStudentName} · {schedule.term?.name || ''}{isAdministrator ? ' · Read-only' : ''}</p></div><WeeklyScheduleCalendar schedule={schedule} onRemove={['advisor', 'coordinator'].includes(user.role) && schedule.type === 'advising' ? removeAssignedSlot : undefined} removing={busy} /></div>}
+      {schedule && <div className="schedule-print-area"><div className="schedule-print-title"><div className="schedule-print-title-heading"><h2>{isAdministrator ? 'Student schedule' : isStudent ? 'My Schedule' : 'Student schedule'}</h2>{isScheduleManager && <button type="button" className="schedule-print-button" onClick={() => window.print()} aria-label="Print schedule"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><path d="M6 14h12v8H6z"/></svg>Print Schedule</button>}</div><p>{scheduleStudentName} · {schedule.term?.name || ''}{isAdministrator ? ' · Read-only' : ''}</p></div><WeeklyScheduleCalendar schedule={schedule} onRemove={['advisor', 'coordinator'].includes(user.role) && schedule.type === 'advising' ? removeAssignedSlot : undefined} removing={busy} /></div>}
       {schedule && ['advisor', 'coordinator'].includes(user.role) && schedule.type === 'advising' && <div className="admin-card schedule-advising-detail-card">
         <h3>Eligible courses and teaching slots</h3>
         {eligibleCourseChoices.length > 0 ? <div className="admin-table-wrap"><table className="admin-table schedule-advising-table eligible-courses-table"><thead><tr><th>Eligible course</th><th>Type</th><th>Credit hours</th><th>Action</th></tr></thead><tbody>{eligibleCourseChoices.map((row) => <tr key={row.course._id}><td><strong>{row.course.code}</strong><br />{row.course.name}</td><td>{row.course.category}</td><td>{row.course.creditHours}</td><td><button className="admin-secondary" type="button" onClick={() => { setSlotDetailsOpen(true); loadCourseSlots(String(row.course._id)); }}>View slots</button></td></tr>)}</tbody></table></div> : <p>No additional courses are eligible for this student in the selected term.</p>}

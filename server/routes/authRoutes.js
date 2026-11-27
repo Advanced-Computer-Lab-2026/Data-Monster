@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const { login, forgotPassword, resetPassword, logout } = require('../controllers/authController');
 const { protect } = require('../middleware/authMiddleware');
+const { authRateLimit } = require('../middleware/requestProtection');
 const {
   getMyProfile,
   listMyNotifications,
@@ -9,13 +10,13 @@ const {
   getMyWallet
 } = require('../controllers/selfServiceController');
 
-router.post('/login', login);
+router.post('/login', authRateLimit, login);
 router.get('/me', protect, getMyProfile);
 router.get('/notifications', protect, listMyNotifications);
 router.patch('/notifications/:notificationId/read', protect, markMyNotificationRead);
 router.get('/wallet', protect, getMyWallet);
-router.post('/forgot-password', forgotPassword);
-router.post('/reset-password', resetPassword);
+router.post('/forgot-password', authRateLimit, forgotPassword);
+router.post('/reset-password', authRateLimit, resetPassword);
 router.post('/logout', logout);
 
 module.exports = router;
