@@ -11,8 +11,10 @@ export function ProfilePage() {
       .catch((requestError) => setError(requestError.response?.data?.message || 'Unable to load profile.'));
   }, []);
 
-  if (error) return <section className="admin-card self-service self-service-profile"><p role="alert">{error}</p></section>;
-  if (!profile) return <section className="admin-card self-service self-service-profile"><p>Loading profile…</p></section>;
+  if (error || !profile) return <section className="self-service self-service-profile">
+    <span className="admin-eyebrow">STUDENT PORTAL</span><h2>My profile</h2>
+    <div className="profile-content-card">{error ? <p role="alert">{error}</p> : <p>Loading profile…</p>}</div>
+  </section>;
   const fields = [['GUC email', profile.email]];
   if (['normalStudent', 'advisingStudent'].includes(profile.role)) fields.push(
     ['Student ID', profile.studentId], ['Student type', profile.studentType], ['Faculty', profile.faculty],
@@ -23,10 +25,12 @@ export function ProfilePage() {
     ['Schedule status', profile.scheduleStatus]
   );
   const initials = (profile.fullName || 'User').trim().split(/\s+/).map((part) => part[0]).slice(0, 2).join('').toUpperCase();
-  return <section className="admin-card self-service self-service-profile">
+  return <section className="self-service self-service-profile">
     <span className="admin-eyebrow">STUDENT PORTAL</span><h2>My profile</h2>
-    <div className="profile-identity-card"><span className="profile-identity-avatar" aria-hidden="true">{initials}</span><div><strong>{profile.fullName}</strong><span>Account profile</span></div><span className="profile-identity-role">{roleName(profile.role)}</span></div>
-    <div className="self-service-profile-details"><h3>Account details</h3><dl className="self-service-grid">{fields.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value ?? 'Not available'}</dd></div>)}</dl></div>
+    <div className="profile-content-card">
+      <div className="profile-identity-card"><span className="profile-identity-avatar" aria-hidden="true">{initials}</span><div><strong>{profile.fullName}</strong><span>Account profile</span></div><span className="profile-identity-role">{roleName(profile.role)}</span></div>
+      <div className="self-service-profile-details"><h3>Account details</h3><dl className="self-service-grid">{fields.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value ?? 'Not available'}</dd></div>)}</dl></div>
+    </div>
   </section>;
 }
 
@@ -62,18 +66,19 @@ export function WalletPage() {
     api.get('/wallet').then(({ data }) => setWallet(data))
       .catch((requestError) => setError(requestError.response?.data?.message || 'Unable to load wallet.'));
   }, []);
-  return <section className="admin-card self-service"><span className="admin-eyebrow">ADVISING ACCOUNT</span><h2>Wallet</h2>
-    {error && <p role="alert">{error}</p>}
-    {wallet && <><div className="wallet-balance"><span>Current balance</span><strong>{wallet.balance.toFixed(2)} EGP</strong></div>
+  return <section className="self-service self-service-wallet"><span className="admin-eyebrow">STUDENT PORTAL</span><h2>Wallet</h2>
+    {error && <div className="wallet-content-card"><p role="alert">{error}</p></div>}
+    {!error && !wallet && <div className="wallet-content-card"><p>Loading wallet…</p></div>}
+    {wallet && <div className="wallet-content-card"><div className="wallet-balance"><span>Current balance</span><strong>{wallet.balance.toFixed(2)} EGP</strong></div>
       <h3>Transaction history</h3>{!wallet.transactions.length ? <p>No wallet transactions yet.</p> : <div className="wallet-table-wrap">
         <table className="wallet-table"><thead><tr><th>Type</th><th>Amount</th><th>Date</th><th>Related</th><th>Resulting balance</th></tr></thead>
           <tbody>{wallet.transactions.map((item) => <tr key={item.id}>
             <td>{item.type === 'refund' ? 'Refund credit' : 'Payment debit'}</td>
-            <td>{item.type === 'refund' ? '+' : '−'}{item.amount.toFixed(2)} EGP</td>
+            <td className={item.type === 'refund' ? 'wallet-transaction-credit' : 'wallet-transaction-debit'}>{item.type === 'refund' ? '+' : '−'}{item.amount.toFixed(2)} EGP</td>
             <td>{new Date(item.date).toLocaleString()}</td>
             <td>{item.relatedType === 'request' ? 'Request' : 'Payment'} {item.relatedId}{item.description ? ` · ${item.description}` : ''}</td>
             <td>{item.resultingBalance.toFixed(2)} EGP</td>
           </tr>)}</tbody>
-        </table></div>}</>}
+        </table></div>}</div>}
   </section>;
 }

@@ -732,6 +732,9 @@
   text-transform: uppercase;
 }
 
+.wallet-table .wallet-transaction-credit { color: #15803d; font-weight: 700; }
+.wallet-table .wallet-transaction-debit { color: #dc2626; font-weight: 700; }
+
 @media (max-width: 600px) {
   .self-service-grid {
     grid-template-columns: 1fr;
@@ -2415,6 +2418,10 @@
 .directory-filter-toolbar > .filter-menu-control { flex: 0 0 auto; }
 .directory-control-card { display: grid; flex: 0 0 auto; gap: 8px; min-width: 0; padding: 12px 14px; border: 1px solid #DCE5EE; border-radius: 9px; background: #F8FAFC; }
 .directory-control-card .admin-eyebrow { font-size: 10px; letter-spacing: .08em; }
+.schedule-history-filter-toolbar > .directory-quick-search,
+.financial-records-filter-toolbar > .directory-quick-search { flex: 0 1 620px; max-width: 620px; }
+.extra-hours-request-toolbar > .slot-change-result-count,
+.schedule-history-filter-toolbar > .slot-change-result-count { margin-left: auto; }
 .directory-quick-search { flex: 1 1 520px; }
 .directory-filter-control { min-width: 150px; }
 .directory-filter-control .filter-menu-control,
@@ -2661,6 +2668,9 @@
 .swap-history-route > span:not(.swap-history-arrow) { display: grid; gap: 4px; min-width: 0; }
 .swap-history-route small { color: #64758A; font-size: 11px; }
 .swap-history-route strong { color: #142D4E; overflow-wrap: anywhere; }
+.swap-completed-destination { display: grid; gap: 4px; padding: 12px 15px; border: 1px solid #AED8C3; border-radius: 7px; background: #EDF8F1; }
+.swap-completed-destination small { color: #47745D; font-size: 11px; }
+.swap-completed-destination strong { color: #236343; }
 .swap-history-arrow { color: #087EAB; font-size: 18px; font-weight: 700; }
 .swap-history-actions, .swap-card-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .swap-history-empty { display: grid; min-height: 110px; place-items: center; padding: 22px; border: 1px dashed #C8D4E0; border-radius: 8px; background: #F8FAFC; color: #64758A; text-align: center; }
@@ -2938,6 +2948,8 @@ body :is(button, input, select, textarea) { font-size: var(--type-control) !impo
 .dashboard-layout .schedule-management-nav-item .navigation-label { flex: 0 0 auto; overflow: visible; text-overflow: clip; white-space: nowrap; }
 .dashboard-layout .schedule-nav-items { margin-left: 8px; }
 .dashboard-layout.is-collapsed .sidebar { padding-right: 10px; padding-left: 10px; }
+.dashboard-layout.is-collapsed .sidebar { position: fixed; inset: 0 auto 0 0; z-index: 40; grid-column: 1; width: 64px; height: 100vh; height: 100dvh; min-height: 0; overflow-y: auto; }
+.dashboard-layout.is-collapsed .main-content { grid-column: 2; }
 .dashboard-layout.is-collapsed .sidebar-brand-row { justify-content: center; }
 .dashboard-layout.is-collapsed .sidebar-logo { display: none; }
 .dashboard-layout.is-collapsed .sidebar-collapse-toggle { flex-basis: 42px; width: 42px; height: 42px; }
@@ -2988,6 +3000,8 @@ body :is(button, input, select, textarea) { font-size: var(--type-control) !impo
 @media (max-width: 760px) {
   .dashboard-layout, .dashboard-layout.is-collapsed { grid-template-columns: minmax(0, 1fr); }
   .dashboard-layout .sidebar { height: auto; min-height: 0; }
+  .dashboard-layout.is-collapsed .sidebar { position: static; inset: auto; width: 100%; height: auto; overflow: visible; }
+  .dashboard-layout.is-collapsed .main-content { grid-column: auto; }
   .dashboard-layout .sidebar-brand-row { margin-bottom: 12px; }
   .dashboard-layout.is-collapsed .sidebar-logo { display: block; }
   .dashboard-layout.is-collapsed .navigation-label { display: none; }
@@ -4105,6 +4119,11 @@ body :is(button, input, select, textarea) { font-size: var(--type-control) !impo
 .dashboard-layout .admin-danger:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 4px 10px rgb(180 35 24 / 13%); }
 .dashboard-layout .schedule-management-workspace .admin-card { box-shadow: none; }
 .academic-setup-content { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+.academic-tab-loading { display: flex; align-items: center; justify-content: center; gap: 14px; min-height: 240px; padding: 32px 20px; border: 1px solid #DCE5EE; border-radius: 10px; background: linear-gradient(135deg, #FFFFFF 0%, #F6FAFC 100%); color: #142D4E; box-shadow: 0 4px 16px rgb(20 45 78 / 5%); }
+.academic-tab-loading > span:last-child { display: grid; gap: 4px; }
+.academic-tab-loading strong { font-size: 14px; }
+.academic-tab-loading small { color: #64758A; font-size: 12px; }
+.academic-tab-loading-spinner { width: 24px; height: 24px; flex: 0 0 24px; border: 3px solid #DCEAF0; border-top-color: #087EAB; border-radius: 50%; animation: directory-spin .8s linear infinite; }
 .academic-setup-card-heading { align-items: center; gap: 16px; margin-bottom: 12px; }
 .academic-setup-card-heading h3 { margin: 0; }
 .academic-setup-card-heading p { margin: 4px 0 0; color: #64758A; font-size: 13px; }
@@ -4116,6 +4135,7 @@ body :is(button, input, select, textarea) { font-size: var(--type-control) !impo
 .academic-setup-drawer-content .admin-season { flex-wrap: wrap; margin: 2px 0; }
 .academic-setup-drawer-content .admin-primary { justify-self: start; }
 .academic-course-details-drawer { width: min(560px, 100%); }
+.mandatory-course-reason { display: inline-block; margin-left: 8px; padding: 2px 7px; border: 1px solid #F0D58F; border-radius: 999px; background: #FFF8E7; color: #785A13; font-size: 10px; font-weight: 700; white-space: nowrap; }
 .academic-offering-drawer { width: min(720px, 100%); }
 .academic-course-detail-panel-content { display: grid; gap: 18px; margin: 0; padding: 0; border: 0; }
 .academic-course-detail-panel-content dl { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin: 0; }
@@ -4618,6 +4638,26 @@ body :is(button, input, select, textarea) { font-size: var(--type-control) !impo
 .week-day-card.is-empty { align-self: start; padding: 10px 12px; border: 0; border-bottom: 1px solid #DCE5EE; border-radius: 0; background: transparent; }
 .week-day-card.is-empty > header { margin-bottom: 2px; padding-bottom: 0; border-bottom: 0; }
 .week-day-card.is-empty > header h3 { font-size: 14px; }
+
+@media (min-width: 760px) {
+  .dashboard-layout .student-services-page .student-service-request-card {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    column-gap: 24px;
+    row-gap: 0;
+    padding: 16px 20px;
+  }
+  .dashboard-layout .student-services-page .student-service-request-card-main { min-width: 0; }
+  .dashboard-layout .student-services-page .student-service-request-card-actions {
+    align-self: stretch;
+    align-content: center;
+    justify-content: flex-end;
+    padding: 0 0 0 18px !important;
+    border-top: 0;
+    border-left: 1px solid #E1E9EF;
+  }
+}
 .week-day-card.is-empty .week-day-empty { padding: 0; font-size: 11px; }
 @media (max-width: 600px) {
   .dashboard-layout.role-normalStudent .swap-destination-card > .swap-card-actions { flex-direction: column; align-items: stretch; width: 100%; margin-left: 0; }
@@ -5296,3 +5336,18 @@ body :is(button, input, select, textarea) { font-size: var(--type-control) !impo
   .student-dashboard-redesign .student-activity-item.has-action { grid-template-columns: 12px minmax(0, 1fr); }
   .student-dashboard-redesign .student-activity-action-label { grid-column: 2; justify-self: start; }
 }
+
+/* Keep the student identity and wallet summaries aligned directly below their headings. */
+.self-service-profile { row-gap: 8px; }
+.self-service-profile > h2 { margin-bottom: 0; }
+.self-service-profile .profile-identity-card { padding-top: 0; }
+.profile-content-card,
+.wallet-content-card { width: 100%; box-sizing: border-box; padding: 24px; border: 1px solid #DCE5EE; border-radius: 8px; background: #fff; box-shadow: 0 2px 8px rgb(20 45 78 / 5%); }
+.profile-content-card { display: grid; gap: 18px; }
+.self-service-wallet { display: grid; gap: 8px; width: 100%; max-width: none; margin: 0 auto; padding: 8px 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
+.workspace-frame > .self-service-wallet { max-width: none; }
+.self-service-wallet > h2 { margin: 3px 0 0; color: #142D4E; font-size: clamp(26px, 3vw, 32px); }
+.self-service-wallet .wallet-content-card { display: grid; gap: 14px; }
+.self-service-wallet .wallet-balance { margin: 0 0 8px; }
+.self-service-wallet .wallet-content-card > h3 { margin: 0; color: #142D4E; }
+@media (max-width: 600px) { .profile-content-card, .wallet-content-card { padding: 16px; } }

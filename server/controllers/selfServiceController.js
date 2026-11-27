@@ -61,8 +61,8 @@ exports.markMyNotificationRead = async (req, res) => {
 };
 
 exports.getMyWallet = async (req, res) => {
-  if (req.user.role !== 'advisingStudent') {
-    return res.status(403).json({ message: 'Wallet access is available to advising students only' });
+  if (!STUDENT_ROLES.includes(req.user.role)) {
+    return res.status(403).json({ message: 'Wallet access is available to students only' });
   }
   try {
     const transactions = await WalletTransaction.find({ user: req.user._id }).sort({ createdAt: -1, _id: -1 }).lean();

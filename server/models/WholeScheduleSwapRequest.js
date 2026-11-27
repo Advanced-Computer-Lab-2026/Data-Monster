@@ -15,6 +15,7 @@ const WholeScheduleSwapRequestSchema = new mongoose.Schema({
   subjectCodes: { type: [String], required: true },
   status: { type: String, enum: ['Open', 'Completed', 'Withdrawn', 'Expired'], default: 'Open', index: true },
   completedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+  completedGroup: { type: String, trim: true },
   completedAt: Date,
   expiresAt: { type: Date, required: true }
 }, { timestamps: true });

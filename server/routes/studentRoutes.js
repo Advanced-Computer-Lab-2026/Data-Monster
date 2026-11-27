@@ -76,7 +76,7 @@ router.get('/extra-hours/:requestId/history', protect, allowRoles('advisingStude
 router.get(
   '/:studentId/transcript',
   protect,
-  allowRoles('advisingStudent', 'advisor', 'coordinator'),
+  allowRoles('normalStudent', 'advisingStudent', 'advisor', 'coordinator'),
   getTranscript
 );
 
@@ -84,7 +84,7 @@ router.get(
 router.get(
   '/:studentId/transcript/pdf',
   protect,
-  allowRoles('advisingStudent', 'advisor', 'coordinator'),
+  allowRoles('normalStudent', 'advisingStudent', 'advisor', 'coordinator'),
   downloadTranscriptPdf
 );
 

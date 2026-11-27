@@ -106,19 +106,19 @@ exports.createOffering = asyncHandler(async (req, res) => {
 
 // Req 24: copy a previous term's offering structure as unpublished drafts.
 exports.duplicateOfferings = asyncHandler(async (req, res) => {
-  const { sourceAcademicYear, sourceSeason, targetTermId } = req.body;
-  if (!String(sourceAcademicYear || '').trim() || !['Winter', 'Spring', 'Summer'].includes(sourceSeason) || !targetTermId) {
-    return res.status(400).json({ message: 'sourceAcademicYear, sourceSeason and targetTermId are required' });
+  const { sourceTermId, targetTermId } = req.body;
+  if (!sourceTermId || !targetTermId) {
+    return res.status(400).json({ message: 'Select a source term and target term' });
   }
   const target = await AcademicTerm.findById(targetTermId);
   if (!target) return res.status(404).json({ message: 'Target academic term was not found' });
-  if (target.academicYear === String(sourceAcademicYear).trim() && target.season === sourceSeason) {
-    return res.status(400).json({ message: 'Choose a target term different from the source term' });
-  }
-  const source = await AcademicTerm.findOne({ academicYear: String(sourceAcademicYear).trim(), season: sourceSeason });
+  const source = await AcademicTerm.findById(sourceTermId);
   if (!source) return res.status(404).json({ message: 'Source academic term was not found' });
+  if (new Date(source.termStart) >= new Date(target.termStart)) {
+    return res.status(400).json({ message: 'Choose a source term that starts before the target academic term' });
+  }
   const [sourceOfferings, existing] = await Promise.all([
-    CourseOffering.find({ term: source._id }).populate('course', 'code').lean(),
+    CourseOffering.find({ term: source._id }).populate('course', 'code offeringSeasons').lean(),
     CourseOffering.find({ term: target._id }).select('course instructors slots').populate('course', 'code').lean()
   ]);
   const existingCodes = new Set(existing.map((item) => item.course?.code).filter(Boolean));
@@ -130,6 +130,10 @@ exports.duplicateOfferings = asyncHandler(async (req, res) => {
     const code = original.course?.code;
     if (!code) { skipped.push({ offeringId: original._id, reason: 'Course record is missing' }); continue; }
     if (existingCodes.has(code)) { skipped.push({ courseCode: code, reason: 'An offering already exists in the target term' }); continue; }
+    if (original.course.offeringSeasons?.length && !original.course.offeringSeasons.includes(target.season)) {
+      skipped.push({ courseCode: code, reason: `Course is not offered in the ${target.season} season` });
+      continue;
+    }
     const slots = (original.slots || []).map((slot) => ({
       type: slot.type, groupNumber: slot.groupNumber, day: slot.day, startTime: slot.startTime,
       endTime: slot.endTime, room: slot.room, maximumCapacity: slot.maximumCapacity, assignedStudentCount: 0

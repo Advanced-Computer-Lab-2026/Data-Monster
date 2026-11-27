@@ -29,6 +29,16 @@ function exactCodes(left, right) {
   return left.length === right.length && left.every((code, index) => code === right[index]);
 }
 
+function scheduleAssignments(entries = []) {
+  return entries.map((entry) => `${entry.course?._id || entry.course}:${entry.offering?._id || entry.offering}:${entry.slot}`).sort();
+}
+
+function sameSchedule(left = [], right = []) {
+  const leftAssignments = scheduleAssignments(left);
+  const rightAssignments = scheduleAssignments(right);
+  return exactCodes(leftAssignments, rightAssignments);
+}
+
 function formatEntries(schedule) {
   return schedule.entries.map((entry) => {
     const slot = entry.offering?.slots?.find((item) => String(item._id) === String(entry.slot));
@@ -69,7 +79,7 @@ exports.createSwapRequest = async (req, res) => {
     const schedule = await latestProcessed(student, req.body.termId || req.query.termId);
     if (!schedule) return res.status(404).json({ message: 'No processed standard schedule is available' });
     const deadline = schedule.term.wholeScheduleSwapDeadline;
-    if (deadline && new Date() > new Date(deadline)) return res.status(409).json({ message: 'The whole-schedule-swap deadline has passed' });
+    if (deadline && new Date() >= new Date(deadline)) return res.status(409).json({ message: 'The whole-schedule-swap deadline has passed' });
     const active = await WholeScheduleSwapRequest.findOne({ requester: student._id, status: 'Open' });
     if (active) return res.status(409).json({ message: 'You already have an active whole-schedule swap request' });
     const templates = await getEligibleTemplates(student, schedule, desiredGroups);
@@ -104,7 +114,7 @@ exports.listOpenSwapRequests = async (req, res) => {
     const student = await findOwnNormalStudent(req, req.params.studentId);
     const ownSchedule = await latestProcessed(student, req.query.termId);
     if (!ownSchedule) return res.status(404).json({ message: 'No processed standard schedule is available' });
-    await WholeScheduleSwapRequest.updateMany({ status: 'Open', expiresAt: { $lt: new Date() } }, { $set: { status: 'Expired' } });
+    await WholeScheduleSwapRequest.updateMany({ status: 'Open', expiresAt: { $lte: new Date() } }, { $set: { status: 'Expired' } });
     const ownCodes = courseCodes(ownSchedule.entries);
     const requests = await WholeScheduleSwapRequest.find({ status: 'Open', term: ownSchedule.term._id, desiredGroups: student.studyGroup, requester: { $ne: student._id } })
       .populate('requester', 'major currentSemester studyGroup').populate('term', 'name academicYear season').populate('currentSchedule.course', 'code name creditHours').populate('currentSchedule.offering', 'slots').lean();
@@ -113,6 +123,7 @@ exports.listOpenSwapRequests = async (req, res) => {
       const requesterSchedule = await latestProcessed(request.requester, ownSchedule.term._id);
       if (!requesterSchedule || !exactCodes(ownCodes, courseCodes(requesterSchedule.entries))) return null;
       if (request.requester.studyGroup !== request.currentGroup) return null;
+      if (!sameSchedule(request.currentSchedule, requesterSchedule.entries)) return null;
       return {
       id: request._id,
       currentGroup: request.currentGroup,
@@ -134,15 +145,20 @@ exports.completeSwapRequest = async (req, res) => {
     await session.withTransaction(async () => {
       const request = await WholeScheduleSwapRequest.findOne({ _id: req.params.requestId, status: 'Open' }).session(session).populate('requester');
       if (!request) fail(404, 'Open swap request not found');
-      if (request.expiresAt < new Date()) fail(409, 'This swap request has expired');
+      if (request.expiresAt <= new Date()) fail(409, 'This swap request has expired');
       if (!request.desiredGroups.includes(student.studyGroup)) fail(403, 'Your current group is not a desired group for this request');
       const requester = request.requester;
       if (String(requester._id) === String(student._id)) fail(400, 'You cannot complete your own swap request');
+      if (requester.role !== 'normalStudent' || !requester.isActive) fail(409, 'The requester is no longer an active normal student');
+      if (requester.major !== student.major || Number(requester.currentSemester) !== Number(student.currentSemester)) fail(409, 'Both students must be in the same major and semester');
+      if (requester.studyGroup !== request.currentGroup) fail(409, 'The requester has changed groups since opening this request');
+      if (request.currentGroup === student.studyGroup) fail(409, 'The requested group is no longer a different destination');
       const [requesterSchedule, studentSchedule] = await Promise.all([
         StudentSchedule.findOne({ student: requester._id, term: request.term, scheduleType: 'standard', status: 'processed' }).session(session),
         StudentSchedule.findOne({ student: student._id, term: request.term, scheduleType: 'standard', status: 'processed' }).session(session)
       ]);
       if (!requesterSchedule || !studentSchedule) fail(409, 'Both students must have processed standard schedules');
+      if (!sameSchedule(request.currentSchedule, requesterSchedule.entries)) fail(409, 'The requester schedule changed after this request was submitted');
       const requesterCourses = await CourseCodesForEntries(requesterSchedule.entries);
       const studentCourses = await CourseCodesForEntries(studentSchedule.entries);
       if (!exactCodes(requesterCourses, studentCourses)) fail(409, 'The students do not have the exact same course-code set');
@@ -152,11 +168,12 @@ exports.completeSwapRequest = async (req, res) => {
       studentSchedule.entries = requesterEntries;
       requesterSchedule.markModified('entries'); studentSchedule.markModified('entries');
       await requesterSchedule.save({ session }); await studentSchedule.save({ session });
+      request.completedGroup = student.studyGroup;
       requester.studyGroup = student.studyGroup; student.studyGroup = request.currentGroup;
       await requester.save({ session }); await student.save({ session });
       request.status = 'Completed'; request.completedBy = student._id; request.completedAt = new Date();
       await request.save({ session });
-      result = { requester: requester.studentId, completedBy: student.studentId, requesterGroup: requester.studyGroup, completedByGroup: student.studyGroup };
+      result = { requester: requester.studentId, completedBy: student.studentId, requesterGroup: requester.studyGroup, completedByGroup: student.studyGroup, completedGroup: request.completedGroup };
     });
     const [requesterUser, completingUser] = await Promise.all([
       User.findOne({ studentId: result.requester, role: 'normalStudent' }), User.findOne({ studentId: result.completedBy, role: 'normalStudent' })
@@ -173,9 +190,9 @@ exports.completeSwapRequest = async (req, res) => {
 exports.listMySwapRequests = async (req, res) => {
   try {
     const student = await findOwnNormalStudent(req, req.params.studentId);
-    await WholeScheduleSwapRequest.updateMany({ requester: student._id, status: 'Open', expiresAt: { $lt: new Date() } }, { $set: { status: 'Expired' } });
+    await WholeScheduleSwapRequest.updateMany({ requester: student._id, status: 'Open', expiresAt: { $lte: new Date() } }, { $set: { status: 'Expired' } });
     const requests = await WholeScheduleSwapRequest.find({ requester: student._id }).populate('term', 'name academicYear season').populate('currentSchedule.course', 'code name creditHours').populate('currentSchedule.offering', 'slots').sort({ createdAt: -1 }).lean();
-    res.json({ count: requests.length, requests: requests.map((request) => ({ id: request._id, currentGroup: request.currentGroup, desiredGroups: request.desiredGroups, status: request.status, term: request.term, createdAt: request.createdAt, expiresAt: request.expiresAt, completedAt: request.completedAt, currentSchedule: formatEntries({ entries: request.currentSchedule }) })) });
+    res.json({ count: requests.length, requests: requests.map((request) => ({ id: request._id, currentGroup: request.currentGroup, desiredGroups: request.desiredGroups, completedGroup: request.completedGroup || null, status: request.status, term: request.term, createdAt: request.createdAt, expiresAt: request.expiresAt, completedAt: request.completedAt, currentSchedule: formatEntries({ entries: request.currentSchedule }) })) });
   } catch (error) { handleError(res, error, 'Unable to retrieve swap request history'); }
 };
 
