@@ -16,7 +16,7 @@ export default function AdvisingScheduleAssignment({ studentId = '', termId = ''
     try {
       const { data } = await schedulesApi.get('/advising-assignment-options', { params: { studentId, ...(termId ? { termId } : {}) } });
       setOfferings(data.offerings || []);
-      setAssignedEntries((data.draft?.entries || []).map((entry) => ({ courseId: String(entry.course), offeringId: String(entry.offering), slotId: String(entry.slot) })));
+      setAssignedEntries((data.draft?.entries || []).map((entry) => ({ courseId: String(entry.course?._id || entry.course), offeringId: String(entry.offering?._id || entry.offering), slotId: String(entry.slot), course: entry.course, offering: entry.offering })));
       setBlockingIssues(data.blockingIssues || []);
       setMessage('');
     } catch (error) {
@@ -41,9 +41,9 @@ export default function AdvisingScheduleAssignment({ studentId = '', termId = ''
   const missingComponentsForCourse = new Set(missingRequirements.filter((item) => item.courseCode === selectedCourseCode).map((item) => item.component));
 
   const assignedLabels = assignedEntries.map((entry) => {
-    const offering = termOfferings.find((item) => String(item._id) === String(entry.offeringId));
+    const offering = termOfferings.find((item) => String(item._id) === String(entry.offeringId)) || entry.offering;
     const slot = offering?.slots?.find((item) => String(item._id) === String(entry.slotId));
-    return { key: `${entry.offeringId}:${entry.slotId}`, label: `${offering?.course?.code || 'Course'} · ${slot?.type || 'Group'} ${slot?.groupNumber || ''}${slot ? ` · ${slot.day} ${slot.startTime}–${slot.endTime}` : ''}` };
+    return { key: `${entry.offeringId}:${entry.slotId}`, label: `${offering?.course?.code || entry.course?.code || 'Course'} · ${slot?.type || 'Group'} ${slot?.groupNumber || ''}${slot ? ` · ${slot.day} ${slot.startTime}–${slot.endTime}` : ''}` };
   });
 
   const saveOneGroup = async () => {

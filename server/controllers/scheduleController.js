@@ -183,7 +183,7 @@ exports.getAdvisingAssignmentOptions = async (req, res) => {
       CourseOffering.find({ published: true, ...(req.query.termId ? { term: req.query.termId } : {}) })
         .populate('course', 'code name major recommendedSemester').populate('term', 'name academicYear season').lean(),
       StudentSchedule.find({ student: student._id, ...(req.query.termId ? { term: req.query.termId } : {}), scheduleType: 'advising', status: { $ne: 'processed' } })
-        .sort({ updatedAt: -1 }).populate('term', 'name academicYear season').select('entries status blockingIssues bachelorProjectSeason term updatedAt').lean()
+        .sort({ updatedAt: -1 }).populate('term', 'name academicYear season').populate('entries.course', 'code name').populate('entries.offering', 'slots').select('entries status blockingIssues bachelorProjectSeason term updatedAt').lean()
     ]);
     const schedule = req.query.termId
       ? schedules[0] || null

@@ -36,7 +36,7 @@ async function seedRequirementWorkflowFixtures() {
   const fixtureUser = seedUsers.find((user) => user.studentId === '61-2406');
   if (!fixtureUser) throw new Error('The 61-2406 fixture account is missing from data/users.js.');
   const student = await User.findOneAndUpdate({ studentId: '61-2406' }, { $set: fixtureUser }, { upsert: true, returnDocument: 'after', runValidators: true, setDefaultsOnInsert: true });
-  const advisor = await User.findOne({ email: 'advisor@guc.edu.eg', role: 'advisor' });
+  const advisor = await User.findOne({ email: 'salma.hassan@guc.edu.eg', role: 'advisor' });
   const winter = await AcademicTerm.findOne({ name: 'Winter 2027' });
   const sourceStudent = await User.findOne({ studentId: '61-2101', role: 'advisingStudent' });
   if (!student || !advisor || !winter || !sourceStudent) throw new Error('Run npm run seed:all first; workflow fixture account or schedule baseline is missing.');

@@ -7,7 +7,7 @@ const StudentSchedule = require('../models/StudentSchedule');
 const { sendAdvisorAddedEmail, sendAdvisorRemovedEmail } = require('../services/mailer');
 
 const normalizeEmail = (value) => String(value ?? '').trim().toLowerCase();
-const isStaffEmail = (email) => /^[^\s@]+@guc\.edu\.eg$/.test(email);
+const isStaffEmail = (email) => /^[^\s@]+@(?:student\.)?guc\.edu\.eg$/i.test(email);
 // Existing advisor documents have no inAdvisingSystem field; treat missing as "in the system".
 const inSystem = (advisor) => advisor.inAdvisingSystem !== false;
 const actor = (user) => ({ performedByEmail: user.email, performedByName: user.fullName });
