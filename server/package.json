@@ -10,6 +10,7 @@
     "seed:curriculum": "node seedCurriculum.js",
     "seed:users": "node seed.js",
     "seed:evaluation-accounts": "node seedSprint2EvaluationUsers.js",
+    "seed:sprint2-fixtures": "node seedSprint2Fixtures.js",
     "seed:transcripts": "node seedTranscripts.js",
     "seed:requirements": "node seedAll.js --requirements-only",
     "seed:required-schedules": "node seedAll.js --required-schedules-only",

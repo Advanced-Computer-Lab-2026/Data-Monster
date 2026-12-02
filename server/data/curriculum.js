@@ -17,7 +17,7 @@ const electiveCourse = (code, name, major, lecture, tutorial, lab, prerequisiteC
 
 const courses = [
   course('CSEN 102', 'Introduction to Computer Science', 2, 2, 2),
-  course('MATH 103', 'Maths', 4, 4, 0),
+  course('MATH 103', 'Mathematics', 4, 4, 0),
   course('CHEMP 102', 'Chemistry', 0, 0, 2),
   course('CHEMT 102', 'Chemistry', 2, 2, 0),
   course('PHYS 101', 'Physics', 3, 2, 0),
@@ -40,7 +40,7 @@ const courses = [
   course('COMM 401', 'Signal and System Theory', 2, 2, 2, ['MATH 103']),
   course('MATH 501', 'Mathematics V (Discrete Math)', 2, 2, 0),
   course('DMET 501', 'Introduction to Media Engineering', 2, 2, 0, ['CSEN 202']),
-  course('CSEN 501', 'Data Base I', 2, 2, 2),
+  course('CSEN 501', 'Databases I', 2, 2, 2),
   course('CSEN 503', 'Introduction to Communication Networks', 2, 2, 0, ['CSEN 301']),
   course('CSEN 605', 'Digital System Design', 2, 2, 0),
   course('CSEN 502', 'Theory of Computation', 4, 2, 0, ['CSEN 202']),
@@ -50,7 +50,7 @@ const courses = [
   course('MNGT 601', 'Introduction to Management', 2, 0, 0),
   course('DMET 602', 'Network and Media Lab', 2, 0, 2, ['CSEN 503']),
   course('CSEN 603', 'Software Engineering', 2, 0, 2),
-  course('CSEN 604', 'Data Bases II', 2, 0, 2, ['CSEN 501']),
+  course('CSEN 604', 'Databases II', 2, 0, 2, ['CSEN 501']),
   course('DMET 601', 'Web Technologies and Usability', 2, 0, 2, ['CSEN 202']),
   course('DMET 603', 'Digital Signal Processing', 2, 2, 0, ['COMM 401']),
   course('CSEN 701', 'Embedded System Architecture', 3, 2, 0),

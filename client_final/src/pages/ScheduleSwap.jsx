@@ -135,7 +135,7 @@ export default function ScheduleSwap({ user }) {
       </article>)}</div> : <p>No open request currently matches your term, current group, processed schedule, and registered courses.</p>}
     </section>}
     <section className="admin-card swap-history-card">
-      <div className="swap-history-heading"><div><h3>My swap history</h3><p>{history.length} {history.length === 1 ? 'request' : 'requests'}</p></div></div>
+      <div className="swap-history-heading"><div><h3>My swap history <span className="swap-history-count">{history.length} {history.length === 1 ? 'request' : 'requests'}</span></h3></div></div>
       {history.length ? <div className="swap-history-grid">{history.map((request) => <article className="swap-history-entry" key={request.id}>
         <div className="swap-history-entry-heading"><div><strong>{request.term?.name || 'Schedule swap'}</strong><time>{request.createdAt ? new Date(request.createdAt).toLocaleString() : 'Date unavailable'}</time></div><span className={`swap-history-status status-${String(request.status || '').toLowerCase()}`}>{request.status === 'Open' ? 'Pending' : request.status}</span></div>
         <div className="swap-history-route"><span><small>Current group</small><strong>{request.currentGroup || '—'}</strong></span><span className="swap-history-arrow" aria-hidden="true">→</span><span><small>Requested groups</small><strong>{request.desiredGroups?.join(', ') || '—'}</strong></span></div>
