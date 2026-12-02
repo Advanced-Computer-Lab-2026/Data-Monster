@@ -7,6 +7,7 @@ const { normalizeRole } = require('../utils/roles');
 const makeOtp = () => crypto.randomInt(100000, 1000000).toString();
 const hashOtp = (otp) => crypto.createHash('sha256').update(String(otp)).digest('hex');
 const validEmail = (value) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
+const validGucEmail = (value) => /^[^\s@]+@(?:student\.)?guc\.edu\.eg$/i.test(value);
 const matchesOtp = (storedHash, otp) => {
   if (!storedHash || !/^([a-f\d]{64})$/i.test(storedHash)) return false;
   const expected = Buffer.from(storedHash, 'hex');
@@ -30,7 +31,7 @@ exports.login = async (req, res) => {
     const emailLower = user.email.trim().toLowerCase();
     const validDomain = isStudent
       ? emailLower.endsWith('@student.guc.edu.eg')
-      : emailLower.endsWith('@guc.edu.eg');
+      : validGucEmail(emailLower);
 
     if (!validDomain) {
       console.log(`Domain check failed for ${user.email} (Role: ${user.role})`);

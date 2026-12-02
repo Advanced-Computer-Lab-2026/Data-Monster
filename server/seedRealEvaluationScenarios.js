@@ -3,6 +3,7 @@ const dotenv = require('dotenv');
 const User = require('./models/User');
 const AcademicTerm = require('./models/AcademicTerm');
 const Course = require('./models/Course');
+const CurriculumRequirement = require('./models/CurriculumRequirement');
 const StandardScheduleTemplate = require('./models/StandardScheduleTemplate');
 const StudentSchedule = require('./models/StudentSchedule');
 const WholeScheduleSwapRequest = require('./models/WholeScheduleSwapRequest');
@@ -65,14 +66,16 @@ async function main() {
   const spring = await AcademicTerm.findOne({ name: 'Spring 2027' });
   if (!winter || !spring) throw new Error('Winter 2027 and Spring 2027 are required. Run npm run seed:all first.');
   const courses = await findCourses(['CSEN 102', 'MATH 103', 'CSEN 501', 'CSEN 502', 'AS 102', 'RPW 401']);
+  const requiredRows = await CurriculumRequirement.find({ major: { $in: [users.advisingTwo.major, 'ALL'] }, semester: { $lte: 6 }, kind: 'course', courseCode: { $exists: true, $ne: '' }, appliesTo: { $in: ['all', 'advisingStudent'] } }).select('courseCode').lean();
+  const eligibleTranscript = [...new Set([...requiredRows.map((row) => String(row.courseCode).trim().toUpperCase()), 'AS 102', 'RPW 401'])].map((courseCode, index) => ({ courseCode, grade: '3.0', semesterTaken: Math.min(6, Math.floor(index / 6) + 1), academicYear: '2024/2025', season: index % 2 ? 'Spring' : 'Winter', attempt: 'regular', status: 'completed' }));
   const groupOne = await templateSchedule(users.normalOne, winter, '5th Semester - Group 1');
   const groupTwo = await templateSchedule(users.normalTwo, winter, '5th Semester - Group 2');
 
   await WholeScheduleSwapRequest.findOneAndUpdate({ requester: users.normalOne._id, term: winter._id }, { $set: { requester: users.normalOne._id, term: winter._id, currentGroup: '5th Semester - Group 1', desiredGroups: ['5th Semester - Group 2'], currentSchedule: groupOne.entries, subjectCodes: ['CSEN 501', 'CSEN 502'], status: 'Open', expiresAt: winter.wholeScheduleSwapDeadline } }, { upsert: true });
   await WholeScheduleSwapRequest.findOneAndUpdate({ requester: users.normalTwo._id, term: winter._id }, { $set: { requester: users.normalTwo._id, term: winter._id, currentGroup: '5th Semester - Group 2', desiredGroups: ['5th Semester - Group 1'], currentSchedule: groupTwo.entries, subjectCodes: ['CSEN 501', 'CSEN 502'], status: 'Completed', completedBy: users.normalOne._id, completedGroup: '5th Semester - Group 1', completedAt: new Date(), expiresAt: winter.wholeScheduleSwapDeadline } }, { upsert: true });
 
-  await User.updateOne({ _id: users.advisingOne._id }, { $set: { academicStanding: 'Probation', workflowStatus: 'Draft', scheduleStatus: 'Draft', advisingReason: 'Mandatory and failed-course review', assignedAdvisorEmail: users.advisor1.email }, $setOnInsert: {} });
-  await User.updateOne({ _id: users.advisingTwo._id }, { $set: { currentSemester: 8, workflowStatus: 'Pending Approval', scheduleStatus: 'Pending Approval', advisingReason: 'Graduation and extra-hours review', assignedAdvisorEmail: users.advisor2.email } });
+  await User.updateOne({ _id: users.advisingOne._id }, { $set: { academicStanding: 'Probation', workflowStatus: 'Draft', scheduleStatus: 'Draft', advisingReason: 'Mandatory and failed-course review', assignedAdvisorEmail: users.advisor1.email } });
+  await User.updateOne({ _id: users.advisingTwo._id }, { $set: { currentSemester: 8, workflowStatus: 'Pending Approval', scheduleStatus: 'Pending Approval', advisingReason: 'Graduation and extra-hours review', assignedAdvisorEmail: users.advisor2.email, transcript: eligibleTranscript } });
   await User.updateOne({ _id: users.advisingOne._id }, { $set: { transcript: [{ courseCode: 'CSEN 102', grade: 'F', semesterTaken: 2, academicYear: '2024/2025', season: 'Spring', attempt: 'regular', status: 'completed' }, { courseCode: 'MATH 103', grade: 'U', semesterTaken: 3, academicYear: '2024/2025', season: 'Winter', attempt: 'regular', status: 'unattended' }] } });
 
   await StudentSchedule.findOneAndUpdate({ student: users.advisingOne._id, term: winter._id, scheduleType: 'advising' }, { $set: { status: 'draft', mandatoryCourses: [courses.get('CSEN 102')._id, courses.get('MATH 103')._id], entries: [], blockingIssues: ['Mandatory failed and unattended courses require teaching groups.'], lastSavedBy: users.advisor1.email, lastSavedAt: new Date() } }, { upsert: true });

@@ -13,6 +13,7 @@
     "seed:sprint2-fixtures": "node seedSprint2Fixtures.js",
     "remove:sprint2-fixtures": "node removeSprint2Fixtures.js",
     "seed:real-evaluation-scenarios": "node seedRealEvaluationScenarios.js",
+    "reset:normal-accounts": "node resetRealEvaluationAccounts.js",
     "seed:transcripts": "node seedTranscripts.js",
     "seed:requirements": "node seedAll.js --requirements-only",
     "seed:required-schedules": "node seedAll.js --required-schedules-only",
