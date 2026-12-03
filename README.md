@@ -63,8 +63,6 @@ Last recorded checks: the frontend production build succeeded and all 73 backend
 | 3 | Student weekly schedule | `docs/screenshots/student-weekly-schedule.png` |
 | 4 | Advisor advising-student list | `docs/screenshots/advisor-students.png` |
 | 5 | Coordinator workflow dashboard | `docs/screenshots/coordinator-workflow-dashboard.png` |
-| 6 | Administrator academic setup | `docs/screenshots/administrator-academic-setup.png` |
-| 7 | Postman test run (optional) | `docs/screenshots/postman-tests.png` |
 
 ### Login
 
@@ -81,6 +79,10 @@ Last recorded checks: the frontend production build succeeded and all 73 backend
 ### Advisor advising-student list
 
 ![Advisor advising-student list](docs/screenshots/advisor-students.png)
+
+### Coordinator workflow dashboard
+
+![Coordinator workflow dashboard](docs/screenshots/coordinator-workflow-dashboard.png)
 
 ---
 
