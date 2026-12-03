@@ -501,19 +501,6 @@ Libraries and documentation used:
 **TODO (team must complete before submission):** add the exact URLs of any tutorials, articles, Stack Overflow answers, AI assistants, and **YouTube videos** you used. The course requires every source to be listed.
 
 ---
-
-## Stripe test-mode setup (Requirement 91)
-
-The **Pay with Stripe** action creates a card-only Stripe Checkout Session on the server using the Coordinator-approved EGP amount. This project requires a sandbox `sk_test_` secret key. Set it in the local `server/.env`; never commit or share it. Get it from the API keys page while viewing your Stripe sandbox. The backend marks the request paid only after Stripe confirms the Checkout Session. It does not collect or store card details. Wallet payment and installment deferral remain separate options.
-
-Set `CLIENT_URL=http://localhost:5001` for the local Vite app. To test webhook delivery locally, start the backend and run the Stripe CLI in a separate terminal:
-
-```sh
-stripe listen --events checkout.session.completed,checkout.session.async_payment_succeeded,checkout.session.expired --forward-to localhost:5000/api/stripe/webhook
-```
-
-Copy the CLI's local `whsec_...` signing secret into `STRIPE_WEBHOOK_SECRET` in `server/.env`, restart the backend, and leave the listener running during the test. Use Stripe's test card numbers only (for example, `4242 4242 4242 4242` for a successful payment); never enter real card details. Cancelling Checkout returns to Service requests without marking the request paid. See Stripe's [API key guidance](https://docs.stripe.com/keys), [CLI webhook forwarding guide](https://docs.stripe.com/cli/listen), and [test card guide](https://docs.stripe.com/testing).
-
 ## License
 
 This project is developed for the Advanced Computer Lab course and does not declare a separate open-source license. The `ISC` value in `server/package.json` is package metadata only.
