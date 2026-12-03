@@ -498,7 +498,6 @@ Libraries and documentation used:
 - Google Calendar API and OAuth 2.0: https://developers.google.com/calendar
 - Postman: https://learning.postman.com
 
-**TODO (team must complete before submission):** add the exact URLs of any tutorials, articles, Stack Overflow answers, AI assistants, and **YouTube videos** you used. The course requires every source to be listed.
 
 ---
 ## License
