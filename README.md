@@ -54,17 +54,33 @@ Last recorded checks: the frontend production build succeeded and all 73 backend
 
 ## Screenshots
 
-> Add real captures of the running system to `docs/screenshots/` using these file names. Use test data only. Do not show passwords, tokens, or connection strings.
+> Screenshots of the running system. Use test data only. Do not show passwords, tokens, or connection strings.
 
 | # | Screen | File |
 | --- | --- | --- |
-| 1 | Login | ![Login](docs/screenshots/login.png) |
-| 2 | Student dashboard | ![Student dashboard](docs/screenshots/student-dashboard.png) |
-| 3 | Student weekly schedule | ![Weekly schedule](docs/screenshots/student-weekly-schedule.png) |
-| 4 | Advisor advising-student list | ![Advisor students](docs/screenshots/advisor-students.png) |
-| 5 | Coordinator workflow dashboard | ![Coordinator workflow](docs/screenshots/coordinator-workflow-dashboard.png) |
-| 6 | Administrator academic setup | ![Academic setup](docs/screenshots/administrator-academic-setup.png) |
-| 7 | Postman test run (optional) | ![Postman](docs/screenshots/postman-tests.png) |
+| 1 | Login | `docs/screenshots/student-login.png` |
+| 2 | Student dashboard | `docs/screenshots/student-dashboard.png` |
+| 3 | Student weekly schedule | `docs/screenshots/student-weekly-schedule.png` |
+| 4 | Advisor advising-student list | `docs/screenshots/advisor-students.png` |
+| 5 | Coordinator workflow dashboard | `docs/screenshots/coordinator-workflow-dashboard.png` |
+| 6 | Administrator academic setup | `docs/screenshots/administrator-academic-setup.png` |
+| 7 | Postman test run (optional) | `docs/screenshots/postman-tests.png` |
+
+### Login
+
+![Student login page](docs/screenshots/student-login.png)
+
+### Student dashboard
+
+![Student dashboard](docs/screenshots/student-dashboard.png)
+
+### Student weekly schedule
+
+![Student weekly schedule](docs/screenshots/student-weekly-schedule.png)
+
+### Advisor advising-student list
+
+![Advisor advising-student list](docs/screenshots/advisor-students.png)
 
 ---
 
