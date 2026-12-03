@@ -477,7 +477,7 @@ Postman screenshots of these flows are accepted as evidence; add them under `doc
 6. Open a pull request describing the requirement, the changes, and test results.
 7. Never commit secrets (`server/.env`, tokens, passwords, connection strings).
 
-Team members should make meaningful, individual commits that show their own contribution.
+
 
 ---
 
