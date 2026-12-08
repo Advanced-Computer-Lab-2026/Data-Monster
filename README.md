@@ -54,17 +54,35 @@ Last recorded checks: the frontend production build succeeded and all 73 backend
 
 ## Screenshots
 
-> Add real captures of the running system to `docs/screenshots/` using these file names. Use test data only. Do not show passwords, tokens, or connection strings.
+> Screenshots of the running system. Use test data only. Do not show passwords, tokens, or connection strings.
 
 | # | Screen | File |
 | --- | --- | --- |
-| 1 | Login | ![Login](docs/screenshots/login.png) |
-| 2 | Student dashboard | ![Student dashboard](docs/screenshots/student-dashboard.png) |
-| 3 | Student weekly schedule | ![Weekly schedule](docs/screenshots/student-weekly-schedule.png) |
-| 4 | Advisor advising-student list | ![Advisor students](docs/screenshots/advisor-students.png) |
-| 5 | Coordinator workflow dashboard | ![Coordinator workflow](docs/screenshots/coordinator-workflow-dashboard.png) |
-| 6 | Administrator academic setup | ![Academic setup](docs/screenshots/administrator-academic-setup.png) |
-| 7 | Postman test run (optional) | ![Postman](docs/screenshots/postman-tests.png) |
+| 1 | Login | `docs/screenshots/student-login.png` |
+| 2 | Student dashboard | `docs/screenshots/student-dashboard.png` |
+| 3 | Student weekly schedule | `docs/screenshots/student-weekly-schedule.png` |
+| 4 | Advisor advising-student list | `docs/screenshots/advisor-students.png` |
+| 5 | Coordinator workflow dashboard | `docs/screenshots/coordinator-workflow-dashboard.png` |
+
+### Login
+
+![Student login page](docs/screenshots/student-login.png)
+
+### Student dashboard
+
+![Student dashboard](docs/screenshots/student-dashboard.png)
+
+### Student weekly schedule
+
+![Student weekly schedule](docs/screenshots/student-weekly-schedule.png)
+
+### Advisor advising-student list
+
+![Advisor advising-student list](docs/screenshots/advisor-students.png)
+
+### Coordinator workflow dashboard
+
+![Coordinator workflow dashboard](docs/screenshots/coordinator-workflow-dashboard.png)
 
 ---
 
@@ -467,7 +485,7 @@ Postman screenshots of these flows are accepted as evidence; add them under `doc
 6. Open a pull request describing the requirement, the changes, and test results.
 7. Never commit secrets (`server/.env`, tokens, passwords, connection strings).
 
-Team members should make meaningful, individual commits that show their own contribution.
+
 
 ---
 
@@ -488,22 +506,8 @@ Libraries and documentation used:
 - Google Calendar API and OAuth 2.0: https://developers.google.com/calendar
 - Postman: https://learning.postman.com
 
-**TODO (team must complete before submission):** add the exact URLs of any tutorials, articles, Stack Overflow answers, AI assistants, and **YouTube videos** you used. The course requires every source to be listed.
 
 ---
-
-## Stripe test-mode setup (Requirement 91)
-
-The **Pay with Stripe** action creates a card-only Stripe Checkout Session on the server using the Coordinator-approved EGP amount. This project requires a sandbox `sk_test_` secret key. Set it in the local `server/.env`; never commit or share it. Get it from the API keys page while viewing your Stripe sandbox. The backend marks the request paid only after Stripe confirms the Checkout Session. It does not collect or store card details. Wallet payment and installment deferral remain separate options.
-
-Set `CLIENT_URL=http://localhost:5001` for the local Vite app. To test webhook delivery locally, start the backend and run the Stripe CLI in a separate terminal:
-
-```sh
-stripe listen --events checkout.session.completed,checkout.session.async_payment_succeeded,checkout.session.expired --forward-to localhost:5000/api/stripe/webhook
-```
-
-Copy the CLI's local `whsec_...` signing secret into `STRIPE_WEBHOOK_SECRET` in `server/.env`, restart the backend, and leave the listener running during the test. Use Stripe's test card numbers only (for example, `4242 4242 4242 4242` for a successful payment); never enter real card details. Cancelling Checkout returns to Service requests without marking the request paid. See Stripe's [API key guidance](https://docs.stripe.com/keys), [CLI webhook forwarding guide](https://docs.stripe.com/cli/listen), and [test card guide](https://docs.stripe.com/testing).
-
 ## License
 
 This project is developed for the Advanced Computer Lab course and does not declare a separate open-source license. The `ISC` value in `server/package.json` is package metadata only.

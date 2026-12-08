@@ -45,6 +45,69 @@ const requirementTestCourses = [
 ];
 const requirementTestStudentIds = new Set(['61-2401', '61-2402', '61-2403', '61-2404']);
 
+// Keep existing databases compatible with the normalized staff identities below.
+// The seed is intentionally additive, so migrate legacy email values before upserting.
+const legacyEmailMap = new Map([
+  ['advisor@guc.edu.eg', 'salma.hassan@guc.edu.eg'],
+  ['mark.ket@guc.edu.eg', 'mark.ket@student.guc.edu.eg'],
+  ['mohamed.elsegeeny@guc.edu.eg', 'mohamed.elsegeeny@student.guc.edu.eg'],
+  ['omar.fakhry@guc.edu.eg', 'omar.fakhry@student.guc.edu.eg']
+]);
+const replacedAccountEmails = new Set([
+  'advisor@guc.edu.eg',
+  'mark.ket@guc.edu.eg',
+  'mohamed.elsegeeny@guc.edu.eg',
+  'omar.fakhry@guc.edu.eg'
+]);
+
+async function migrateLegacyStaffIdentities() {
+  // Reconcile the two historical Aly records before changing either email.
+  // The unique email index means the old advising record must move out of the
+  // normal-student email first, and a partially seeded normal record must not
+  // be duplicated on a retry.
+  const legacyAdvisingAly = await User.findOne({ studentId: '61-2412', email: 'aly.elamragy@student.guc.edu.eg' }).select('_id');
+  if (legacyAdvisingAly) {
+    const zeyad = await User.findOne({ email: 'zeyad.abdelhamid@student.guc.edu.eg', _id: { $ne: legacyAdvisingAly._id } }).select('_id');
+    if (zeyad) await User.deleteOne({ _id: legacyAdvisingAly._id });
+    else await User.updateOne({ _id: legacyAdvisingAly._id }, { $set: { fullName: 'Zeyad Abdelhamid', email: 'zeyad.abdelhamid@student.guc.edu.eg' } });
+  }
+  const legacyNormalAly = await User.findOne({ studentId: '61-2410', email: 'alyelamragy@gmail.com' }).select('_id');
+  if (legacyNormalAly) {
+    const currentNormalAly = await User.findOne({ email: 'aly.elamragy@student.guc.edu.eg', _id: { $ne: legacyNormalAly._id } }).select('_id studentId');
+    if (currentNormalAly) await User.deleteOne({ _id: legacyNormalAly._id });
+    else await User.updateOne({ _id: legacyNormalAly._id }, { $set: { email: 'aly.elamragy@student.guc.edu.eg' } });
+  }
+  for (const identity of [
+    ['mark.ket@student.guc.edu.eg', '61-2407'],
+    ['omar.fakhry@student.guc.edu.eg', '61-2408'],
+    ['zeyad.abdelhamid@student.guc.edu.eg', '61-2412'],
+    ['aly.elamragy@student.guc.edu.eg', '61-2410']
+  ]) {
+    await User.deleteMany({ email: identity[0], studentId: { $ne: identity[1] } });
+  }
+  for (const [legacyEmail, normalizedEmail] of legacyEmailMap) {
+    const legacyUser = await User.findOne({ email: legacyEmail }).select('_id');
+    if (legacyUser) {
+      const normalizedUser = await User.findOne({ email: normalizedEmail, _id: { $ne: legacyUser._id } }).select('_id');
+      if (normalizedUser || replacedAccountEmails.has(legacyEmail)) await User.deleteOne({ _id: legacyUser._id });
+      else await User.updateOne({ _id: legacyUser._id }, { $set: { email: normalizedEmail } });
+    }
+    const advisorReferenceEmail = legacyEmail === 'mark.ket@guc.edu.eg' ? 'salma.hassan@guc.edu.eg' : normalizedEmail;
+    await User.updateMany({ assignedAdvisorEmail: legacyEmail }, { $set: { assignedAdvisorEmail: advisorReferenceEmail } });
+    await AdvisorAssignment.updateMany({ advisorEmail: legacyEmail }, { $set: { advisorEmail: advisorReferenceEmail } });
+    await AdvisorAssignment.updateMany({ previousAdvisorEmail: legacyEmail }, { $set: { previousAdvisorEmail: advisorReferenceEmail } });
+    await AdvisorAssignment.updateMany({ performedByEmail: legacyEmail }, { $set: { performedByEmail: normalizedEmail } });
+    await AdvisorRosterEvent.updateMany({ advisorEmail: legacyEmail }, { $set: { advisorEmail: advisorReferenceEmail } });
+    await AdvisorRosterEvent.updateMany({ performedByEmail: legacyEmail }, { $set: { performedByEmail: normalizedEmail } });
+    await ScheduleHistory.updateMany({ staffEmail: legacyEmail }, { $set: { staffEmail: normalizedEmail } });
+    await StudentSchedule.updateMany({ reviewedBy: legacyEmail }, { $set: { reviewedBy: normalizedEmail } });
+  }
+
+  // Aly was previously seeded as the advising student using the email now
+  // assigned to the normal-student Aly account. Move that legacy record first
+  // so the unique email index cannot collide during the normal upsert.
+}
+
 async function seedCoursesAndCurriculum({ requiredOnly = false } = {}) {
   const requiredCourseCodes = new Set(requirements.filter((item) => item.kind === 'course' && item.courseCode).map((item) => item.courseCode));
   const courseSource = requiredOnly ? courses.filter((item) => requiredCourseCodes.has(item.code)) : courses;
@@ -62,6 +125,7 @@ async function seedCoursesAndCurriculum({ requiredOnly = false } = {}) {
 }
 
 async function seedUsersAndCurriculum() {
+  await migrateLegacyStaffIdentities();
   await User.bulkWrite(users.map((user) => ({ updateOne: { filter: userSeedFilter(user), update: { $set: user }, upsert: true } })));
   await seedCoursesAndCurriculum();
   await Course.bulkWrite(requirementTestCourses.map((item) => ({ updateOne: { filter: { code: item.code }, update: { $set: item }, upsert: true } })));
@@ -340,12 +404,12 @@ async function seedBachelorProjectEligibilityFixture(winter) {
 async function seedRequirementCoverageFixtures(termsByName, winter) {
   const spring = termsByName.get('Spring 2027');
   const summer = termsByName.get('Summer 2027');
-  const alyNormal = await User.findOne({ email: 'alyelamragy@gmail.com' });
+  const alyNormal = await User.findOne({ email: 'aly.elamragy@student.guc.edu.eg', role: 'normalStudent' });
   const swapRequester = await User.findOne({ studentId: '61-2003' });
-  const alyAdvisor = await User.findOne({ email: 'mark.ket@student.guc.edu.eg' });
-  const coordinator = await User.findOne({ email: 'omar.fakhry@student.guc.edu.eg' });
-  const administrator = await User.findOne({ email: 'mohamed.elsegeeny@student.guc.edu.eg' });
-  const advisingAly = await User.findOne({ email: 'aly.elamragy@student.guc.edu.eg' });
+  const alyAdvisor = await User.findOne({ email: 'salma.hassan@guc.edu.eg' });
+  const coordinator = await User.findOne({ email: 'nour.elmasry@guc.edu.eg' });
+  const administrator = await User.findOne({ email: 'essam.ghaleb@student.guc.edu.eg' });
+  const advisingAly = await User.findOne({ email: 'zeyad.abdelhamid@student.guc.edu.eg' });
   const mina = await User.findOne({ studentId: '61-2411' });
   const mandatoryStudent = await User.findOne({ studentId: '61-2403' });
   const readyPlanStudent = await User.findOne({ studentId: '61-2407' });
@@ -552,8 +616,8 @@ async function seedProfilesAndAudit(termsByName, winter) {
   );
 
   const assignmentSpecs = [
-    ['6ac122b7d74b0a6c480ccda9', '61-2101', 'assigned', 'advisor@guc.edu.eg', null, 'Initial fixture assignment'],
-    ['6ac122b7d74b0a6c480ccdb0', '61-2101', 'reassigned', 'dr.khaled.amin@guc.edu.eg', 'advisor@guc.edu.eg', 'Reassigned for history testing']
+    ['6ac122b7d74b0a6c480ccda9', '61-2101', 'assigned', 'salma.hassan@guc.edu.eg', null, 'Initial fixture assignment'],
+    ['6ac122b7d74b0a6c480ccdb0', '61-2101', 'reassigned', 'dr.khaled.amin@guc.edu.eg', 'salma.hassan@guc.edu.eg', 'Reassigned for history testing']
   ];
   for (const [id, studentId, action, advisorEmail, previousAdvisorEmail, reason] of assignmentSpecs) {
     const student = await User.findOne({ studentId });
@@ -566,33 +630,33 @@ async function seedProfilesAndAudit(termsByName, winter) {
       reason, performedByEmail: 'nour.elmasry@guc.edu.eg', performedByName: 'Nour El Masry', createdAt: new Date(date)
     } }, { upsert: true });
   }
-  const mark = await User.findOne({ email: 'mark.ket@student.guc.edu.eg' });
+  const demoAdvisor = await User.findOne({ email: 'salma.hassan@guc.edu.eg' });
   const markAdvisee = await User.findOne({ studentId: '61-2411' });
-  if (!mark || !markAdvisee) throw new Error('Mark Ket demo advisor fixture is missing');
+  if (!demoAdvisor || !markAdvisee) throw new Error('Demo advisor fixture is missing');
   await AdvisorAssignment.findOneAndUpdate(
-    { student: markAdvisee._id, advisorEmail: mark.email, action: 'assigned' },
+    { student: markAdvisee._id, advisorEmail: demoAdvisor.email, action: 'assigned' },
     { $setOnInsert: {
-      student: markAdvisee._id, studentId: markAdvisee.studentId, advisorEmail: mark.email, advisorName: mark.fullName,
+      student: markAdvisee._id, studentId: markAdvisee.studentId, advisorEmail: demoAdvisor.email, advisorName: demoAdvisor.fullName,
       action: 'assigned', reason: 'Seeded demo assignment for advisor account setup',
       performedByEmail: 'nour.elmasry@guc.edu.eg', performedByName: 'Nour El Masry', createdAt: new Date('2026-10-01T08:00:00Z')
     } },
     { upsert: true }
   );
   await Notification.findOneAndUpdate(
-    { user: mark._id, dedupeKey: 'fixture-advisor-assignment-61-2411' },
+    { user: demoAdvisor._id, dedupeKey: 'fixture-advisor-assignment-61-2411' },
     { $setOnInsert: {
-      user: mark._id, dedupeKey: 'fixture-advisor-assignment-61-2411', title: 'Advising student assigned',
+      user: demoAdvisor._id, dedupeKey: 'fixture-advisor-assignment-61-2411', title: 'Advising student assigned',
       message: `${markAdvisee.fullName} (${markAdvisee.studentId}) has been assigned to you.`,
       isRead: false, createdAt: new Date('2026-10-01T08:00:00Z')
     } },
     { upsert: true }
   );
 
-  const aly = await User.findOne({ email: 'aly.elamragy@student.guc.edu.eg' });
-  const alyStandard = await User.findOne({ email: 'alyelamragy@gmail.com' });
+  const aly = await User.findOne({ email: 'zeyad.abdelhamid@student.guc.edu.eg' });
+  const alyStandard = await User.findOne({ email: 'aly.elamragy@student.guc.edu.eg', role: 'normalStudent' });
   const alyAdvisor = await User.findOne({ email: aly?.assignedAdvisorEmail });
-  const omarStaff = await User.findOne({ email: 'omar.fakhry@student.guc.edu.eg' });
-  const mohamedAdmin = await User.findOne({ email: 'mohamed.elsegeeny@student.guc.edu.eg' });
+  const omarStaff = await User.findOne({ email: 'nour.elmasry@guc.edu.eg' });
+  const mohamedAdmin = await User.findOne({ email: 'essam.ghaleb@student.guc.edu.eg' });
   if (!aly || !alyStandard || !alyAdvisor || !omarStaff || !mohamedAdmin) throw new Error('Aly and named staff demo accounts are missing');
   await AdvisorAssignment.findOneAndUpdate(
     { student: aly._id, advisorEmail: alyAdvisor.email, action: 'assigned' },
@@ -633,7 +697,7 @@ async function seedProfilesAndAudit(termsByName, winter) {
   // Coordinators share workflow notifications. Copy the active seeded coordinator's
   // feed to the added demo coordinator, preserving the same test workflow context.
   const sourceCoordinator = await User.findOne({ email: 'nour.elmasry@guc.edu.eg' });
-  const demoCoordinator = await User.findOne({ email: 'omar.fakhry@student.guc.edu.eg' });
+  const demoCoordinator = await User.findOne({ email: 'mohamed.elsegeeny@student.guc.edu.eg' });
   if (!sourceCoordinator || !demoCoordinator) throw new Error('Coordinator demo notification fixtures are missing');
   const coordinatorNotices = await Notification.find({ user: sourceCoordinator._id }).lean();
   for (const notice of coordinatorNotices) {
@@ -681,20 +745,20 @@ async function verifyFixtures(terms) {
   const electiveCount = await Course.countDocuments({ code: { $in: electiveCodes }, category: 'elective' });
   if (electiveCount < 10) throw new Error(`Expected 10 elective catalogue records; found ${electiveCount}`);
   const winter = terms.get('Winter 2027');
-  const mark = fixtureUsers.find((user) => user.email === 'mark.ket@student.guc.edu.eg');
+  const demoAdvisor = fixtureUsers.find((user) => user.email === 'salma.hassan@guc.edu.eg');
   const markAdvisee = fixtureUsers.find((user) => user.studentId === '61-2411');
   const demoSchedule = markAdvisee && await StudentSchedule.findOne({ student: markAdvisee._id, term: winter._id, scheduleType: 'advising', status: 'readyForStudentReview' }).lean();
-  const markAssignment = markAdvisee && await AdvisorAssignment.findOne({ student: markAdvisee._id, advisorEmail: mark.email, action: 'assigned' }).lean();
-  const markNoticeCount = mark && await Notification.countDocuments({ user: mark._id, dedupeKey: 'fixture-advisor-assignment-61-2411' });
-  const omar = fixtureUsers.find((user) => user.email === 'omar.fakhry@student.guc.edu.eg');
-  const omarNoticeCount = omar && await Notification.countDocuments({ user: omar._id });
-  if (!demoSchedule || !markAssignment || markNoticeCount < 1 || omarNoticeCount < 1) {
+  const markAssignment = markAdvisee && await AdvisorAssignment.findOne({ student: markAdvisee._id, advisorEmail: demoAdvisor.email, action: 'assigned' }).lean();
+  const advisorNoticeCount = demoAdvisor && await Notification.countDocuments({ user: demoAdvisor._id, dedupeKey: 'fixture-advisor-assignment-61-2411' });
+  const coordinator = fixtureUsers.find((user) => user.email === 'mohamed.elsegeeny@student.guc.edu.eg');
+  const coordinatorNoticeCount = coordinator && await Notification.countDocuments({ user: coordinator._id });
+  if (!demoSchedule || !markAssignment || advisorNoticeCount < 1 || coordinatorNoticeCount < 1) {
     throw new Error('One or more role-based staff demo records are missing');
   }
-  const aly = fixtureUsers.find((user) => user.email === 'aly.elamragy@student.guc.edu.eg');
-  const alyNormal = fixtureUsers.find((user) => user.email === 'alyelamragy@gmail.com');
+  const aly = fixtureUsers.find((user) => user.email === 'zeyad.abdelhamid@student.guc.edu.eg');
+  const alyNormal = fixtureUsers.find((user) => user.email === 'aly.elamragy@student.guc.edu.eg' && user.role === 'normalStudent');
   const alySchedule = aly && await StudentSchedule.findOne({ student: aly._id, term: winter._id, scheduleType: 'advising', status: 'readyForStudentReview' }).lean();
-  const alyAssignment = aly && await AdvisorAssignment.findOne({ student: aly._id, advisorEmail: 'mark.ket@student.guc.edu.eg', action: 'assigned' }).lean();
+  const alyAssignment = aly && await AdvisorAssignment.findOne({ student: aly._id, advisorEmail: 'salma.hassan@guc.edu.eg', action: 'assigned' }).lean();
   if (!aly || !alyNormal || !alySchedule || !alyAssignment) throw new Error('Aly advising and normal-student fixtures are missing');
   const templates = await StandardScheduleTemplate.find({ term: winter._id }).populate('entries.offering', 'slots').lean();
   if (templates.length < 36) throw new Error(`Expected two complete groups for 18 schedulable major/semester combinations; found ${templates.length} templates`);
