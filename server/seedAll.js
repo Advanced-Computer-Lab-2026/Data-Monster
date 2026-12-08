@@ -117,21 +117,6 @@ async function seedRequirementEvaluationData(termsByName) {
   if (!repeatOffering) throw new Error('CSEN 102 has no Spring 2027 offering');
   await CourseOffering.updateOne({ _id: repeatOffering._id }, { $addToSet: { eligibleSemesters: 8 } });
 
-  // Requirement 108 fixture: one required failed course with no upcoming
-  // offering, so the exit-exam form can be tested without bypassing validation.
-  await Course.bulkWrite([{
-    updateOne: {
-      filter: { code: 'TEST 108' },
-      update: { $set: { code: 'TEST 108', name: 'Exit Exam Eligibility Fixture', category: 'core', faculty: 'MET', major: 'CS', recommendedSemester: 5, offeringSeasons: [], contactHours: { lecture: 2, tutorial: 0, lab: 0 }, creditHours: 1, prerequisiteCodes: [] } },
-      upsert: true
-    }
-  }]);
-  await CurriculumRequirement.updateOne(
-    { key: 'CS-5-course-TEST-108' },
-    { $set: { key: 'CS-5-course-TEST-108', major: 'CS', semester: 5, kind: 'course', label: 'TEST 108', courseCode: 'TEST 108', appliesTo: 'advisingStudent', sourceNote: 'Requirement 108 exit-exam fixture: no upcoming offering.' } },
-    { upsert: true }
-  );
-
   const applicableRequirements = await CurriculumRequirement.find({ major: { $in: ['CS', 'ALL'] }, semester: { $lte: 6 }, kind: 'course', courseCode: { $exists: true, $ne: '' }, appliesTo: { $in: ['all', 'advisingStudent'] } }).select('courseCode').lean();
   const requiredCodes = [...new Set(applicableRequirements.map((row) => row.courseCode))];
   if (requiredCodes.length < 3) throw new Error('At least three first-six-semester CS curriculum courses are needed for these fixtures');
@@ -150,7 +135,7 @@ async function seedRequirementEvaluationData(termsByName) {
     User.updateOne({ studentId: '61-2401' }, { $set: { transcript: eligibleTranscript } }),
     User.updateOne({ studentId: '61-2402' }, { $set: { transcript: [] } }),
     User.updateOne({ studentId: '61-2403' }, { $set: { transcript: ineligibleTranscript } }),
-    User.updateOne({ studentId: '61-2404' }, { $set: { transcript: [{ courseCode: 'TEST 108', grade: 'F', semesterTaken: 5, academicYear: '2024/2025', season: 'Winter', status: 'completed' }] } })
+    User.updateOne({ studentId: '61-2404' }, { $set: { transcript: [] } })
   ]);
 
   const eligible = await User.findOne({ studentId: '61-2401' });
@@ -276,6 +261,8 @@ async function seedSchedules(templates, winter) {
     { studentId: '61-2101', major: 'CS', semester: 5, group: '1', type: 'advising', status: 'readyForStudentReview' },
     { studentId: '61-2412', major: 'CS', semester: 5, group: '1', type: 'advising', status: 'readyForStudentReview' },
     { studentId: '61-2411', major: 'CS', semester: 5, group: '1', type: 'advising', status: 'readyForStudentReview' },
+    { studentId: '61-2407', major: 'CS', semester: 9, group: '1', type: 'advising', status: 'draft' },
+    { studentId: '61-2408', major: 'CS', semester: 5, group: '1', type: 'advising', status: 'draft' },
     { studentId: '61-2102', major: 'CS', semester: 5, group: '2', type: 'advising', status: 'draft' },
     { studentId: '61-2107', major: 'DMET', semester: 7, group: '2', type: 'advising', status: 'processed' }
   ];
@@ -297,6 +284,7 @@ async function seedSchedules(templates, winter) {
       { upsert: true, returnDocument: 'after', runValidators: true }
     );
     if (spec.status === 'readyForStudentReview') await User.updateOne({ _id: student._id }, { $set: { workflowStatus: 'Ready for Student Review', scheduleStatus: 'Ready for Student Review', blockingStep: 'Student review pending' } });
+    if (spec.type === 'advising' && spec.status === 'draft') await User.updateOne({ _id: student._id }, { $set: { workflowStatus: 'Draft', scheduleStatus: 'Draft', blockingStep: 'Complete course selection' } });
     if (spec.type === 'standard') await User.updateOne({ _id: student._id }, { $set: { workflowStatus: 'Schedule Assigned', scheduleStatus: 'Schedule Assigned', blockingStep: 'None' } });
   }
   const reservations = await StudentSchedule.find({ term: winter._id }).select('student entries').lean();
@@ -359,9 +347,10 @@ async function seedRequirementCoverageFixtures(termsByName, winter) {
   const administrator = await User.findOne({ email: 'mohamed.elsegeeny@student.guc.edu.eg' });
   const advisingAly = await User.findOne({ email: 'aly.elamragy@student.guc.edu.eg' });
   const mina = await User.findOne({ studentId: '61-2411' });
-  const exitExamStudent = await User.findOne({ studentId: '61-2404' });
   const mandatoryStudent = await User.findOne({ studentId: '61-2403' });
-  if (!spring || !summer || !alyNormal || !swapRequester || !alyAdvisor || !coordinator || !administrator || !advisingAly || !mina || !exitExamStudent || !mandatoryStudent) {
+  const readyPlanStudent = await User.findOne({ studentId: '61-2407' });
+  const readyPlanAdvisor = readyPlanStudent && await User.findOne({ email: readyPlanStudent.assignedAdvisorEmail, role: 'advisor', isActive: true });
+  if (!spring || !summer || !alyNormal || !swapRequester || !alyAdvisor || !coordinator || !administrator || !advisingAly || !mina || !mandatoryStudent || !readyPlanStudent || !readyPlanAdvisor) {
     throw new Error('One or more requirement coverage fixture accounts or terms are missing');
   }
 
@@ -405,18 +394,91 @@ async function seedRequirementCoverageFixtures(termsByName, winter) {
     { upsert: true, returnDocument: 'after', runValidators: true, setDefaultsOnInsert: true }
   );
 
-  const exitCourse = await Course.findOne({ code: 'TEST 108' }).select('_id code').lean();
-  if (!exitCourse) throw new Error('Exit-exam course fixture is missing');
-  await StudentActionRequest.findOneAndUpdate(
-    { student: exitExamStudent._id, type: 'exitExam', 'exitExam.course': exitCourse._id },
+  const graduationRequirements = await CurriculumRequirement.find({
+    major: { $in: ['CS', 'ALL'] }, kind: 'course', courseCode: { $exists: true, $ne: '' },
+    appliesTo: { $in: ['all', 'advisingStudent'] }
+  }).select('courseCode semester').lean();
+  const graduationTranscript = [...new Map(graduationRequirements.map((item) => [item.courseCode, item])).values()]
+    .map((item) => ({ courseCode: item.courseCode, grade: '3.0', semesterTaken: item.semester || 1, academicYear: '2024/2025', season: 'Winter', status: 'completed' }));
+  graduationTranscript.push(
+    { courseCode: 'CSEN 901', grade: 'F', semesterTaken: 9, academicYear: '2025/2026', season: 'Winter', status: 'completed' },
+    { courseCode: 'CSEN 903', grade: 'F', semesterTaken: 9, academicYear: '2025/2026', season: 'Winter', status: 'completed' }
+  );
+  await User.updateOne({ _id: readyPlanStudent._id }, { $set: { transcript: graduationTranscript } });
+  const finalCourses = await Course.find({ code: { $in: ['CSEN 901', 'CSEN 903'] } }).select('_id code').lean();
+  if (finalCourses.length !== 2) throw new Error('Ready graduation-plan fixture courses are missing');
+  await GraduationPlan.findOneAndUpdate(
+    { student: readyPlanStudent._id },
     { $set: {
-      student: exitExamStudent._id, studentId: exitExamStudent.studentId, type: 'exitExam',
-      details: 'Fixture: final failed course is not offered before graduation.', relatedId: exitCourse.code,
-      status: 'requiresAction', exitExam: { course: exitCourse._id, courseCode: exitCourse.code, reasonType: 'courseNotOffered' },
-      requestedBy: { user: alyAdvisor._id, name: alyAdvisor.fullName, email: alyAdvisor.email, role: 'advisor' }
+      student: readyPlanStudent._id, createdBy: readyPlanAdvisor._id, updatedBy: readyPlanAdvisor._id,
+      status: 'draft', submittedAt: null, submittedBy: null, decidedBy: null, decidedAt: null, decisionNote: '',
+      assignments: [
+        { course: finalCourses.find((course) => course.code === 'CSEN 901')._id, term: spring._id },
+        { course: finalCourses.find((course) => course.code === 'CSEN 903')._id, term: summer._id }
+      ],
+      waivedCourseCodes: [], allowedCreditHours: 24
     } },
     { upsert: true, returnDocument: 'after', runValidators: true, setDefaultsOnInsert: true }
   );
+
+  const youssef = await User.findOne({ studentId: '61-2102' });
+  const youssefAdvisor = youssef && await User.findOne({ email: youssef.assignedAdvisorEmail, role: 'advisor', isActive: true });
+  if (!youssef || !youssefAdvisor) throw new Error('Youssef and his assigned advisor are required for the graduation-plan fixture');
+  const youssefRequirements = await CurriculumRequirement.find({
+    major: { $in: ['CS', 'ALL'] }, kind: 'course', courseCode: { $exists: true, $ne: '' },
+    appliesTo: { $in: ['all', 'advisingStudent'] }
+  }).select('courseCode semester').lean();
+  const semesterByCode = new Map();
+  for (const item of youssefRequirements) {
+    const code = String(item.courseCode).toUpperCase();
+    semesterByCode.set(code, Math.min(semesterByCode.get(code) ?? Infinity, Number(item.semester) || 1));
+  }
+  const passedCodes = [...semesterByCode].filter(([, semester]) => semester < Number(youssef.currentSemester)).map(([code]) => code);
+  const youssefTranscript = passedCodes.map((courseCode) => ({
+    courseCode, grade: '3.0', semesterTaken: semesterByCode.get(courseCode) || 5,
+    academicYear: '2024/2025', season: 'Winter', status: 'completed'
+  }));
+  await User.updateOne({ _id: youssef._id }, { $set: { transcript: youssefTranscript } });
+
+  const plannedCodes = [...semesterByCode]
+    .filter(([, semester]) => semester >= Number(youssef.currentSemester))
+    .map(([code, semester]) => ({ code, semester }));
+  const plannedCourses = await Course.find({ code: { $in: plannedCodes.map((item) => item.code) } }).select('_id code creditHours prerequisiteCodes').lean();
+  const plannedCourseByCode = new Map(plannedCourses.map((course) => [String(course.code).toUpperCase(), course]));
+  const summerOnlyCodes = new Set(['DMET 602', 'CSEN 604']);
+  const youssefAssignments = plannedCodes.map(({ code, semester }) => {
+    const course = plannedCourseByCode.get(code);
+    if (!course) throw new Error(`Graduation-plan course ${code} is missing from the catalogue`);
+    return { course: course._id, term: semester >= 7 || summerOnlyCodes.has(code) ? summer._id : spring._id };
+  });
+  const assignedHours = new Map([[String(spring._id), 0], [String(summer._id), 0]]);
+  for (const assignment of youssefAssignments) {
+    const course = plannedCourses.find((item) => String(item._id) === String(assignment.course));
+    assignedHours.set(String(assignment.term), (assignedHours.get(String(assignment.term)) || 0) + Number(course?.creditHours || 0));
+  }
+  if ([...assignedHours.values()].some((hours) => hours > 30)) throw new Error('Youssef graduation-plan fixture exceeds his 30-credit term allowance');
+  const planTermByCode = new Map(plannedCodes.map(({ code, semester }) => [code, String((semester >= 7 || summerOnlyCodes.has(code) ? summer : spring)._id)]));
+  const termStartById = new Map([[String(spring._id), spring.termStart], [String(summer._id), summer.termStart]]);
+  const passedCodeSet = new Set(passedCodes);
+  for (const course of plannedCourses) for (const prerequisite of course.prerequisiteCodes || []) {
+    const code = String(course.code).toUpperCase();
+    const prerequisiteCode = String(prerequisite).toUpperCase();
+    const prerequisiteTerm = planTermByCode.get(prerequisiteCode);
+    const courseTerm = planTermByCode.get(code);
+    if (!passedCodeSet.has(prerequisiteCode) && (!prerequisiteTerm || !courseTerm || termStartById.get(prerequisiteTerm) >= termStartById.get(courseTerm))) {
+      throw new Error(`Youssef graduation-plan fixture schedules ${code} before prerequisite ${prerequisiteCode}`);
+    }
+  }
+  await GraduationPlan.findOneAndUpdate(
+    { student: youssef._id },
+    { $set: {
+      student: youssef._id, createdBy: youssefAdvisor._id, updatedBy: youssefAdvisor._id,
+      status: 'draft', submittedAt: null, submittedBy: null, decidedBy: null, decidedAt: null, decisionNote: '',
+      assignments: youssefAssignments, waivedCourseCodes: [], allowedCreditHours: 30
+    } },
+    { upsert: true, returnDocument: 'after', runValidators: true, setDefaultsOnInsert: true }
+  );
+
   const failedCode = mandatoryStudent.transcript?.find((item) => ['1.0', 'F', '0'].includes(item.grade))?.courseCode;
   const mandatoryCourse = failedCode && await Course.findOne({ code: failedCode }).select('_id code').lean();
   if (!mandatoryCourse) throw new Error('Mandatory-course-removal fixture needs a failed transcript course');
@@ -434,12 +496,12 @@ async function seedRequirementCoverageFixtures(termsByName, winter) {
     { user: administrator._id, dedupeKey: 'fixture-coordinator-review-requests' },
     { $setOnInsert: {
       user: administrator._id, dedupeKey: 'fixture-coordinator-review-requests',
-      title: 'Evaluation requests available', message: 'Seeded exit-exam, mandatory-removal, and graduation-plan records are ready for review.',
+      title: 'Evaluation requests available', message: 'Seeded mandatory-removal and graduation-plan records are ready for review.',
       isRead: false, createdAt: new Date('2026-10-04T08:00:00Z')
     } },
     { upsert: true }
   );
-  return { swapRequests: 1, graduationPlans: 3, exitExamRequests: 1, mandatoryRemovalRequests: 1 };
+  return { swapRequests: 1, graduationPlans: 5, exitExamRequests: 0, mandatoryRemovalRequests: 1 };
 }
 
 async function seedProfilesAndAudit(termsByName, winter) {

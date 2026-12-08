@@ -138,5 +138,7 @@ module.exports = [
   student('Farida Hassan Mostafa', 'farida.hassan@student.guc.edu.eg', '61-2401', 'advising', 'CS', 8, '8th Semester - Group 1', 2.86, 'Good Academic Standing', 'Not Started', 'advisor@guc.edu.eg'),
   student('Yassin Omar Samy', 'yassin.omar@student.guc.edu.eg', '61-2402', 'advising', 'CS', 5, '5th Semester - Group 1', 2.91, 'Good Academic Standing', 'Not Started', 'advisor@guc.edu.eg'),
   student('Lina Tarek Adel', 'lina.tarek@student.guc.edu.eg', '61-2403', 'advising', 'CS', 8, '8th Semester - Group 2', 2.35, 'Good Academic Standing', 'Not Started', 'advisor@guc.edu.eg'),
-  student('Hassan Sherif Nabil', 'hassan.sherif@student.guc.edu.eg', '61-2404', 'advising', 'CS', 5, '5th Semester - Group 2', 2.64, 'Good Academic Standing', 'Not Started', 'advisor@guc.edu.eg')
+  student('Hassan Sherif Nabil', 'hassan.sherif@student.guc.edu.eg', '61-2404', 'advising', 'CS', 5, '5th Semester - Group 2', 2.64, 'Good Academic Standing', 'Not Started', 'advisor@guc.edu.eg'),
+  student('Nadine Hossam Khalil', 'nadine.hossam@student.guc.edu.eg', '61-2407', 'advising', 'CS', 9, '9th Semester - Group 1', 2.91, 'Good Academic Standing', 'Not Started', 'advisor@guc.edu.eg'),
+  student('Maya Samir Adel', 'maya.samir@student.guc.edu.eg', '61-2408', 'advising', 'CS', 5, '5th Semester - Group 1', 3.05, 'Good Academic Standing', 'Draft', 'advisor@guc.edu.eg')
 ];
