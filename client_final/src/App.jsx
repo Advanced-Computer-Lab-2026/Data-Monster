@@ -219,7 +219,7 @@ function AdminWorkspace() {
 const Dashboard = () => {
   const { notify } = useConfirmation();
   const [user, setUser] = useState(() => {
-    try { return JSON.parse(localStorage.getItem('user')); } catch { return null; }
+    try { return JSON.parse(sessionStorage.getItem('user')); } catch { return null; }
   });
   const isStudent = ['normalStudent', 'advisingStudent'].includes(user?.role);
   const roleLabel = user?.role
@@ -267,9 +267,9 @@ const Dashboard = () => {
     let active = true;
     api.get('/me').then(({ data }) => {
       if (!active || !data.profile) return;
-      const nextUser = { ...(JSON.parse(localStorage.getItem('user')) || {}), ...data.profile };
+      const nextUser = { ...(JSON.parse(sessionStorage.getItem('user')) || {}), ...data.profile };
       setUser(nextUser);
-      localStorage.setItem('user', JSON.stringify(nextUser));
+      sessionStorage.setItem('user', JSON.stringify(nextUser));
     }).catch(() => {});
     return () => { active = false; };
   }, [isStudent]);
@@ -291,8 +291,8 @@ const Dashboard = () => {
   const handleLogout = async () => {
     try {
       await api.post('/logout');
-      localStorage.removeItem('user');
-      localStorage.removeItem('authToken');
+      sessionStorage.removeItem('user');
+      sessionStorage.removeItem('authToken');
       window.location.href = '/';
     } catch {
       notify('Logout failed. Please try again.', 'error');
