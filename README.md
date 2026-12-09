@@ -273,7 +273,7 @@ Create `server/.env` locally. **Never commit this file or paste real values into
 ```env
 PORT=5000
 MONGO_URI=<your-mongodb-connection-string>
-# Optional Atlas mongodb:// URI used only when mongodb+srv DNS lookup fails
+# Optional Atlas mongodb:// URI; the backend prefers it when set
 MONGO_URI_STANDARD=<your-atlas-standard-connection-string>
 
 # Optional: Google Calendar sync
@@ -298,7 +298,7 @@ CLIENT_URL=http://localhost:5001
 
 #### Atlas connection failures on mobile hotspots
 
-If the backend reports `querySrv ECONNREFUSED`, `querySrv ETIMEOUT`, or another `_mongodb._tcp` DNS lookup error, the hotspot's DNS resolver may not support Atlas SRV records. In Atlas, open **Connect → Drivers**, turn off **SRV Connection String**, and put the resulting standard `mongodb://` URI in `MONGO_URI_STANDARD`. The backend retries with this URI only when the `MONGO_URI` SRV DNS lookup fails. Keep both URIs private in `server/.env`.
+If the backend reports `querySrv ECONNREFUSED`, `querySrv ETIMEOUT`, or another `_mongodb._tcp` DNS lookup error, the hotspot's DNS resolver may not support Atlas SRV records. In Atlas, open **Connect → Drivers**, turn off **SRV Connection String**, and put the resulting standard `mongodb://` URI in `MONGO_URI_STANDARD`. When set, the backend uses this URI directly and skips SRV lookup. Keep both URIs private in `server/.env`.
 
 If the standard URI also fails with a timeout or `ECONNREFUSED` to an Atlas node on port `27017`, the network is blocking the database connection. A connection string change cannot bypass that; try a different network or run the backend on a host whose network can reach Atlas. Setting the computer's DNS to a resolver that supports SRV records (such as `8.8.8.8` or `1.1.1.1`) can help with SRV lookup failures. These DNS addresses do not belong in the Atlas IP access list.
 
