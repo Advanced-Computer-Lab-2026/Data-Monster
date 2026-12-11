@@ -13,9 +13,10 @@ const hasSrvLookupFailure = (error) => {
 const connectDB = async () => {
   const srvUri = process.env.MONGO_URI;
   const standardUri = process.env.MONGO_URI_STANDARD;
+  const connectionUri = standardUri || srvUri;
 
-  if (!srvUri) {
-    console.error('MongoDB Connection Error: MONGO_URI is missing.');
+  if (!connectionUri) {
+    console.error('MongoDB Connection Error: Set MONGO_URI or MONGO_URI_STANDARD in server/.env.');
     process.exit(1);
   }
 
@@ -25,24 +26,11 @@ const connectDB = async () => {
   }
 
   try {
-    await mongoose.connect(srvUri);
-    console.log('MongoDB Connected...');
+    await mongoose.connect(connectionUri);
+    console.log(standardUri ? 'MongoDB Connected using MONGO_URI_STANDARD.' : 'MongoDB Connected...');
   } catch (err) {
-    if (srvUri.startsWith('mongodb+srv://') && standardUri && hasSrvLookupFailure(err)) {
-      console.warn('MongoDB SRV DNS lookup failed; retrying with MONGO_URI_STANDARD.');
-      await mongoose.disconnect().catch(() => {});
-      try {
-        await mongoose.connect(standardUri);
-        console.log('MongoDB Connected using the standard URI.');
-        return;
-      } catch (fallbackError) {
-        console.error('MongoDB standard-URI connection failed:', fallbackError.message);
-        process.exit(1);
-      }
-    }
-
-    console.error('MongoDB Connection Error:', err.message);
-    if (srvUri.startsWith('mongodb+srv://') && hasSrvLookupFailure(err)) {
+    console.error(standardUri ? 'MongoDB standard-URI connection failed:' : 'MongoDB Connection Error:', err.message);
+    if (!standardUri && srvUri?.startsWith('mongodb+srv://') && hasSrvLookupFailure(err)) {
       console.error('This is an Atlas SRV DNS lookup failure. Set MONGO_URI_STANDARD to the standard mongodb:// URI from Atlas Connect, or use a DNS resolver that supports SRV records.');
     }
     process.exit(1);
