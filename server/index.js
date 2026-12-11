@@ -10,12 +10,15 @@ const advisorRoutes = require('./routes/advisorRoutes');
 const scheduleRoutes = require('./routes/scheduleRoutes');
 const preferenceRoutes = require('./routes/preferenceRoutes');
 const calendarRoutes = require('./routes/calendarRoutes');
+const faqRoutes = require('./routes/faqRoutes');
+const chatRoutes = require('./routes/chatRoutes');
+const { seedDemoQuestions } = require('./controllers/faqController');
 const { startAdvisingDeadlineReminders } = require('./services/advisingDeadlineReminders');
 const { stripeWebhook } = require('./controllers/extraHoursPaymentController');
 const { csrfProtection, generalRateLimit, securityHeaders } = require('./middleware/requestProtection');
 
 dotenv.config();
-connectDB().then(() => startAdvisingDeadlineReminders());
+connectDB().then(() => { startAdvisingDeadlineReminders(); seedDemoQuestions(); });
 
 const app = express();
 
@@ -54,6 +57,8 @@ app.use('/api/preferences', preferenceRoutes);
 app.use('/api/calendar', calendarRoutes);
 app.use('/api/advisor', advisorRoutes);
 app.use('/api/advising', advisorRoutes);
+app.use('/api/faq', faqRoutes);
+app.use('/api/chat', chatRoutes);
 
 const PORT = process.env.PORT || 5000;
 app.listen(PORT, () => console.log(`Server running on port ${PORT}`));

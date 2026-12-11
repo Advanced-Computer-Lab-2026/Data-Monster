@@ -10,6 +10,7 @@ import { getScheduleNavigationItems } from './utils/scheduleNavigation.js';
 import ConfirmationProvider, { useConfirmation } from './components/ConfirmationProvider.jsx';
 import { getUnreadNotificationCount } from './utils/studentDashboard.js';
 import useDialogFocus from './hooks/useDialogFocus.js';
+import groupChatIcon from './assets/group-chat-icon.png';
 
 const AcademicTerms = lazy(() => import('./pages/AcademicTerms.jsx'));
 const CourseOfferings = lazy(() => import('./pages/CourseOfferings.jsx'));
@@ -34,6 +35,9 @@ const StudentGraduationPlan = lazy(() => import('./pages/StudentGraduationPlan.j
 const ScheduleSwap = lazy(() => import('./pages/ScheduleSwap.jsx'));
 const StudentDashboard = lazy(() => import('./pages/StudentDashboard.jsx'));
 const StaffDashboard = lazy(() => import('./pages/StaffDashboard.jsx'));
+const FaqPage = lazy(() => import('./pages/FaqPage.jsx'));
+const FaqReports = lazy(() => import('./pages/FaqReports.jsx'));
+const GroupChat = lazy(() => import('./pages/GroupChat.jsx'));
 
 function NavigationIcon({ name }) {
   const common = { fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round', strokeLinejoin: 'round' };
@@ -65,6 +69,7 @@ function NavigationIcon({ name }) {
     'slot-change-requests': <><path d="M4 7h15l-3-3M20 17H5l3 3M8 12h8"/><circle cx="12" cy="12" r="9"/></>,
     profile: <><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></>,
     notifications: <><path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></>,
+    chat: <><path d="M20 11.5a7.5 7.5 0 0 1-7.5 7.5H7l-4 2v-5.5A7.5 7.5 0 0 1 10.5 8h2A7.5 7.5 0 0 1 20 15.5z" transform="translate(0 -4)"/><path d="M8 8h8M8 12h5"/></>,
     wallet: <><rect x="3" y="6" width="18" height="15" rx="2"/><path d="M3 9h18M16 15h2"/></>,
     collapse: <><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M14 12h4M16 10l2 2-2 2"/></>,
   };
@@ -219,7 +224,7 @@ function AdminWorkspace() {
 const Dashboard = () => {
   const { notify } = useConfirmation();
   const [user, setUser] = useState(() => {
-    try { return JSON.parse(localStorage.getItem('user')); } catch { return null; }
+    try { return JSON.parse(sessionStorage.getItem('user')); } catch { return null; }
   });
   const isStudent = ['normalStudent', 'advisingStudent'].includes(user?.role);
   const roleLabel = user?.role
@@ -267,9 +272,9 @@ const Dashboard = () => {
     let active = true;
     api.get('/me').then(({ data }) => {
       if (!active || !data.profile) return;
-      const nextUser = { ...(JSON.parse(localStorage.getItem('user')) || {}), ...data.profile };
+      const nextUser = { ...(JSON.parse(sessionStorage.getItem('user')) || {}), ...data.profile };
       setUser(nextUser);
-      localStorage.setItem('user', JSON.stringify(nextUser));
+      sessionStorage.setItem('user', JSON.stringify(nextUser));
     }).catch(() => {});
     return () => { active = false; };
   }, [isStudent]);
@@ -291,8 +296,8 @@ const Dashboard = () => {
   const handleLogout = async () => {
     try {
       await api.post('/logout');
-      localStorage.removeItem('user');
-      localStorage.removeItem('authToken');
+      sessionStorage.removeItem('user');
+      sessionStorage.removeItem('authToken');
       window.location.href = '/';
     } catch {
       notify('Logout failed. Please try again.', 'error');
@@ -400,6 +405,12 @@ const Dashboard = () => {
     workspace = <ProfilePage />;
   } else if (page === 'notifications') {
     workspace = <NotificationsPage />;
+  } else if (page === 'faq' && ['normalStudent', 'advisingStudent', 'advisor', 'coordinator'].includes(user.role)) {
+    workspace = <FaqPage user={user} />;
+  } else if (page === 'faq-reports' && user.role === 'administrator') {
+    workspace = <FaqReports />;
+  } else if (page === 'group-chat' && ['normalStudent', 'advisingStudent', 'advisor', 'coordinator', 'administrator'].includes(user.role)) {
+    workspace = <GroupChat user={user} />;
   } else if (page === 'wallet' && ['normalStudent', 'advisingStudent'].includes(user.role)) {
     workspace = <WalletPage />;
   } else if (page === 'overview' && ['normalStudent', 'advisingStudent'].includes(user.role)) {
@@ -492,7 +503,7 @@ const Dashboard = () => {
 
       </div>
 
-      <main className="main-content"><header className="dashboard-topbar"><div className="dashboard-topbar-actions"><button type="button" className="dashboard-notifications-trigger" aria-label={unreadNotificationCount ? `Notifications, ${unreadNotificationCount} unread` : 'Notifications'} title="Notifications" onClick={() => { setPage('notifications'); setProfileMenuOpen(false); }}><NavigationIcon name="notifications" />{unreadNotificationCount > 0 && <span className="dashboard-notifications-count">{unreadNotificationCount > 9 ? '9+' : unreadNotificationCount}</span>}</button><div className="dashboard-profile-menu" ref={profileMenuRef}><button type="button" className="dashboard-profile-trigger" aria-expanded={profileMenuOpen} aria-controls="dashboard-profile-options" onClick={() => setProfileMenuOpen((open) => !open)}><span className="dashboard-profile-avatar"><AccountIcon name="profile" /></span><span className="dashboard-user-summary"><strong>{user.fullName || user.username || user.email?.split('@')[0] || 'User'}</strong>{(isStudent ? studentProfileLabel : roleLabel) && <span>{isStudent ? studentProfileLabel : roleLabel}</span>}</span><span className="profile-menu-chevron" aria-hidden="true" /></button>{profileMenuOpen && <div className="dashboard-profile-dropdown" id="dashboard-profile-options" aria-label="Profile options"><button type="button" onClick={() => { setProfileMenuOpen(false); setPage('profile'); }}><AccountIcon name="profile" />View Profile</button>{['normalStudent', 'advisingStudent'].includes(user.role) && <button type="button" onClick={() => { setProfileMenuOpen(false); setPage('wallet'); }}><NavigationIcon name="wallet" />Wallet</button>}<button type="button" onClick={() => { setProfileMenuOpen(false); handleLogout(); }}><AccountIcon name="logout" />Sign Out</button></div>}</div></div></header><div className="workspace-frame"><Suspense fallback={<div className="page-loading-state" role="status" aria-live="polite">Loading page…</div>}>{workspace}</Suspense></div></main>
+      <main className="main-content"><header className="dashboard-topbar"><div className="dashboard-topbar-actions">{['normalStudent','advisingStudent','advisor','coordinator','administrator'].includes(user.role) && <button type="button" className="dashboard-chat-trigger" aria-label="Group chat" title="Group chat" onClick={() => { setPage('group-chat'); setProfileMenuOpen(false); }}><img src={groupChatIcon} alt="" /></button>}{user.role === 'administrator' && <button type="button" className="dashboard-faq-trigger faq-reports-trigger" onClick={() => setPage('faq-reports')}>FAQ reports</button>}{['normalStudent', 'advisingStudent', 'advisor', 'coordinator'].includes(user.role) && <button type="button" className="dashboard-faq-trigger" aria-label="Frequently asked questions" title="Frequently asked questions" onClick={() => { setPage('faq'); setProfileMenuOpen(false); }}><span aria-hidden="true">FAQ</span></button>}<button type="button" className="dashboard-notifications-trigger" aria-label={unreadNotificationCount ? `Notifications, ${unreadNotificationCount} unread` : 'Notifications'} title="Notifications" onClick={() => { setPage('notifications'); setProfileMenuOpen(false); }}><NavigationIcon name="notifications" />{unreadNotificationCount > 0 && <span className="dashboard-notifications-count">{unreadNotificationCount > 9 ? '9+' : unreadNotificationCount}</span>}</button><div className="dashboard-profile-menu" ref={profileMenuRef}><button type="button" className="dashboard-profile-trigger" aria-expanded={profileMenuOpen} aria-controls="dashboard-profile-options" onClick={() => setProfileMenuOpen((open) => !open)}><span className="dashboard-profile-avatar"><AccountIcon name="profile" /></span><span className="dashboard-user-summary"><strong>{user.fullName || user.username || user.email?.split('@')[0] || 'User'}</strong>{(isStudent ? studentProfileLabel : roleLabel) && <span>{isStudent ? studentProfileLabel : roleLabel}</span>}</span><span className="profile-menu-chevron" aria-hidden="true" /></button>{profileMenuOpen && <div className="dashboard-profile-dropdown" id="dashboard-profile-options" aria-label="Profile options"><button type="button" onClick={() => { setProfileMenuOpen(false); setPage('profile'); }}><AccountIcon name="profile" />View Profile</button>{['normalStudent', 'advisingStudent'].includes(user.role) && <button type="button" onClick={() => { setProfileMenuOpen(false); setPage('wallet'); }}><NavigationIcon name="wallet" />Wallet</button>}<button type="button" onClick={() => { setProfileMenuOpen(false); handleLogout(); }}><AccountIcon name="logout" />Sign Out</button></div>}</div></div></header><div className="workspace-frame"><Suspense fallback={<div className="page-loading-state" role="status" aria-live="polite">Loading page…</div>}>{workspace}</Suspense></div></main>
     </div>
   );
 };

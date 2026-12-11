@@ -1,0 +1,14 @@
+const express = require('express');
+const { protect, allowRoles } = require('../middleware/authMiddleware');
+const { listFaq, askQuestion, answerQuestion, deleteQuestion, reportQuestion, listFaqReports, approveFaqReport, rejectFaqReport } = require('../controllers/faqController');
+const router = express.Router();
+router.use(protect);
+router.get('/', listFaq);
+router.post('/questions', allowRoles('normalStudent', 'advisingStudent'), askQuestion);
+router.patch('/questions/:id/answer', allowRoles('advisor', 'coordinator'), answerQuestion);
+router.delete('/questions/:id', allowRoles('coordinator'), deleteQuestion);
+router.post('/questions/:id/report', allowRoles('advisor', 'coordinator'), reportQuestion);
+router.get('/reports', allowRoles('administrator'), listFaqReports);
+router.patch('/reports/:id/approve', allowRoles('administrator'), approveFaqReport);
+router.patch('/reports/:id/reject', allowRoles('administrator'), rejectFaqReport);
+module.exports = router;

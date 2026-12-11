@@ -31,9 +31,11 @@ export const advisorApi = axios.create({ baseURL: '/api/advisor' });
 export const schedulesApi = axios.create({ baseURL: '/api/schedules' });
 export const preferencesApi = axios.create({ baseURL: '/api/preferences' });
 export const calendarApi = axios.create({ baseURL: '/api/calendar' });
+export const faqApi = axios.create({ baseURL: '/api/faq' });
+export const chatApi = axios.create({ baseURL: '/api/chat' });
 
 adminApi.interceptors.request.use((config) => {
-  const token = localStorage.getItem('authToken');
+  const token = sessionStorage.getItem('authToken');
   if (token) config.headers.Authorization = `Bearer ${token}`;
   return config;
 });
@@ -42,21 +44,21 @@ export const studentsApi = axios.create({
 });
 
 coordinatorApi.interceptors.request.use((config) => {
-  const token = localStorage.getItem('authToken');
+  const token = sessionStorage.getItem('authToken');
   if (token) config.headers.Authorization = `Bearer ${token}`;
   return config;
 });
 
 api.interceptors.request.use((config) => {
-  const token = localStorage.getItem('authToken');
+  const token = sessionStorage.getItem('authToken');
   if (token) config.headers.Authorization = `Bearer ${token}`;
   return config;
 });
 
 export default api;
-[studentsApi, coordinatorApi, advisorApi, schedulesApi, preferencesApi, calendarApi].forEach((client) => {
+[studentsApi, coordinatorApi, advisorApi, schedulesApi, preferencesApi, calendarApi, faqApi, chatApi].forEach((client) => {
   client.interceptors.request.use((config) => {
-    const token = localStorage.getItem('authToken');
+    const token = sessionStorage.getItem('authToken');
 
     if (token) {
       config.headers.Authorization = `Bearer ${token}`;
