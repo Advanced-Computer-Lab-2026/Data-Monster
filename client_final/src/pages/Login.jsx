@@ -33,8 +33,8 @@ export default function Login() {
         email: email.trim().toLowerCase(),
         password,
       });
-      localStorage.setItem('user', JSON.stringify(response.data.user));
-      localStorage.setItem('authToken', response.data.token);
+      sessionStorage.setItem('user', JSON.stringify(response.data.user));
+      sessionStorage.setItem('authToken', response.data.token);
       navigate('/dashboard');
     } catch (requestError) {
       setError(requestError.response?.data?.message || 'Unable to sign in. Check your details and try again.');

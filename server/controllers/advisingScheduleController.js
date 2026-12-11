@@ -41,10 +41,10 @@ exports.submitSlotChangeRequest = async (req, res) => {
       return res.status(400).json({ message: 'termId, courseId, currentSlotId and a valid componentType are required' });
     }
     if (typeof preferenceNote !== 'string' || preferenceNote.length > 500) return res.status(400).json({ message: 'Preference note must be 500 characters or fewer' });
-    const schedule = await StudentSchedule.findOne({ student: student._id, term: termId, scheduleType: 'advising', status: 'readyForStudentReview' });
-    if (!schedule) return res.status(409).json({ message: 'A completed schedule must be Ready for Student Review before requesting a slot change' });
-    const term = await AcademicTerm.findById(termId).select('advisingDeadline');
-    if (!term || new Date() > term.advisingDeadline) return res.status(409).json({ message: 'The advising deadline has passed' });
+    const schedule = await StudentSchedule.findOne({ student: student._id, term: termId, scheduleType: 'advising', status: { $in: ['readyForStudentReview', 'processed'] } });
+    if (!schedule) return res.status(409).json({ message: 'A completed or processed advising schedule is required before requesting a slot change' });
+    const term = await AcademicTerm.findById(termId).select('_id');
+    if (!term) return res.status(404).json({ message: 'Academic term not found' });
     const entry = schedule.entries.find((item) => String(item.course) === String(courseId) && String(item.slot) === String(currentSlotId));
     const offering = entry && await CourseOffering.findById(entry.offering);
     const slot = offering?.slots.id(currentSlotId);

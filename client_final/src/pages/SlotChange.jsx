@@ -48,7 +48,7 @@ export default function SlotChange({ user }) {
     {message && <div className="admin-message" role="status">{message}</div>}
     {schedule && <section className="admin-card slot-change-submit-card">
       <div className="registered-courses-card-heading"><div><h3>Request a slot change</h3><span>{schedule.term?.name || ''}</span></div></div>
-      {schedule.status === 'readyForStudentReview' ? <>
+      {['readyForStudentReview', 'processed'].includes(schedule.status) ? <>
         <label className="admin-field slot-change-note">Optional preference note<input maxLength={500} value={preferenceNote} onChange={(event) => setPreferenceNote(event.target.value)} placeholder="Preferred group or day" /></label>
         <div className="admin-table-wrap"><table className="admin-table registered-course-table"><thead><tr><th>Course</th><th>Session</th><th>Current time</th><th>Room</th><th>Action</th></tr></thead><tbody>
           {schedule.entries.map((entry) => {
@@ -58,7 +58,7 @@ export default function SlotChange({ user }) {
           })}
           {!schedule.entries.length && <tr><td colSpan="5">No course sessions are available on this schedule.</td></tr>}
         </tbody></table></div>
-      </> : <p>Requests are available after your advisor marks the schedule ready for your review.</p>}
+      </> : <p>Requests are available after your advisor completes your advising schedule.</p>}
     </section>}
     <SlotChangeRequestsPanel mode="student" studentId={studentId} refreshKey={requestRefreshKey} />
   </section>;
