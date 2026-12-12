@@ -259,8 +259,20 @@ const Dashboard = () => {
         .finally(() => { if (active) setNotificationsLoading(false); });
     };
     refreshNotifications();
+    const notificationInterval = window.setInterval(() => {
+      if (document.visibilityState === 'visible') refreshNotifications();
+    }, 30000);
+    const refreshWhenVisible = () => { if (document.visibilityState === 'visible') refreshNotifications(); };
     window.addEventListener('portal:notification-read', refreshNotifications);
-    return () => { active = false; window.removeEventListener('portal:notification-read', refreshNotifications); };
+    window.addEventListener('focus', refreshWhenVisible);
+    document.addEventListener('visibilitychange', refreshWhenVisible);
+    return () => {
+      active = false;
+      window.clearInterval(notificationInterval);
+      window.removeEventListener('portal:notification-read', refreshNotifications);
+      window.removeEventListener('focus', refreshWhenVisible);
+      document.removeEventListener('visibilitychange', refreshWhenVisible);
+    };
   }, [page]);
 
   useEffect(() => {

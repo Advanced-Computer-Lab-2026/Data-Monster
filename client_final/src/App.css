@@ -5846,3 +5846,85 @@ body :is(button, input, select, textarea) { font-size: var(--type-control) !impo
 .dashboard-faq-trigger{position:relative;display:grid;flex:0 0 46px;width:46px;height:46px;place-items:center;padding:0;border:1px solid #BBDDE7;border-radius:10px;background:linear-gradient(145deg,#fff,#F2FAFD);color:#087EAB;cursor:pointer;transition:border-color .15s ease,background .15s ease,box-shadow .15s ease;font-size:11px;font-weight:800;letter-spacing:-.5px}.dashboard-faq-trigger:hover{border-color:#9BC9D8;background:#F5FBFD;box-shadow:0 3px 10px rgb(20 45 78 / 7%)}.dashboard-faq-trigger:focus-visible{outline:3px solid rgb(8 126 171 / 28%);outline-offset:2px}
 .dashboard-faq-trigger.faq-reports-trigger{width:auto;flex:0 0 auto;padding:0 14px;font-size:12px;letter-spacing:0}
 .dashboard-chat-trigger{position:relative;display:grid;flex:0 0 46px;width:46px;height:46px;place-items:center;padding:0;border:1px solid #BBDDE7;border-radius:10px;background:linear-gradient(145deg,#fff,#F2FAFD);color:#087EAB;cursor:pointer;transition:border-color .15s ease,background .15s ease,box-shadow .15s ease}.dashboard-chat-trigger:hover{border-color:#9BC9D8;background:#F5FBFD;box-shadow:0 3px 10px rgb(20 45 78 / 7%)}.dashboard-chat-trigger:focus-visible{outline:3px solid rgb(8 126 171 / 28%);outline-offset:2px}.dashboard-chat-trigger img{width:25px;height:23px;object-fit:contain}
+
+.office-hours-panel { display: grid; gap: 16px; }
+.office-hours-heading, .office-hours-calendar-card, .office-hours-booking-top, .office-hours-form-footer { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
+.office-hours-heading h3, .office-hours-bookings h4, .office-hours-window-list h4, .office-hours-window-form h4, .office-hours-calendar-card h4 { margin: 0; }
+.office-hours-heading p, .office-hours-calendar-card p, .office-hours-window-form > p { margin: 5px 0 0; color: #526B83; }
+.office-hours-advisor { margin: 0; color: #526B83; }
+.office-hours-booking-form, .office-hours-window-form, .office-hours-window-list, .office-hours-bookings, .office-hours-calendar-card { display: grid; gap: 14px; }
+.office-hours-window-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) auto; align-items: end; gap: 12px; }
+.office-hours-window-fields .admin-field :is(select, input), .office-hours-window-fields .admin-primary { height: 44px; min-height: 44px; box-sizing: border-box; }
+.office-hours-window-fields .admin-field :is(select, input) { padding-top: 8px; padding-bottom: 8px; line-height: 1.3; }
+.office-hours-window-fields .admin-primary { align-self: end; padding-top: 0; padding-bottom: 0; }
+.office-hours-booking-form > .admin-field { width: 100%; min-width: 0; box-sizing: border-box; }
+.office-hours-booking-form .admin-field textarea { display: block; width: 100%; max-width: 100%; min-width: 0; box-sizing: border-box; resize: vertical; }
+.office-hours-decision-actions textarea { resize: vertical; }
+.office-hours-form-footer small, .office-hours-window-row small { color: #647B91; }
+.office-hours-calendar-connected { color: #27764A; font-weight: 700; }
+.office-hours-inline-error { grid-column: 1 / -1; color: #9B3B35 !important; }
+.office-hours-window-row { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 12px 0; border-top: 1px solid #E5EDF2; }
+.office-hours-window-row > div { display: grid; gap: 4px; }
+.office-hours-window-row > div span, .office-hours-window-row small { color: #526B83; }
+.office-hours-window-row > .admin-remove { position: static; inset: auto; flex: 0 0 auto; padding: 8px 12px; border: 1px solid #C85F5F; border-radius: 7px; background: #fff; color: #A83232; white-space: nowrap; }
+.office-hours-window-row > .admin-remove:hover { background: #FFF1F1; color: #842525; }
+.office-hours-booking-list { display: grid; gap: 12px; }
+.office-hours-booking-card { padding: 14px; border: 1px solid #DCE5EE; border-radius: 9px; background: #fff; }
+.office-hours-booking-card p { margin: 10px 0 6px; white-space: pre-wrap; }
+.office-hours-booking-card > small { color: #647B91; }
+.office-hours-status { padding: 4px 9px; border-radius: 999px; background: #EDF2F7; color: #526B83; font-size: 12px; font-weight: 700; text-transform: capitalize; }
+.office-hours-status.status-pending, .office-hours-status.status-offered { background: #FFF4D9; color: #805C00; }
+.office-hours-status.status-accepted { background: #E4F5EA; color: #27764A; }
+.office-hours-status.status-rejected { background: #FCE9E8; color: #9B3B35; }
+.office-hours-reason { padding: 10px; border-left: 3px solid #D5A33A; background: #FFFAEF; }
+.office-hours-alternatives, .office-hours-decision-actions { display: grid; gap: 10px; margin-top: 12px; }
+.office-hours-alternatives { grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); }
+.office-hours-alternatives > strong { grid-column: 1 / -1; }
+.office-hours-decision-actions > div { display: flex; flex-wrap: wrap; gap: 8px; }
+.office-hours-decision-actions .office-hours-rejection-panel { display: grid; box-sizing: border-box; width: 100%; min-width: 0; gap: 14px; padding: 16px 0 4px; border-top: 1px solid #E5EDF2; }
+.office-hours-rejection-panel > .admin-field { width: 100%; min-width: 0; }
+.office-hours-rejection-panel > .admin-field textarea { display: block; width: 100%; max-width: 100%; min-width: 0; box-sizing: border-box; }
+.office-hours-hint { margin: 0; color: #526B83; font-size: .9rem; }
+.office-hours-alternative-browser { box-sizing: border-box; width: 100%; max-width: 100%; min-width: 0; margin: 0; padding: 12px; border: 1px solid #DCE5EE; border-radius: 10px; background: #F8FAFC; animation: office-hours-enter-right .2s ease-out; }
+.office-hours-weekday-list { display: grid; gap: 6px; }
+.office-hours-weekday-option { display: grid; box-sizing: border-box; grid-template-columns: minmax(0, 1fr) auto 20px; align-items: center; gap: 12px; width: 100%; min-width: 0; padding: 12px 14px; border: 1px solid #E1E8EF; border-radius: 8px; background: #fff; color: #243B53; text-align: left; cursor: pointer; }
+.office-hours-weekday-option:hover:not(:disabled) { border-color: #79AFC2; background: #F1F8FA; }
+.office-hours-weekday-option:disabled { color: #8A9AAA; cursor: not-allowed; background: #F3F5F7; }
+.office-hours-weekday-option small { color: #647B91; }
+.office-hours-day-slots { display: grid; gap: 12px; }
+.office-hours-day-slots-heading { display: flex; align-items: center; gap: 12px; color: #243B53; }
+.office-hours-week-slots { display: grid; gap: 9px; width: 100%; min-width: 0; }
+.office-hours-week-slots h5 { margin: 0; color: #243B53; font-size: 1rem; font-weight: 650; }
+.office-hours-slot-date-group { display: grid; gap: 7px; }
+.office-hours-slot-date-group h6 { margin: 0; color: #526B83; font-size: .88rem; font-weight: 600; }
+.office-hours-empty-week { margin: 0; color: #778A9B; font-size: .88rem; }
+.office-hours-student-picker { display: grid; gap: 10px; }
+.office-hours-student-picker > strong { color: #263D59; font-size: 14px; }
+.office-hours-student-time { box-sizing: border-box; min-width: 0; min-height: 38px; padding: 7px 9px; border: 1px solid #DCE5EE; border-radius: 7px; background: #fff; color: #647B91; font: inherit; font-size: .82rem; text-align: center; cursor: pointer; }
+.office-hours-student-time:hover { border-color: #79AFC2; background: #F5FAFB; }
+.office-hours-student-time.selected { border-color: #1687A5; background: #EFF8FA; color: #245367; box-shadow: 0 0 0 1px #1687A5; }
+.office-hours-back-button { padding: 7px 10px; border: 1px solid #CFDCE6; border-radius: 7px; background: #fff; color: #38556D; cursor: pointer; }
+.office-hours-slot-choices { display: grid; grid-template-columns: repeat(auto-fill, minmax(145px, 1fr)); gap: 7px; max-height: 300px; overflow-y: auto; }
+.office-hours-slot-choices label { position: relative; display: grid; grid-template-columns: 16px minmax(0, 1fr); align-items: center; gap: 7px; min-width: 0; min-height: 38px; margin: 0; padding: 7px 9px; border: 1px solid #DCE5EE; border-radius: 7px; background: #fff; cursor: pointer; }
+.office-hours-slot-choices label.selected { border-color: #1687A5; background: #EFF8FA; box-shadow: 0 0 0 1px #1687A5; }
+.office-hours-slot-choices label input { width: 14px; height: 14px; margin: 0; }
+.office-hours-slot-choices label span { display: grid; min-width: 0; gap: 5px; }
+.office-hours-slot-choices label strong { color: #647B91; font-size: .82rem; font-weight: 500; line-height: 1.3; }
+.office-hours-slot-choices label small { color: #647B91; }
+.office-hours-selection-count { justify-self: end; color: #526B83; }
+.office-hours-selection-notice { justify-self: end; color: #526B83; animation: office-hours-enter-right .15s ease-out; }
+.office-hours-decision-actions .office-hours-rejection-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+@keyframes office-hours-enter-right { from { opacity: .5; transform: translateX(18px); } to { opacity: 1; transform: translateX(0); } }
+.office-hours-booking-actions { display: flex; flex-direction: column; align-items: flex-end; justify-content: center; gap: 8px; flex-shrink: 0; }
+.office-hours-booking-actions .office-hours-delete-button { position: static; inset: auto; min-height: 36px; padding: 7px 12px; border: 1px solid #c85f5f; background: transparent; color: #a83232; }
+.office-hours-booking-actions .office-hours-delete-button:hover { background: #fff1f1; color: #842525; }
+.office-hours-alternative-summary { color: #526B83; }
+@media (max-width: 720px) {
+  .office-hours-window-fields { grid-template-columns: 1fr 1fr; }
+  .office-hours-window-fields .admin-primary { grid-column: 1 / -1; }
+  .office-hours-booking-top, .office-hours-calendar-card, .office-hours-window-row { align-items: flex-start; flex-direction: column; }
+  .office-hours-booking-actions { width: 100%; align-items: flex-start; }
+  .office-hours-heading { align-items: flex-start; }
+  .office-hours-slot-choices { grid-template-columns: repeat(auto-fill, minmax(135px, 1fr)); }
+}
+@media (max-width: 480px) { .office-hours-slot-choices { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

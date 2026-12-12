@@ -12,6 +12,7 @@ const { listMySchedulingRequests } = require('../controllers/studentSchedulingRe
 const { getPaymentOptions, payExtraHours, deferExtraHours, retryGatewayPayment, getExtraHoursHistory, listMyApprovedExtraHours, getApprovedExtraHours, downloadSettlementDocument, confirmStripeCheckoutReturn } = require('../controllers/extraHoursPaymentController');
 const { listStudentScheduleHistory } = require('../controllers/scheduleHistoryController');
 const { getMyAcceptedGraduationPlan } = require('../controllers/graduationPlanController');
+const { listAvailability, createBooking, listStudentBookings, chooseAlternative, deleteStudentBooking } = require('../controllers/officeHoursController');
 const {
   getTranscript,
   downloadTranscriptPdf,
@@ -35,6 +36,11 @@ router.get(
 // Must stay above '/:studentId' so "extra-hours" is not read as a student ID.
 router.get('/extra-hours/approved', protect, allowRoles('advisingStudent'), listMyApprovedExtraHours);
 router.get('/me/graduation-plan', protect, allowRoles('advisingStudent'), getMyAcceptedGraduationPlan);
+router.get('/me/office-hours/availability', protect, allowRoles('advisingStudent'), listAvailability);
+router.post('/me/office-hours/bookings', protect, allowRoles('advisingStudent'), createBooking);
+router.get('/me/office-hours/bookings', protect, allowRoles('advisingStudent'), listStudentBookings);
+router.patch('/me/office-hours/bookings/:bookingId/alternative', protect, allowRoles('advisingStudent'), chooseAlternative);
+router.delete('/me/office-hours/bookings/:bookingId', protect, allowRoles('advisingStudent'), deleteStudentBooking);
 router.get('/extra-hours/:requestId', protect, allowRoles('advisingStudent'), getApprovedExtraHours);
 
 // Must stay above '/:studentId' so "advising-roster" is not read as a student ID.
