@@ -1,6 +1,9 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { advisorApi } from '../services/api.js';
 import { useConfirmation } from '../components/ConfirmationProvider.jsx';
+import GpaEstimateDrawer from '../components/GpaEstimateDrawer.jsx';
+import { useStudentGpa } from '../hooks/useGpa.js';
+import { uniqueCourses } from '../utils/gpa.js';
 
 export default function GraduationPlan({ student, onBack }) {
   const { requestConfirmation } = useConfirmation();
@@ -14,6 +17,8 @@ export default function GraduationPlan({ student, onBack }) {
   const [exitReason, setExitReason] = useState('');
   const [exitMessage, setExitMessage] = useState('');
   const [exitBusy, setExitBusy] = useState(false);
+  const [predictOpen, setPredictOpen] = useState(false);
+  const gpaReport = useStudentGpa(student?.id || '');
 
   // Loading never clears a message the caller has just set (for example "Graduation plan saved").
   const load = async (keepMessage) => {
@@ -151,7 +156,7 @@ export default function GraduationPlan({ student, onBack }) {
           })}
           {!data.remaining.length && <p>All required courses are completed or covered by an approved exit exam.</p>}
         </div>
-        <div className="graduation-terms">{coursesByTerm.map((term) => <article className="admin-card" key={term._id}><h3>{term.name} · {term.season}</h3><p>{creditsFor(term._id)} / {data.allowedCreditHours} credit hours</p>{term.courses.map((course) => <div key={course._id}>{course.code} · {course.name} ({course.creditHours} credits)</div>)}{!term.courses.length && <small>No courses assigned</small>}</article>)}</div>
+        <div className="graduation-terms">{coursesByTerm.map((term) => <article className="admin-card" key={term._id}><h3>{term.name} · {term.season}</h3>{term._id === coursesByTerm[0]?._id && gpaReport.data && term.courses.length > 0 && <button type="button" className="admin-primary" onClick={() => setPredictOpen(true)}>Predict GPA</button>}<p>{creditsFor(term._id)} / {data.allowedCreditHours} credit hours</p>{term.courses.map((course) => <div key={course._id}>{course.code} · {course.name} ({course.creditHours} credits)</div>)}{!term.courses.length && <small>No courses assigned</small>}</article>)}</div>
         <div className="graduation-plan-action-bar">
           <div className="graduation-plan-destructive-actions">
             {data.plan && <button className="admin-danger" disabled={busy} type="button" onClick={deleteDraft}>Delete draft</button>}
@@ -166,5 +171,6 @@ export default function GraduationPlan({ student, onBack }) {
         {message && <div ref={feedbackRef} className={`admin-message graduation-feedback ${messageType === 'error' ? 'is-error' : 'is-status'}`} role={messageType === 'error' ? 'alert' : 'status'}>{message}</div>}
       </form>
     </>}
+    {predictOpen && coursesByTerm[0] && <GpaEstimateDrawer open={predictOpen} onClose={() => setPredictOpen(false)} eyebrow={`PREDICTION · ${String(coursesByTerm[0].name || '').toUpperCase()}`} title="Predict next term" intro={`${student.fullName}'s planned courses for the next term. Assume a grade for each one. Nothing is saved.`} courses={uniqueCourses(coursesByTerm[0].courses)} gpa={gpaReport.data} />}
   </section>;
 }

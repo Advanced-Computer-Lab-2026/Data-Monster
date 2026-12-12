@@ -1,11 +1,14 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { studentsApi } from '../services/api.js';
 import { formatScheduleTime } from '../utils/scheduleCalendar.js';
+import GpaEstimateDrawer from '../components/GpaEstimateDrawer.jsx';
+import { useStudentGpa } from '../hooks/useGpa.js';
+import { uniqueCourses } from '../utils/gpa.js';
 
-export function RegisteredCoursesList({ schedule }) {
+export function RegisteredCoursesList({ schedule, headerAction = null }) {
   const totalCredits = Number(schedule?.totalCreditHours || 0);
   return <section className="admin-card registered-courses-card">
-    <div className="registered-courses-card-heading"><div><h3>Registered courses</h3>{schedule?.bachelorProjectSeason && <span>Bachelor project · {schedule.bachelorProjectSeason}</span>}</div><div className="registered-credit-total"><strong>{totalCredits}</strong><span>credit hours</span></div></div>
+    <div className="registered-courses-card-heading"><div><h3>Registered courses</h3>{schedule?.bachelorProjectSeason && <span>Bachelor project · {schedule.bachelorProjectSeason}</span>}</div><div className="gpa-estimate-button"><div className="registered-credit-total"><strong>{totalCredits}</strong><span>credit hours</span></div>{headerAction}</div></div>
     {schedule?.additionalCourses?.length > 0 && <div className="registered-additional-courses"><strong>Additional courses</strong><span>{schedule.additionalCourses.map((course) => course.code).join(', ')} · {schedule.additionalCoursesApprovalStatus}</span></div>}
       {schedule.entries?.length ? <div className="admin-table-wrap registered-courses-table-wrap"><table className="admin-table registered-course-table"><thead><tr><th>Course</th><th>Credits</th><th>Session</th><th>Group</th><th>Day and time</th><th>Room</th></tr></thead><tbody>
       {schedule.entries.map((entry, index) => <tr key={`${entry.courseCode}-${entry.slot.type}-${index}`}><td data-label="Course"><strong>{entry.courseCode}</strong><span className="registered-course-name">{entry.courseName}</span></td><td data-label="Credits">{entry.creditHours}</td><td data-label="Session"><span className="registered-session-badge">{entry.slot.type}</span></td><td data-label="Group">{entry.slot.groupNumber}</td><td data-label="Day and time" className="registered-course-time">{entry.slot.day}<span>{formatScheduleTime(entry.slot.startTime)}–{formatScheduleTime(entry.slot.endTime)}</span></td><td data-label="Room">{entry.slot.room || '—'}</td></tr>)}
@@ -22,6 +25,9 @@ export default function RegisteredCourses({ user }) {
   const [message, setMessage] = useState('Loading registered courses…');
   const [loading, setLoading] = useState(true);
   const requestSequence = useRef(0);
+  const [estimateOpen, setEstimateOpen] = useState(false);
+  const gpaReport = useStudentGpa(isStudent ? 'me' : '');
+  const estimateCourses = uniqueCourses(schedule?.entries || []);
 
   const loadSchedule = useCallback(async (studentId = '') => {
     const sequence = ++requestSequence.current;
@@ -72,7 +78,8 @@ export default function RegisteredCourses({ user }) {
     {loading && <p role="status">Loading registered courses…</p>}
     {schedule && <>
       {schedule.periodLimitIssues?.length > 0 && <div className="admin-message schedule-period-limit-error" role="status">This existing schedule exceeds the daily limit and is displayed in full while it is corrected: {schedule.periodLimitIssues.map((issue) => `${issue.day} (${issue.count})`).join(', ')}.</div>}
-      <RegisteredCoursesList schedule={schedule} />
+      <RegisteredCoursesList schedule={schedule} headerAction={isStudent && gpaReport.data && estimateCourses.length > 0 ? <button type="button" className="admin-primary" onClick={() => setEstimateOpen(true)}>Estimate GPA</button> : null} />
+      <GpaEstimateDrawer open={estimateOpen} onClose={() => setEstimateOpen(false)} eyebrow={`WHAT-IF${schedule.term?.name ? ` · ${String(schedule.term.name).toUpperCase()}` : ''}`} title="Estimate your GPA" intro="Pick the grade you expect in each course. Nothing is saved." courses={estimateCourses} gpa={gpaReport.data} />
     </>}
   </section>;
 }
