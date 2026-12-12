@@ -36,9 +36,9 @@ exports.callback = async (req, res) => {
   try {
     if (req.query.error) return res.status(400).send(oauthResultPage('cancelled', 'Google Calendar authorization was cancelled. You can close this window.'));
     const { userId } = readState(req.query.state); const refreshToken = await exchangeCode(req.query.code);
-    const user = await User.findOneAndUpdate({ _id: userId, role: { $in: ['normalStudent', 'advisingStudent'] } },
+    const user = await User.findOneAndUpdate({ _id: userId, role: { $in: ['normalStudent', 'advisingStudent', 'advisor'] } },
       { $set: { 'googleCalendar.refreshToken': encrypt(refreshToken), 'googleCalendar.connectedAt': new Date() } });
-    if (!user) return res.status(404).send('Student account not found. You can close this window.');
+    if (!user) return res.status(404).send('Account not found. You can close this window.');
     res.send(oauthResultPage('success', 'Google Calendar connected. Return to the app and sync your schedule.'));
   } catch (error) { console.error('Google Calendar OAuth failed:', error.response?.data?.error_description || error.response?.data?.error || error.message); res.status(400).send(oauthResultPage('error', 'Unable to connect Google Calendar. Return to the app and try again.')); }
 };

@@ -21,6 +21,7 @@
     "test:reqs": "node scripts/requirementsApiCheck.js",
     "test:requirement-workflows": "node scripts/requirementWorkflowCheck.js",
     "test:graduation": "node --test tests/graduationPlan.test.js",
+    "test:gpa": "node --test tests/gpaCalculator.test.js",
     "test:schedule-periods": "node --test tests/schedulePeriods.test.js",
     "test:room-codes": "node --test tests/roomCode.test.js",
     "audit:schedule-periods": "node scripts/auditSchedulePeriods.js",
