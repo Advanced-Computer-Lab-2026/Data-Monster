@@ -17,6 +17,7 @@ import RegisteredCourses from './RegisteredCourses.jsx';
 import ScheduleSwap from './ScheduleSwap.jsx';
 import SlotChange from './SlotChange.jsx';
 import SchedulingPreferences from './SchedulingPreferences.jsx';
+import OfficeHours from './OfficeHours.jsx';
 import useDialogFocus from '../hooks/useDialogFocus.js';
 import AsyncState from '../components/AsyncState.jsx';
 
@@ -406,7 +407,7 @@ export default function Schedules({ user, initialStudentTab = 'schedule' }) {
   const googleCalendarToolbar = <GoogleCalendarButton calendar={googleCalendar} syncEnabled={schedule?.status === 'processed'} />;
   const studentTabOrder = isNormalStudent
     ? ['schedule', 'requests', 'registered-courses', 'schedule-swap']
-    : ['schedule', 'requests', 'registered-courses', 'slot-changes', 'preferences'];
+    : ['schedule', 'requests', 'registered-courses', 'slot-changes', 'preferences', 'office-hours'];
   const handleStudentTabKeyDown = (event) => {
     const tabs = [...event.currentTarget.parentElement.querySelectorAll('[role="tab"]')];
     const currentIndex = tabs.indexOf(event.currentTarget);
@@ -446,7 +447,7 @@ export default function Schedules({ user, initialStudentTab = 'schedule' }) {
     {isStudent && <div className="student-schedule-toolbar">
       <div className="schedule-workspace-tabs student-schedule-tabs" role="tablist" aria-label="Student schedule pages">
         {studentTabOrder.map((tabKey) => {
-          const labels = { schedule: 'My Schedule', requests: 'My Requests', 'registered-courses': 'Registered Courses', 'schedule-swap': 'Schedule Swap', 'slot-changes': 'Slot Change', preferences: 'Scheduling Preferences' };
+          const labels = { schedule: 'My Schedule', requests: 'My Requests', 'registered-courses': 'Registered Courses', 'schedule-swap': 'Schedule Swap', 'slot-changes': 'Slot Change', preferences: 'Scheduling Preferences', 'office-hours': 'Advisor Appointments' };
           const tabId = `student-${tabKey}-tab`;
           return <button key={tabKey} id={tabId} data-tab-key={tabKey} type="button" role="tab" aria-controls={`student-${tabKey}-panel`} aria-selected={activeStudentTab === tabKey} tabIndex={activeStudentTab === tabKey ? 0 : -1} onKeyDown={handleStudentTabKeyDown} onClick={() => setActiveStudentTab(tabKey)}>{labels[tabKey]}</button>;
         })}
@@ -461,6 +462,7 @@ export default function Schedules({ user, initialStudentTab = 'schedule' }) {
       <>
         <button id="schedule-draft-tab" type="button" role="tab" aria-controls="schedule-draft-panel" aria-selected={activeStaffSection === 'draft'} tabIndex={activeStaffSection === 'draft' ? 0 : -1} onKeyDown={handleStaffTabKeyDown} onClick={() => setActiveStaffSection('draft')}>Draft &amp; Review</button>
         <button id="schedule-view-tab" type="button" role="tab" aria-controls="student-schedule-lookup-panel" aria-selected={activeStaffSection === 'student-schedules'} tabIndex={activeStaffSection === 'student-schedules' ? 0 : -1} onKeyDown={handleStaffTabKeyDown} onClick={() => setActiveStaffSection('student-schedules')}>Student Schedules</button>
+        {user.role === 'advisor' && <button id="schedule-office-hours-tab" type="button" role="tab" aria-controls="advisor-office-hours-panel" aria-selected={activeStaffSection === 'office-hours'} tabIndex={activeStaffSection === 'office-hours' ? 0 : -1} onKeyDown={handleStaffTabKeyDown} onClick={() => setActiveStaffSection('office-hours')}>Advisor Appointments</button>}
         {isCoordinator && <button id="schedule-templates-tab" type="button" role="tab" aria-controls="schedule-templates-panel" aria-selected={activeStaffSection === 'templates'} tabIndex={activeStaffSection === 'templates' ? 0 : -1} onKeyDown={handleStaffTabKeyDown} onClick={() => setActiveStaffSection('templates')}>Templates</button>}
       </>
     </div>}
@@ -508,6 +510,7 @@ export default function Schedules({ user, initialStudentTab = 'schedule' }) {
       </div>}
       <div className="schedule-management-card-stack"><div hidden={activeStaffSection === 'draft-editor'} className="schedule-tab-panel"><AdvisingScheduleAssignment studentId={advisingStudentId} termId={draftReviewTermId} key={`assignment-${advisingStudentId}-${draftReviewTermId}`} /></div><AdvisingDraftPanel studentId={advisingStudentId} termId={draftReviewTermId} studentSummary={selectedAdvisingStudent} key={`draft-${advisingStudentId}-${draftReviewTermId}`} onScheduleUpdated={showUpdatedStudentSchedule} onEditorOpenChange={handleDraftEditorChange} canProcessSchedule canRequestMandatoryRemoval={user.role === 'advisor'} /><div hidden={activeStaffSection === 'draft-editor'} className="schedule-tab-panel"><AdvisorPreferencesPanel student={selectedAdvisingStudent} termId={draftReviewTermId} key={`preferences-${advisingStudentId}-${draftReviewTermId}`} /></div></div>
     </section>}
+    {user.role === 'advisor' && <section id="advisor-office-hours-panel" role="tabpanel" tabIndex={0} hidden={activeStaffSection !== 'office-hours'} className="schedule-management-section schedule-tab-panel" aria-labelledby="schedule-office-hours-tab"><OfficeHours user={user} /></section>}
     {isCoordinator && <section id="schedule-templates-panel" role="tabpanel" tabIndex={0} hidden={activeStaffSection !== 'templates'} className="schedule-management-section schedule-tab-panel" aria-labelledby="schedule-templates-tab">
       <header className="schedule-management-section-heading"><div><span className="admin-eyebrow">COORDINATOR TOOLS</span><h3 id="standard-schedules-heading">Standard schedule templates</h3><p>Create and update templates for a major, semester, study group and academic term.</p></div></header>
       <div className="schedule-management-card-stack schedule-template-actions">
@@ -639,6 +642,7 @@ export default function Schedules({ user, initialStudentTab = 'schedule' }) {
       {!isNormalStudent && <>
         <section id="student-slot-changes-panel" role="tabpanel" tabIndex={0} hidden={activeStudentTab !== 'slot-changes'} className="schedule-student-tab-panel" aria-labelledby="student-slot-changes-tab"><SlotChange user={user} /></section>
         <section id="student-preferences-panel" role="tabpanel" tabIndex={0} hidden={activeStudentTab !== 'preferences'} className="schedule-student-tab-panel" aria-labelledby="student-preferences-tab"><SchedulingPreferences /></section>
+        <section id="student-office-hours-panel" role="tabpanel" tabIndex={0} hidden={activeStudentTab !== 'office-hours'} className="schedule-student-tab-panel" aria-labelledby="student-office-hours-tab"><OfficeHours user={user} /></section>
       </>}
     </>}
   </section>;

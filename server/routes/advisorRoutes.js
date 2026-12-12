@@ -5,6 +5,7 @@ const { listAdvisorSlotChanges, decideSlotChange } = require('../controllers/wor
 const { getGraduationPlanOptions, saveGraduationPlan, deleteGraduationPlan, submitGraduationPlan, createExitExamRequest, listSubmittedGraduationPlans, getSubmittedGraduationPlan } = require('../controllers/graduationPlanController');
 const { createMandatoryRemovalRequest, listMandatoryRemovalRequests } = require('../controllers/mandatoryRemovalController');
 const { getExtraHoursOptions, createExtraHoursRequest, listAdvisorExtraHoursRequests, withdrawExtraHoursRequest } = require('../controllers/extraHoursRequestController');
+const { listWindows, createWindow, deleteWindow, listAdvisorBookings, decideBooking, deleteAdvisorBooking } = require('../controllers/officeHoursController');
 
 const router = express.Router();
 
@@ -28,5 +29,11 @@ router.get('/advising-students/:studentId/extra-hours-options', getExtraHoursOpt
 router.post('/advising-students/:studentId/extra-hours-requests', createExtraHoursRequest);
 router.get('/extra-hours-requests', listAdvisorExtraHoursRequests); // Req 96
 router.patch('/extra-hours-requests/:requestId/withdraw', withdrawExtraHoursRequest); // Req 96
+router.get('/office-hours/windows', listWindows);
+router.post('/office-hours/windows', createWindow);
+router.delete('/office-hours/windows/:windowId', deleteWindow);
+router.get('/office-hours/bookings', listAdvisorBookings);
+router.patch('/office-hours/bookings/:bookingId/decision', decideBooking);
+router.delete('/office-hours/bookings/:bookingId', deleteAdvisorBooking);
 
 module.exports = router;

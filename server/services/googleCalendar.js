@@ -31,7 +31,7 @@ exports.readState = (state) => {
 exports.authorizationUrl = (state) => {
   const { clientId, redirectUri } = config(); const url = new URL('https://accounts.google.com/o/oauth2/v2/auth');
   url.search = new URLSearchParams({ client_id: clientId, redirect_uri: redirectUri, response_type: 'code',
-    scope: 'https://www.googleapis.com/auth/calendar.events', access_type: 'offline', prompt: 'consent', state }).toString();
+    scope: 'https://www.googleapis.com/auth/calendar.events https://www.googleapis.com/auth/calendar.events.freebusy', access_type: 'offline', prompt: 'consent', state }).toString();
   return url.toString();
 };
 exports.exchangeCode = async (code) => {
