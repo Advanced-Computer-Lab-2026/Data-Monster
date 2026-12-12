@@ -7,6 +7,9 @@ import ExtraHoursRequestPanel from './ExtraHoursRequestPanel.jsx';
 import FilterMenu, { ActiveFilterChips } from '../components/FilterMenu.jsx';
 import useDialogFocus from '../hooks/useDialogFocus.js';
 import ShowMoreList from '../components/ShowMoreList.jsx';
+import GpaBadge from '../components/GpaBadge.jsx';
+import { useGpaOverview, useStudentGpa } from '../hooks/useGpa.js';
+import { formatGpa } from '../utils/gpa.js';
 
 // A plain text box (written with createElement so this file can be shared as text in chat).
 const TextInput = (props) => React.createElement('input', props);
@@ -27,6 +30,10 @@ export default function AdvisorStudents({ user }) {
   const [draftFilters, setDraftFilters] = useState(emptyFilters);
   const [students, setStudents] = useState([]);
   const [selectedStudent, setSelectedStudent] = useState(null);
+  // Only the advisor's own assigned students are in the overview, so others get no badge.
+  const gpaOverview = useGpaOverview(true);
+  const gpaFor = (student) => gpaOverview.get(String(student?.id)) || gpaOverview.get(String(student?.studentId)) || null;
+  const selectedGpa = useStudentGpa(selectedStudent && gpaFor(selectedStudent) ? selectedStudent.id : '');
   const [message, setMessage] = useState('');
   const [loading, setLoading] = useState(false);
   const [showGraduationPlan, setShowGraduationPlan] = useState(false);
@@ -132,7 +139,7 @@ export default function AdvisorStudents({ user }) {
       <div className="advisor-students-list-heading"><h3>Advising students</h3><span>{students.length} result{students.length === 1 ? '' : 's'}</span></div>
       <ShowMoreList items={students} className="advisor-student-list" label="students" renderItem={(student) => <article className="advisor-student-row" key={student.id}>
           <div className="advisor-student-identity"><strong>{student.fullName}</strong><span>{student.studentId || 'ID unavailable'} · {student.major || 'Major unavailable'}</span></div>
-          <span className="advisor-student-status">{student.scheduleStatus || student.workflowStatus || 'Status unavailable'}</span>
+          <span className="advisor-student-status">{student.scheduleStatus || student.workflowStatus || 'Status unavailable'}<GpaBadge className="gpa-row-badge" status={gpaFor(student)?.status} gpa={gpaFor(student)?.calculated} /></span>
           <button className="admin-secondary" type="button" onClick={() => openStudent(student)} aria-label={`View details for ${student.fullName}`}>View details</button>
         </article>} />
       {!students.length && <div className="advisor-students-empty" role="status"><strong>{loading ? 'Loading students…' : 'No students found'}</strong>{!loading && <span>Try changing your search or filters.</span>}</div>}
@@ -150,6 +157,14 @@ export default function AdvisorStudents({ user }) {
               <section className="admin-card advisor-student-profile-card" aria-label="Student profile">
                 <div className="advisor-student-profile-top"><span className="advisor-student-avatar" aria-hidden="true">{selectedStudent.fullName?.split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]).join('').toUpperCase() || 'S'}</span><div><span className="admin-eyebrow">STUDENT PROFILE</span><h3>{selectedStudent.fullName}</h3><p>{selectedStudent.studentId || 'ID unavailable'} · {selectedStudent.email}</p></div><span className="advisor-student-profile-status">{selectedStudent.scheduleStatus || selectedStudent.workflowStatus || 'Status unavailable'}</span></div>
                 <dl className="advisor-student-details-grid"><div><dt>Major</dt><dd>{selectedStudent.major || 'Not available'}</dd></div><div><dt>Current semester</dt><dd>{selectedStudent.currentSemester || 'Not available'}</dd></div><div><dt>Study group</dt><dd>{selectedStudent.studyGroup || 'Not available'}</dd></div><div><dt>Academic standing</dt><dd>{selectedStudent.academicStanding || 'Not available'}</dd></div><div><dt>Assigned advisor</dt><dd>{selectedStudent.assignedAdvisor?.fullName || selectedStudent.assignedAdvisorEmail || 'Not assigned'}</dd></div><div><dt>Blocking step</dt><dd>{selectedStudent.blockingStep || 'None'}</dd></div><div><dt>Last updated</dt><dd>{formatDate(selectedStudent.updatedAt)}</dd></div></dl>
+                {isMyStudent && selectedGpa.data && <section className={`gpa-advisor-panel${['probation', 'atRisk'].includes(selectedGpa.data.status?.key) ? '' : ' is-calm'}`} aria-label="Calculated GPA">
+                  <strong>Calculated GPA {formatGpa(selectedGpa.data.calculated)} · {selectedGpa.data.status?.label} <span className="gpa-term-chip">(recorded {formatGpa(selectedGpa.data.stored)})</span></strong>
+                  <span>{!selectedGpa.data.probationTarget ? 'No current-term courses are recorded yet, so there is no probation target.'
+                    : selectedGpa.data.probationTarget.state === 'target' ? `Needs an average better than ${formatGpa(selectedGpa.data.probationTarget.requiredBelow)} over ${selectedGpa.data.probationTarget.currentHours} hours this term to stay below 3.71.`
+                      : selectedGpa.data.probationTarget.state === 'unreachable' ? `Even top grades over ${selectedGpa.data.probationTarget.currentHours} hours this term cannot bring the GPA below 3.71 yet.`
+                        : `Passing this term's ${selectedGpa.data.probationTarget.currentHours} hours keeps the GPA below 3.71.`}</span>
+                  <span className="gpa-term-chip">Advisory only. The full GPA summary is on the Transcript page.</span>
+                </section>}
                 <div className="advisor-student-profile-actions">{isMyStudent ? <button className="admin-primary" type="button" onClick={() => setShowGraduationPlan(true)}>Open graduation plan</button> : <span className="advisor-student-readonly">Actions are available for students assigned to you.</span>}</div>
               </section>
               {isMyStudent && <div className="advisor-student-service-sections"><ExtraHoursRequestPanel student={selectedStudent} /><SlotChangeRequestsPanel mode="staff" studentId={selectedStudent.studentId} /></div>}

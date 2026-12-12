@@ -3,6 +3,9 @@ import api, { studentsApi } from '../services/api.js';
 import { formatScheduleTime } from '../utils/scheduleCalendar.js';
 import { getNotificationDueDate, getNotificationType, getUnreadNotificationCount, getUpcomingClasses, normalizeSemesterText, notificationNeedsAction, relativeTime, studyGroupLabel } from '../utils/studentDashboard.js';
 import ShowMoreList from '../components/ShowMoreList.jsx';
+import GpaBadge from '../components/GpaBadge.jsx';
+import { useStudentGpa } from '../hooks/useGpa.js';
+import { formatGpa } from '../utils/gpa.js';
 
 const pendingStatus = (status) => ['open', 'pending', 'requiresaction'].includes(String(status || '').replace(/\s/g, '').toLowerCase());
 const nameInitials = (name) => {
@@ -57,6 +60,7 @@ function notificationDestination(item, role) {
 
 export default function StudentDashboard({ user, onNavigate, notifications = [], notificationsLoading = false, notificationError = '', onNotificationUpdated }) {
   const [profile, setProfile] = useState(user || null);
+  const gpaReport = useStudentGpa('me');
   const [schedule, setSchedule] = useState(null);
   const [requests, setRequests] = useState([]);
   const [loadError, setLoadError] = useState('');
@@ -113,7 +117,9 @@ export default function StudentDashboard({ user, onNavigate, notifications = [],
       : `In ${item.daysAhead} days`;
   const studyGroup = studyGroupLabel(profile?.studyGroup);
   const metrics = [
-    { label: 'Current GPA', value: profile?.gpa != null ? Number(profile.gpa).toFixed(2) : '—', icon: 'gpa', tone: 'navy', primary: true },
+    gpaReport.data && gpaReport.data.calculated !== null
+      ? { label: 'Current GPA', value: formatGpa(gpaReport.data.calculated), helper: `Recorded ${formatGpa(profile?.gpa ?? gpaReport.data.stored)}`, badge: gpaReport.data.status, icon: 'gpa', tone: 'navy', primary: true, page: 'transcript' }
+      : { label: 'Current GPA', value: profile?.gpa != null ? Number(profile.gpa).toFixed(2) : '—', icon: 'gpa', tone: 'navy', primary: true, page: 'transcript' },
     { label: 'Study semester', value: profile?.currentSemester ? `Semester ${profile.currentSemester}` : '—', icon: 'semester', tone: 'teal' },
     // TODO: the standard student schedule response does not include the student's allowed credit-hour maximum.
     { label: 'Registered credits', value: schedule ? `${Number(schedule.totalCreditHours || 0)} credits` : '—', helper: null, icon: 'credits', tone: 'blue', page: 'registered-courses' },
@@ -157,7 +163,7 @@ export default function StudentDashboard({ user, onNavigate, notifications = [],
     <section className="student-dashboard-overview" aria-label="Academic overview">
       {metrics.map((metric) => {
         const className = `student-dashboard-metric tone-${metric.tone}${metric.primary ? ' is-primary' : ''}`;
-        const content = <><span className="student-dashboard-metric-icon"><MetricIcon kind={metric.icon} /></span><span className="student-dashboard-metric-copy"><span>{metric.label}</span><strong>{metric.value}</strong>{metric.helper && <small>{metric.helper}</small>}</span></>;
+        const content = <><span className="student-dashboard-metric-icon"><MetricIcon kind={metric.icon} /></span><span className="student-dashboard-metric-copy"><span>{metric.label}</span><strong>{metric.value}</strong>{metric.helper && <small>{metric.helper}</small>}{metric.badge && <GpaBadge className="gpa-metric-badge" status={metric.badge}>{metric.badge.label}{['probation', 'atRisk'].includes(metric.badge.key) ? ' · view targets →' : ''}</GpaBadge>}</span></>;
         return metric.page
           ? <button type="button" className={className} key={metric.label} onClick={() => onNavigate(metric.page)} aria-label={`${metric.label}: ${metric.value}${metric.helper ? `. ${metric.helper}` : ''}`}>{content}</button>
           : <div className={className} key={metric.label}>{content}</div>;

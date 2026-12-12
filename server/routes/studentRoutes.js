@@ -17,6 +17,7 @@ const {
   downloadTranscriptPdf,
   listAdvisingRoster
 } = require('../controllers/transcriptController');
+const { getMyGpa, getStudentGpa, getGpaOverview } = require('../controllers/gpaController');
 const {
   protect,
   allowRoles
@@ -36,6 +37,10 @@ router.get(
 router.get('/extra-hours/approved', protect, allowRoles('advisingStudent'), listMyApprovedExtraHours);
 router.get('/me/graduation-plan', protect, allowRoles('advisingStudent'), getMyAcceptedGraduationPlan);
 router.get('/extra-hours/:requestId', protect, allowRoles('advisingStudent'), getApprovedExtraHours);
+
+// GPA calculator. These must stay above '/:studentId' so "me" and "gpa-overview" are not read as student IDs.
+router.get('/me/gpa', protect, allowRoles('normalStudent', 'advisingStudent'), getMyGpa);
+router.get('/gpa-overview', protect, allowRoles('advisor', 'coordinator', 'administrator'), getGpaOverview);
 
 // Must stay above '/:studentId' so "advising-roster" is not read as a student ID.
 router.get(
@@ -71,6 +76,9 @@ router.get('/extra-hours/:requestId/checkout-return', protect, allowRoles('advis
 router.post('/extra-hours/:requestId/defer', protect, allowRoles('advisingStudent'), deferExtraHours);
 router.post('/extra-hours/:requestId/retry-gateway', protect, allowRoles('advisingStudent'), retryGatewayPayment);
 router.get('/extra-hours/:requestId/history', protect, allowRoles('advisingStudent', 'advisor', 'coordinator', 'administrator'), getExtraHoursHistory);
+
+// GPA calculator: calculated GPA, per-term GPA, probation target and honors progress
+router.get('/:studentId/gpa', protect, allowRoles('normalStudent', 'advisingStudent', 'advisor', 'coordinator', 'administrator'), getStudentGpa);
 
 // Req 55 - view the transcript for an attended academic year
 router.get(

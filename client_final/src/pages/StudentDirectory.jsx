@@ -5,6 +5,16 @@ import AcademicHistory from './AcademicHistory.jsx';
 import useDialogFocus from '../hooks/useDialogFocus.js';
 import ShowMoreList from '../components/ShowMoreList.jsx';
 import { useConfirmation } from '../components/ConfirmationProvider.jsx';
+import GpaBadge from '../components/GpaBadge.jsx';
+import { useGpaOverview } from '../hooks/useGpa.js';
+import { formatGpa, PROBATION_CUTOFF } from '../utils/gpa.js';
+
+const gpaStatusOptions = [
+  { value: 'flagged', label: 'At risk or probation warning', keys: ['probation', 'atRisk'] },
+  { value: 'probation', label: 'Probation warning (3.71+)', keys: ['probation'] },
+  { value: 'atRisk', label: 'At risk (3.50–3.70)', keys: ['atRisk'] },
+  { value: 'honors', label: 'On track for honors (0.9 or better)', keys: ['honors'] }
+];
 
 const emptyFilters = {
   search: '',
@@ -15,7 +25,8 @@ const emptyFilters = {
   academicStanding: '',
   workflowStatus: '',
   blockingStep: '',
-  accountStatus: ''
+  accountStatus: '',
+  gpaStatus: ''
 };
 
 const workflowStatusOptions = [
@@ -141,6 +152,13 @@ export default function StudentDirectory() {
   const [statusBusy, setStatusBusy] = useState(false);
   const { requestConfirmation } = useConfirmation();
   const dialogRef = useDialogFocus(Boolean(selectedId), () => setSelectedId(''));
+  const gpaOverview = useGpaOverview(true);
+  const gpaFor = (student) => gpaOverview.get(String(student?.id)) || gpaOverview.get(String(student?.studentId)) || null;
+  const gpaOption = gpaStatusOptions.find((option) => option.value === appliedFilters.gpaStatus);
+  const visibleStudents = gpaOption
+    ? students.filter((student) => gpaOption.keys.includes(gpaFor(student)?.status?.key))
+      .sort((a, b) => (gpaOption.value === 'honors' ? 1 : -1) * ((gpaFor(a)?.calculated ?? 0) - (gpaFor(b)?.calculated ?? 0)))
+    : students;
 
   const loadStudents = useCallback(async () => {
     setLoading(true);
@@ -148,7 +166,7 @@ export default function StudentDirectory() {
 
     try {
       const params = Object.fromEntries(
-        Object.entries(appliedFilters).filter(([, value]) => value)
+        Object.entries(appliedFilters).filter(([key, value]) => value && key !== 'gpaStatus')
       );
 
       const response = await studentsApi.get('/', { params });
@@ -288,7 +306,7 @@ export default function StudentDirectory() {
     setDetailsLoading(false);
   };
   const activeFilterItems = Object.entries(appliedFilters).filter(([, value]) => value).map(([key, value]) => ({
-    key, label: ({ search: 'Search', studentType: 'Student type', advisor: 'Advisor', major: 'Major', currentSemester: 'Semester', academicStanding: 'Standing', workflowStatus: 'Workflow', blockingStep: 'Blocking step', accountStatus: 'Account' })[key], value,
+    key, label: ({ search: 'Search', studentType: 'Student type', advisor: 'Advisor', major: 'Major', currentSemester: 'Semester', academicStanding: 'Standing', workflowStatus: 'Workflow', blockingStep: 'Blocking step', accountStatus: 'Account', gpaStatus: 'GPA status' })[key], value: key === 'gpaStatus' ? (gpaStatusOptions.find((option) => option.value === value)?.label || value) : value,
     onRemove: () => { const next = { ...appliedFilters, [key]: '' }; setFilters(next); setAppliedFilters(next); setSelectedId(''); setStudentDetails(null); }
   }));
 
@@ -385,6 +403,19 @@ export default function StudentDirectory() {
           </select>
         </label>
 
+        <label className="admin-field">
+          GPA status
+          <select
+            value={filters.gpaStatus}
+            onChange={(event) =>
+              updateFilter('gpaStatus', event.target.value)
+            }
+          >
+            <option value="">All students</option>
+            {gpaStatusOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+          </select>
+        </label>
+
         <div className="admin-field">
           <label htmlFor="student-workflow-status-filter">Workflow status</label>
           <SearchableFilterDropdown id="student-workflow-status-filter" value={filters.workflowStatus} onChange={(value) => updateFilter('workflowStatus', value)} options={workflowStatusOptions} allLabel="All workflow statuses" placeholder="All workflow statuses" />
@@ -424,10 +455,10 @@ export default function StudentDirectory() {
           className="admin-card directory-results"
           aria-label="Student search results"
         >
-          <div className="directory-results-heading"><div><span className="admin-eyebrow">STUDENT RECORDS</span><h3>Search results</h3></div><span className="directory-count">{loading ? 'Updating…' : `${students.length} result${students.length === 1 ? '' : 's'}`}</span></div>
+          <div className="directory-results-heading"><div><span className="admin-eyebrow">STUDENT RECORDS</span><h3>Search results</h3></div><span className="directory-count">{loading ? 'Updating…' : `${visibleStudents.length} result${visibleStudents.length === 1 ? '' : 's'}${gpaOption ? (gpaOption.value === 'honors' ? ' · best first' : ' · worst first') : ''}`}</span></div>
 
           <div className="directory-result-list">
-          <ShowMoreList items={students} className="directory-result-list-items" label="students" renderItem={(student) => (
+          <ShowMoreList items={visibleStudents} className="directory-result-list-items" label="students" renderItem={(student) => (
               <button
                 key={student.id}
                 type="button"
@@ -449,11 +480,12 @@ export default function StudentDirectory() {
                   </span>
                   <span className={`directory-status-pill ${String(student.accountStatus || '').toLowerCase() === 'active' ? 'is-active' : ''}`}><span aria-hidden="true">{String(student.accountStatus || '').toLowerCase() === 'active' ? '●' : '○'}</span>{student.accountStatus || 'Status unavailable'}</span>
                   <small>{student.workflowStatus || 'No workflow status'}</small>
+                  <GpaBadge status={gpaFor(student)?.status} gpa={gpaFor(student)?.calculated} />
                 </span>
               </button>
             )} />
 
-            {!loading && !message && students.length === 0 && <div className="directory-empty-state"><span className="directory-empty-icon" aria-hidden="true">⌕</span><strong>{Object.values(appliedFilters).some(Boolean) ? 'No matching students' : 'No student records yet'}</strong><p>{Object.values(appliedFilters).some(Boolean) ? 'Try a different ID, email, or filter combination.' : 'Student records will appear here when available.'}</p></div>}
+            {!loading && !message && visibleStudents.length === 0 && <div className="directory-empty-state"><span className="directory-empty-icon" aria-hidden="true">⌕</span><strong>{Object.values(appliedFilters).some(Boolean) ? 'No matching students' : 'No student records yet'}</strong><p>{Object.values(appliedFilters).some(Boolean) ? 'Try a different ID, email, or filter combination.' : 'Student records will appear here when available.'}</p></div>}
 
             {loading && <div className="directory-loading-state" role="status"><span className="directory-loading-spinner" aria-hidden="true" /><span><strong>Loading student records</strong><small>Updating results with your search and filters…</small></span></div>}
           </div>
@@ -473,7 +505,8 @@ export default function StudentDirectory() {
               <div><dt>Faculty / major</dt><dd>{studentDetails.faculty} / {studentDetails.major || 'Not recorded'}</dd></div>
               <div><dt>Current semester</dt><dd>{studentDetails.currentSemester || 'Not recorded'}</dd></div>
               <div><dt>Study group</dt><dd>{studentDetails.studyGroup || 'Not recorded'}</dd></div>
-              <div><dt>GPA</dt><dd>{Number.isFinite(studentDetails.gpa) ? studentDetails.gpa.toFixed(2) : 'Not recorded'}</dd></div>
+              <div><dt>GPA (recorded)</dt><dd>{Number.isFinite(studentDetails.gpa) ? studentDetails.gpa.toFixed(2) : 'Not recorded'}</dd></div>
+              {gpaFor(studentDetails) && <div className="gpa-calculated-box"><dt>Calculated GPA</dt><dd>{formatGpa(gpaFor(studentDetails).calculated)} · {gpaFor(studentDetails).status?.label}{gpaFor(studentDetails).status?.key === 'atRisk' ? `, ${formatGpa(PROBATION_CUTOFF - gpaFor(studentDetails).calculated)} from probation` : ''}</dd></div>}
               <div><dt>Academic standing</dt><dd>{studentDetails.academicStanding || 'Not recorded'}</dd></div>
               <div><dt>Assigned advisor</dt><dd>{studentDetails.assignedAdvisor ? `${studentDetails.assignedAdvisor.fullName} · ${studentDetails.assignedAdvisor.email}` : 'Not assigned'}</dd></div>
               <div><dt>Workflow status</dt><dd>{studentDetails.workflowStatus || 'Not recorded'}</dd></div>

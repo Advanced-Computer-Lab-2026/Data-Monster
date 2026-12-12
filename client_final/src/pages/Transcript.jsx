@@ -1,5 +1,8 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { studentsApi } from '../services/api.js';
+import GpaSummaryCard from '../components/GpaSummaryCard.jsx';
+import { useStudentGpa } from '../hooks/useGpa.js';
+import { formatGpa } from '../utils/gpa.js';
 
 // Req 55 (view transcript by academic year) and Req 56 (download as PDF).
 // Students view their own transcript; advisors/coordinators pick an advising student.
@@ -13,6 +16,8 @@ export default function Transcript({ user }) {
   const [selectedSeason, setSelectedSeason] = useState('');
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
+  const gpaReport = useStudentGpa(studentKey);
+  const termGpa = (season) => gpaReport.data?.perTerm?.find((term) => term.academicYear === transcript?.academicYear && term.season === season)?.gpa;
   const handleSeasonTabKeyDown = (event) => {
     const tabs = [...event.currentTarget.parentElement.querySelectorAll('[role="tab"]')];
     const current = tabs.indexOf(event.currentTarget);
@@ -68,6 +73,7 @@ export default function Transcript({ user }) {
   return <section className="admin-workspace transcript-page">
     <div className="admin-heading"><div><span className="admin-eyebrow">ACADEMIC RECORD</span><h2>Transcript</h2><p>{isStudent ? 'Review your academic results by year and term.' : 'Select an attended academic year to review course results.'}</p></div></div>
     {message && <div className="admin-message" role="status">{message}</div>}
+    {studentKey && <GpaSummaryCard gpa={gpaReport.data} loading={gpaReport.loading} error={gpaReport.error} isStudent={isStudent} />}
     <div className="admin-card transcript-card">
       <div className="schedule-viewer-controls transcript-controls">
         {!isStudent && <label className="admin-field">Student<select value={studentKey} onChange={(e) => setStudentKey(e.target.value)}>{roster.map((s) => <option key={s.id} value={s.id}>{s.fullName} · {s.studentId}</option>)}</select></label>}
@@ -78,10 +84,10 @@ export default function Transcript({ user }) {
       {transcript && <>
         <header className="transcript-summary"><div><h3>{transcript.student.fullName}</h3><p>{transcript.student.studentId} · {transcript.student.faculty} / {transcript.student.major}</p></div><div className="transcript-summary-stat"><strong>{totalCourses}</strong><span>course results</span></div></header>
         <div className="transcript-season-tabs" role="tablist" aria-label="Academic term results">
-          {transcript.seasons.map(({ season, results }, index) => <button id={`transcript-season-tab-${index}`} key={season} type="button" role="tab" aria-controls="transcript-season-panel" aria-selected={selectedSeason === season} tabIndex={selectedSeason === season ? 0 : -1} onKeyDown={handleSeasonTabKeyDown} onClick={() => setSelectedSeason(season)}>{season}<span>{results.length}</span></button>)}
+          {transcript.seasons.map(({ season, results }, index) => <button id={`transcript-season-tab-${index}`} key={season} type="button" role="tab" aria-controls="transcript-season-panel" aria-selected={selectedSeason === season} tabIndex={selectedSeason === season ? 0 : -1} onKeyDown={handleSeasonTabKeyDown} onClick={() => setSelectedSeason(season)}>{season}{termGpa(season) !== undefined && termGpa(season) !== null && <span className="gpa-term-chip">GPA {formatGpa(termGpa(season))}</span>}<span>{results.length}</span></button>)}
         </div>
         {activeSeason ? <section id="transcript-season-panel" className="transcript-season-panel" role="tabpanel" aria-labelledby={`transcript-season-tab-${transcript.seasons.findIndex((item) => item.season === selectedSeason)}`} tabIndex={0}>
-          <div className="transcript-season-heading"><div><span className="admin-eyebrow">{transcript.academicYear}</span><h4>{activeSeason.season} results</h4></div><span>{activeSeason.results.length} course results</span></div>
+          <div className="transcript-season-heading"><div><span className="admin-eyebrow">{transcript.academicYear}</span><h4>{activeSeason.season} results</h4></div><span>{termGpa(activeSeason.season) !== undefined && termGpa(activeSeason.season) !== null && <span className="gpa-term-pill">Term GPA {formatGpa(termGpa(activeSeason.season))}</span>} {activeSeason.results.length} course results</span></div>
           <div className="admin-table-wrap"><table className="admin-table transcript-results-table">
             <thead><tr><th>Code</th><th>Course</th><th>Hours</th><th>Result type</th><th>Grade</th></tr></thead>
             <tbody>{activeSeason.results.map((r, i) => <tr key={`${r.courseCode}-${r.attempt}-${i}`}><td><strong>{r.courseCode}</strong></td><td>{r.courseName}</td><td>{r.creditHours}</td><td>{r.attemptLabel}</td><td><strong>{r.grade}</strong></td></tr>)}</tbody>
