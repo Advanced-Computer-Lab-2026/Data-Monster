@@ -4040,7 +4040,7 @@ body :is(button, input, select, textarea) { font-size: var(--type-control) !impo
 .advisor-students-page .advisor-students-list-card { min-width: 0; margin: 0; padding: clamp(18px, 2vw, 24px); }
 .advisor-students-page .advisor-students-list-heading { padding-bottom: 12px; border-bottom: 1px solid #E5EBF1; }
 .advisor-students-page .advisor-student-list { gap: 10px; }
-.advisor-students-page .advisor-student-row { grid-template-columns: minmax(0, 1fr) minmax(160px, .5fr) auto; gap: 18px; min-height: 72px; padding: 14px 16px; background: #fff; transition: border-color .15s ease, background .15s ease; }
+.advisor-students-page .advisor-student-row { grid-template-columns: minmax(0, 1fr) minmax(160px, .5fr) auto auto; gap: 18px; min-height: 72px; padding: 14px 16px; background: #fff; transition: border-color .15s ease, background .15s ease; }
 .advisor-students-page .advisor-student-row:hover { border-color: #B9DCE8; background: #FBFEFF; }
 .advisor-students-page .advisor-student-identity strong { font-size: 14px; }
 .advisor-students-page .advisor-student-row > button { min-height: 40px; padding-inline: 14px; white-space: nowrap; }
@@ -4260,9 +4260,9 @@ body :is(button, input, select, textarea) { font-size: var(--type-control) !impo
   .advisor-students-page .directory-search-toolbar > button,
   .advisor-students-page .filter-menu-trigger { width: 100%; }
   .advisor-student-result-count { align-self: flex-start; }
-  .advisor-students-page .advisor-student-row { grid-template-columns: minmax(0, 1fr) auto; gap: 10px 14px; }
+  .advisor-students-page .advisor-student-row { grid-template-columns: minmax(0, 1fr); gap: 10px 14px; }
   .advisor-students-page .advisor-student-status { grid-column: 1; }
-  .advisor-students-page .advisor-student-row > button { grid-column: 2; grid-row: 1 / span 2; }
+  .advisor-students-page .advisor-student-row > button { grid-column: 1; grid-row: auto; }
   .advisor-student-row { grid-template-columns: minmax(0, 1fr) auto; gap: 10px; }
   .advisor-student-status { grid-column: 1; grid-row: 2; }
   .advisor-student-row > button { grid-column: 2; grid-row: 1 / span 2; }
@@ -5846,6 +5846,7 @@ body :is(button, input, select, textarea) { font-size: var(--type-control) !impo
 .dashboard-faq-trigger{position:relative;display:grid;flex:0 0 46px;width:46px;height:46px;place-items:center;padding:0;border:1px solid #BBDDE7;border-radius:10px;background:linear-gradient(145deg,#fff,#F2FAFD);color:#087EAB;cursor:pointer;transition:border-color .15s ease,background .15s ease,box-shadow .15s ease;font-size:11px;font-weight:800;letter-spacing:-.5px}.dashboard-faq-trigger:hover{border-color:#9BC9D8;background:#F5FBFD;box-shadow:0 3px 10px rgb(20 45 78 / 7%)}.dashboard-faq-trigger:focus-visible{outline:3px solid rgb(8 126 171 / 28%);outline-offset:2px}
 .dashboard-faq-trigger.faq-reports-trigger{width:auto;flex:0 0 auto;padding:0 14px;font-size:12px;letter-spacing:0}
 .dashboard-chat-trigger{position:relative;display:grid;flex:0 0 46px;width:46px;height:46px;place-items:center;padding:0;border:1px solid #BBDDE7;border-radius:10px;background:linear-gradient(145deg,#fff,#F2FAFD);color:#087EAB;cursor:pointer;transition:border-color .15s ease,background .15s ease,box-shadow .15s ease}.dashboard-chat-trigger:hover{border-color:#9BC9D8;background:#F5FBFD;box-shadow:0 3px 10px rgb(20 45 78 / 7%)}.dashboard-chat-trigger:focus-visible{outline:3px solid rgb(8 126 171 / 28%);outline-offset:2px}.dashboard-chat-trigger img{width:25px;height:23px;object-fit:contain}
+.dashboard-contact-advisor{display:flex;flex:0 0 auto;width:auto;min-width:max-content;align-items:center;justify-content:center;gap:7px;padding:0 12px;font-size:12px;letter-spacing:0;white-space:nowrap;}
 
 .office-hours-panel { display: grid; gap: 16px; }
 .office-hours-heading, .office-hours-calendar-card, .office-hours-booking-top, .office-hours-form-footer { display: flex; align-items: center; justify-content: space-between; gap: 14px; }

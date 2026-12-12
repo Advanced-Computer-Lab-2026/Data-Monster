@@ -25,7 +25,7 @@ const emptyFilters = {
 
 const formatDate = (value) => value ? new Date(value).toLocaleString() : 'Not available';
 
-export default function AdvisorStudents({ user }) {
+export default function AdvisorStudents({ user, onContactStudent }) {
   const [filters, setFilters] = useState(emptyFilters);
   const [draftFilters, setDraftFilters] = useState(emptyFilters);
   const [students, setStudents] = useState([]);
@@ -140,6 +140,7 @@ export default function AdvisorStudents({ user }) {
       <ShowMoreList items={students} className="advisor-student-list" label="students" renderItem={(student) => <article className="advisor-student-row" key={student.id}>
           <div className="advisor-student-identity"><strong>{student.fullName}</strong><span>{student.studentId || 'ID unavailable'} · {student.major || 'Major unavailable'}</span></div>
           <span className="advisor-student-status">{student.scheduleStatus || student.workflowStatus || 'Status unavailable'}<GpaBadge className="gpa-row-badge" status={gpaFor(student)?.status} gpa={gpaFor(student)?.calculated} /></span>
+          {String(student.assignedAdvisor?.email || '').toLowerCase() === String(user.email || '').toLowerCase() && <button className="admin-secondary" type="button" onClick={() => onContactStudent?.(student)}>Contact student</button>}
           <button className="admin-secondary" type="button" onClick={() => openStudent(student)} aria-label={`View details for ${student.fullName}`}>View details</button>
         </article>} />
       {!students.length && <div className="advisor-students-empty" role="status"><strong>{loading ? 'Loading students…' : 'No students found'}</strong>{!loading && <span>Try changing your search or filters.</span>}</div>}
